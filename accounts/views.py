@@ -16,11 +16,8 @@ class InitialPasswordChangeView(PasswordChangeView):
         return response
 
 @login_required
-def home(request):
-    return render(request, "tickets/list.html", {"support": is_support(request.user)})
-
-@login_required
 def support_home(request):
     if not is_support(request.user):
         raise PermissionDenied
-    return home(request)
+    from tickets.views import ticket_list
+    return ticket_list(request)
