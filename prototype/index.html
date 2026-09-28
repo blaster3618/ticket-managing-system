@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- Throwaway UI study: three support/customer layouts via ?variant=A|B|C&role=support|customer. No hero, backend, or persistence. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support workspace · UI prototype</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to tickets</a>
+  <div id="app"></div>
+  <div id="switcher" aria-label="Prototype layout switcher"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="case-dialog" aria-label="Ticket details"></dialog>
+  <dialog id="form-dialog" aria-labelledby="form-title"></dialog>
+</body>
+</html>
