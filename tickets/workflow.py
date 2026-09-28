@@ -7,10 +7,12 @@ from .models import Category, Component, ConfigurationEvent, Ticket, TicketEvent
 
 @transaction.atomic
 def create_ticket(actor, requester, subject, category, component, scenario, expected_result, actual_result, issue_date, requester_priority):
-    actor = User.objects.get(pk=actor.pk)
+    # Stable lock order prevents reciprocal on-behalf submissions from deadlocking
+    # on requester locks and the deferred created_by/requester foreign-key checks.
+    users = {user.pk: user for user in User.objects.select_for_update().filter(pk__in={actor.pk, requester.pk}).order_by("pk")}
+    actor, requester = users[actor.pk], users[requester.pk]
     if not actor.is_active or (actor.pk != requester.pk and not is_support(actor)):
         raise PermissionDenied
-    requester = User.objects.select_for_update(of=("self",)).select_related("company").get(pk=requester.pk)
     if not requester.is_active:
         raise ValidationError({"requester": "Select an active requester."})
     if not requester.company_id or not requester.get_full_name().strip():
@@ -89,7 +91,7 @@ def claim_ticket(actor, ticket_id):
     previous_status = ticket.status
     ticket.owner = actor
     if ticket.status == Ticket.Status.NEW: ticket.status = Ticket.Status.IN_PROGRESS
-    _record_change(ticket, actor, "claimed", {"owner_id": None}, {"owner_id": actor.pk})
+    _record_change(ticket, actor, "claimed", {"owner_id": None}, {"owner_id": actor.pk, "owner_name": actor.get_full_name() or actor.username})
     if previous_status != ticket.status:
         ticket.public_updated_at = ticket.internal_updated_at
         ticket.save(update_fields=["public_updated_at"])
@@ -108,9 +110,9 @@ def update_ticket(actor, ticket_id, expected_version, category, component):
         raise ValidationError({"category": "Choose an active category."})
     if not component.active and ticket.component_id != component.pk:
         raise ValidationError({"component": "Choose an active component."})
-    before = {"category_id": ticket.category_id, "component_id": ticket.component_id}
+    before = {"category_id": ticket.category_id, "component_id": ticket.component_id, "category_name": ticket.category.name, "component_name": ticket.component.name}
     ticket.category, ticket.component = category, component
-    return _record_change(ticket, actor, "classification_changed", before, {"category_id": category.pk, "component_id": component.pk}, public=True)
+    return _record_change(ticket, actor, "classification_changed", before, {"category_id": category.pk, "component_id": component.pk, "category_name": category.name, "component_name": component.name}, public=True)
 
 
 @transaction.atomic
@@ -145,9 +147,9 @@ def reassign_ticket(actor, ticket_id, expected_version, new_owner, note):
     note = note.strip()
     if not note or len(note) > 10000:
         raise ValidationError({"note": "Add an internal handover note of 1–10,000 characters."})
-    before = {"owner_id": ticket.owner_id}
+    before = {"owner_id": ticket.owner_id, "owner_name": ticket.owner.get_full_name() or ticket.owner.username}
     ticket.owner = new_owner
-    return _record_change(ticket, actor, "reassigned", before, {"owner_id": new_owner.pk}, note)
+    return _record_change(ticket, actor, "reassigned", before, {"owner_id": new_owner.pk, "owner_name": new_owner.get_full_name() or new_owner.username}, note)
 
 
 def release_owned_cases(actor, owner):
@@ -156,7 +158,7 @@ def release_owned_cases(actor, owner):
         previous_status = ticket.status
         ticket.owner = None
         if ticket.status == Ticket.Status.IN_PROGRESS: ticket.status = Ticket.Status.NEW
-        _record_change(ticket, actor, "owner_deactivated", {"owner_id": owner.pk}, {"owner_id": None}, "Owner account deactivated; returned to the unassigned queue.")
+        _record_change(ticket, actor, "owner_deactivated", {"owner_id": owner.pk, "owner_name": owner.get_full_name() or owner.username}, {"owner_id": None}, "Owner account deactivated; returned to the unassigned queue.")
         if previous_status != ticket.status:
             ticket.public_updated_at = ticket.internal_updated_at
             ticket.save(update_fields=["public_updated_at"])

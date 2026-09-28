@@ -37,6 +37,8 @@ The first three stages are development functionality, not a production launch. S
 
 ## Design and plan
 
+- [Implementation status and verification](docs/implementation-status.md)
+
 - [Seven-stage implementation plan](docs/superpowers/plans/2026-09-27-support-portal.md)
 - [Agreed workflow and requirements](docs/superpowers/specs/2026-09-27-support-portal-design.md)
 - [Coinbase design reference](DESIGN.md)

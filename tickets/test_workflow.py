@@ -154,6 +154,42 @@ class OwnershipTests(WorkflowFixture, TestCase):
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.owner, self.staff_a)
 
+    def test_history_explains_handover_with_names_and_keeps_snapshots(self):
+        claimed = workflow.claim_ticket(self.staff_a, self.ticket.pk)
+        workflow.reassign_ticket(self.staff_a, claimed.pk, claimed.version, self.staff_b, "Follow up tomorrow")
+        self.staff_b.first_name = "Renamed"
+        self.staff_b.save()
+        self.client.force_login(self.staff_a)
+        response = self.client.get(f"/tickets/{claimed.pk}/")
+        self.assertContains(response, "Handed over from Staff A to Staff B")
+        self.assertNotContains(response, "owner_id")
+        self.assertNotContains(response, "staff_priority_override")
+
+    def test_public_classification_history_retains_original_labels(self):
+        category, _ = Category.objects.get_or_create(name="Billing/payment")
+        workflow.update_ticket(self.staff_a, self.ticket.pk, self.ticket.version, category, self.component)
+        category.name = "Invoices"
+        category.save()
+        self.client.force_login(self.customer)
+        response = self.client.get(f"/tickets/{self.ticket.pk}/")
+        self.assertContains(response, "Category: Technical issue → Billing/payment.")
+        self.assertNotContains(response, "category_id")
+
+    def test_admin_deactivation_uses_audited_release(self):
+        from django.contrib import admin
+        from django.test import RequestFactory
+        from accounts.admin import PortalUserAdmin
+        administrator = User.objects.create_superuser("admin", password="Admin-test-Secret482!", must_change_password=False)
+        workflow.claim_ticket(self.staff_a, self.ticket.pk)
+        request = RequestFactory().post("/admin/accounts/user/")
+        request.user = administrator
+        self.staff_a.is_active = False
+        PortalUserAdmin(User, admin.site).save_model(request, self.staff_a, None, True)
+        self.ticket.refresh_from_db()
+        self.assertIsNone(self.ticket.owner)
+        self.assertEqual(self.ticket.status, "new")
+        self.assertEqual(self.ticket.events.filter(kind="owner_deactivated", actor=administrator).count(), 1)
+
     def test_priority_invalid_and_completed_claim_are_rejected(self):
         for priority,reason in [("invalid","Reason"),("normal"," ")]:
             with self.assertRaises(ValidationError): workflow.set_priority_override(self.staff_a, self.ticket.pk, 1, priority, reason)
@@ -195,3 +231,27 @@ class ConcurrentOwnershipTests(WorkflowFixture, TransactionTestCase):
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.version, 2)
         self.assertEqual(self.ticket.events.filter(kind="priority_override").count(), 1)
+
+    def test_reciprocal_staff_submissions_do_not_deadlock(self):
+        barrier = Barrier(2)
+        def create(actor_id, requester_id):
+            close_old_connections()
+            try:
+                actor = User.objects.get(pk=actor_id)
+                requester = User.objects.get(pk=requester_id)
+                for index in range(6):
+                    barrier.wait(timeout=10)
+                    workflow.create_ticket(actor, requester, f"Reciprocal {index}", self.category, self.component, "Scenario", "", "", None, "normal")
+            finally:
+                connections.close_all()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            a = pool.submit(create, self.staff_a.pk, self.staff_b.pk)
+            b = pool.submit(create, self.staff_b.pk, self.staff_a.pk)
+            failures = []
+            for future in [a, b]:
+                try:
+                    future.result(timeout=30)
+                except Exception as error:
+                    failures.append(f"{type(error).__name__}: {error}")
+            self.assertFalse(failures, "\n".join(failures))
+        self.assertEqual(Ticket.objects.filter(subject__startswith="Reciprocal").count(), 12)

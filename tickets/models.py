@@ -87,6 +87,34 @@ class TicketEvent(models.Model):
     class Meta:
         ordering = ["created_at", "id"]
 
+
+    @property
+    def label(self):
+        return self.kind.replace("_", " ").capitalize()
+
+    @property
+    def summary(self):
+        before, after = self.before, self.after
+        if self.kind == "created":
+            return "Ticket submitted."
+        if self.kind == "claimed":
+            return f"Claimed by {after.get('owner_name', 'a support member')}."
+        if self.kind == "reassigned":
+            return f"Handed over from {before.get('owner_name', 'the previous owner')} to {after.get('owner_name', 'the next support member')}."
+        if self.kind == "owner_deactivated":
+            return f"{before.get('owner_name', 'The owner')} was deactivated. Returned to the unassigned queue."
+        if self.kind == "status_changed":
+            labels = dict(Ticket.Status.choices)
+            return f"Status: {labels.get(before.get('status'), 'Unknown')} → {labels.get(after.get('status'), 'Unknown')}."
+        if self.kind == "priority_override":
+            labels = dict(Ticket.Priority.choices)
+            old = labels.get(before.get('staff_priority_override'), 'Use requester priority')
+            new = labels.get(after.get('staff_priority_override'), 'Use requester priority')
+            return f"Internal priority: {old} → {new}."
+        if self.kind == "classification_changed":
+            return f"Category: {before.get('category_name', 'previous choice')} → {after.get('category_name', 'updated choice')}. Component: {before.get('component_name', 'previous choice')} → {after.get('component_name', 'updated choice')}."
+        return "Case updated."
+
 class ConfigurationEvent(models.Model):
     component = models.ForeignKey(Component, on_delete=models.PROTECT)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
