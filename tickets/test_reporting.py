@@ -1,0 +1,108 @@
+import csv,io
+from datetime import timedelta
+from django.contrib.auth.models import Permission
+from django.test import TestCase
+from django.utils import timezone
+from accounts.models import Company,User
+from .test_workflow import WorkflowFixture
+from .models import Ticket,Message,Attachment
+from . import workflow
+
+class QueueReportingTests(WorkflowFixture,TestCase):
+    def setUp(self):self.make_fixture();self.client.force_login(self.staff_a)
+    def ids(self,url):return [item.pk for item in self.client.get(url).context["page_obj"]]
+    def permit(self):self.staff_a.user_permissions.add(Permission.objects.get(codename="export_reports"))
+    def csv_rows(self,dataset,query=""):
+        response=self.client.get(f"/reports/{dataset}.csv?{query}")
+        self.assertEqual(response.status_code,200)
+        content=b"".join(response.streaming_content).decode("utf-8-sig")
+        return list(csv.DictReader(io.StringIO(content)))
+
+    def test_named_queues_filter_ownership_waiting_and_completion(self):
+        self.assertEqual(self.ids("/?queue=needs_response"),[self.ticket.pk])
+        self.assertEqual(self.ids("/?queue=unassigned"),[self.ticket.pk])
+        self.assertEqual(self.ids("/?queue=mine"),[])
+        ticket=workflow.claim_ticket(self.staff_a,self.ticket.pk)
+        self.assertEqual(self.ids("/?queue=mine"),[ticket.pk])
+        self.assertEqual(self.ids("/?queue=unassigned"),[])
+        ticket=workflow.transition_ticket(self.staff_a,ticket.pk,ticket.version,"waiting_requester","Need more detail")
+        self.assertEqual(self.ids("/?queue=waiting"),[ticket.pk])
+        self.assertEqual(self.ids("/?queue=needs_response"),[])
+        workflow.add_message(self.customer,ticket.pk,"Details","public")
+        ticket.refresh_from_db()
+        workflow.transition_ticket(self.staff_a,ticket.pk,ticket.version,"resolved","Fixed")
+        self.assertEqual(self.ids("/?queue=active"),[])
+        self.assertEqual(self.ids("/?queue=completed"),[ticket.pk])
+        self.assertEqual(self.ids("/?q=Broken"),[ticket.pk])
+
+    def test_needs_response_oldest_first_preserves_wait_through_notes_and_handover(self):
+        old=timezone.now()-timedelta(hours=48)
+        Ticket.objects.filter(pk=self.ticket.pk).update(unanswered_since=old)
+        newer=workflow.create_ticket(self.customer,self.customer,"Newer",self.category,self.component,"Scenario","","",None,"normal")
+        claimed=workflow.claim_ticket(self.staff_a,self.ticket.pk)
+        workflow.add_message(self.customer,claimed.pk,"More information","public")
+        workflow.add_message(self.staff_b,claimed.pk,"Private note","internal")
+        claimed.refresh_from_db()
+        workflow.reassign_ticket(self.staff_a,claimed.pk,claimed.version,self.staff_b,"Follow up")
+        self.assertEqual(self.ids("/?queue=needs_response"),[self.ticket.pk,newer.pk])
+        self.ticket.refresh_from_db();self.assertEqual(self.ticket.unanswered_since,old)
+        self.assertContains(self.client.get("/?queue=needs_response"),"calendar hours")
+
+    def test_effective_priority_filters_do_not_leak_to_requester(self):
+        workflow.set_priority_override(self.staff_a,self.ticket.pk,1,"low","Private")
+        self.assertEqual(self.ids("/?priority=low"),[self.ticket.pk])
+        self.assertEqual(self.ids("/?priority=high"),[])
+        self.assertEqual(self.ids(f"/?company={self.company.pk}&component={self.component.pk}"),[self.ticket.pk])
+        self.assertEqual(self.ids("/?company=999999"),[])
+        self.client.force_login(self.customer)
+        self.assertEqual(self.ids("/?priority=low"),[])
+        self.assertEqual(self.ids("/?priority=high"),[self.ticket.pk])
+        outsider=User.objects.create_user("peer",first_name="Peer",company=self.company,must_change_password=False)
+        self.client.force_login(outsider)
+        self.assertEqual(self.ids(f"/?company={self.company.pk}"),[])
+
+    def test_export_permission_and_unknown_dataset(self):
+        self.assertEqual(self.client.get("/reports/").status_code,403)
+        self.assertEqual(self.client.get("/reports/tickets.csv").status_code,403)
+        self.permit()
+        self.assertEqual(self.client.get("/reports/").status_code,200)
+        self.assertEqual(self.client.get("/reports/secrets.csv").status_code,404)
+        self.customer.user_permissions.add(Permission.objects.get(codename="export_reports"))
+        self.client.force_login(self.customer)
+        self.assertEqual(self.client.get("/reports/tickets.csv").status_code,403)
+
+    def test_export_grain_joins_unicode_formula_safety_and_audit(self):
+        from .models import ExportEvent
+        self.permit()
+        Ticket.objects.filter(pk=self.ticket.pk).update(subject='=HYPERLINK("evil")',scenario='Unicode café, "quoted"\nsecond line',actual_result='\t+formula')
+        for n in range(3):workflow.add_message(self.staff_a,self.ticket.pk,f"Message {n}","public")
+        for n in range(2):Attachment.objects.create(ticket=self.ticket,uploader=self.staff_a,storage_key=str(n)*32,original_filename=f"file{n}.txt",content_type="text/plain",size=4,scan_status="approved")
+        tickets=self.csv_rows("tickets");messages=self.csv_rows("messages");files=self.csv_rows("attachments")
+        self.assertEqual((len(tickets),len(messages),len(files)),(1,3,2))
+        self.assertTrue(tickets[0]["subject"].startswith("'="))
+        self.assertTrue(tickets[0]["actual_result"].startswith("'"))
+        self.assertEqual(tickets[0]["scenario"],'Unicode café, "quoted"\nsecond line')
+        self.assertEqual({row["ticket_id"] for row in messages+files},{tickets[0]["id"]})
+        self.assertEqual(tickets[0]["issue_date"],"")
+        self.assertNotIn("storage_key",files[0])
+        self.assertEqual(ExportEvent.objects.count(),3)
+        self.assertEqual(self.csv_rows("companies")[0]["id"],str(self.company.pk))
+        self.assertEqual(len(self.csv_rows("categories")),1)
+        self.assertEqual(len(self.csv_rows("components")),1)
+
+    def test_metrics_filters_and_reopen_history(self):
+        self.permit()
+        start=timezone.now()-timedelta(hours=3)
+        Ticket.objects.filter(pk=self.ticket.pk).update(created_at=start)
+        claimed=workflow.claim_ticket(self.staff_a,self.ticket.pk)
+        workflow.transition_ticket(self.staff_a,claimed.pk,claimed.version,"resolved","Solution")
+        self.ticket.refresh_from_db()
+        workflow.transition_ticket(self.customer,claimed.pk,self.ticket.version,"reopen","Returned")
+        row=self.csv_rows("tickets")[0]
+        self.assertGreater(float(row["first_response_seconds"]),10790)
+        self.assertEqual(row["latest_resolution_seconds"],"")
+        self.assertEqual(row["reopen_count"],"1")
+        self.assertTrue(row["created_at"].endswith("+00:00"))
+        self.assertEqual(self.csv_rows("messages","company=999999"),[])
+        self.assertEqual(self.csv_rows("tickets","company=999999"),[])
+        self.assertEqual(len(self.csv_rows("events")),self.ticket.events.count())

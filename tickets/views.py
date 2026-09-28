@@ -17,20 +17,18 @@ from .workflow import create_ticket, save_component, claim_ticket, update_ticket
 
 @login_required
 def ticket_list(request):
-    tickets = visible_tickets(request.user)
-    query = request.GET.get("q", "").strip()[:200]
-    if query:
-        reference = query.upper().removeprefix("TKT-")
-        match = Q(subject__icontains=query)
-        if reference.isdecimal() and len(reference) <= 18: match |= Q(pk=int(reference))
-        tickets = tickets.filter(match)
-    status = request.GET.get("status", "")
-    if status in Ticket.Status.values: tickets = tickets.filter(status=status)
-    sort = request.GET.get("sort", "")
-    if is_support(request.user) and sort == "priority":
-        tickets = tickets.annotate(effective=Coalesce("staff_priority_override", "requester_priority")).annotate(priority_rank=Case(*[When(effective=value, then=Value(rank)) for rank,value in enumerate(["urgent", "high", "normal", "low"])], output_field=IntegerField())).order_by("priority_rank", "created_at", "pk")
-    page = Paginator(tickets, 25).get_page(request.GET.get("page"))
-    return render(request, "tickets/list.html", {"page_obj": page, "query": query, "status": status, "statuses": Ticket.Status.choices, "sort": sort})
+    from .queries import filtered_tickets,QUEUES,FILTER_KEYS
+    from .models import Category
+    from accounts.models import Company
+    filters={key:request.GET.get(key,"") for key in FILTER_KEYS}
+    tickets=filtered_tickets(request.user,filters)
+    page=Paginator(tickets,25).get_page(request.GET.get("page"))
+    params=request.GET.copy();params.pop("page",None)
+    choices=[("category","Category",[(str(item.pk),item.name) for item in Category.objects.all()]),("component","Component",[(str(item.pk),item.name) for item in Component.objects.all()]),("priority","Effective priority" if is_support(request.user) else "Submitted priority",Ticket.Priority.choices)]
+    if is_support(request.user):
+        choices += [("company","Company",[(str(item.pk),item.name) for item in Company.objects.all()]),("owner","Owner",[(str(item.pk),item.get_full_name() or item.username) for item in User.objects.filter(Q(groups__name="Support")|Q(is_superuser=True)).distinct()])]
+    fields=[{"name":name,"label":label,"options":options,"selected":filters[name]} for name,label,options in choices]
+    return render(request,"tickets/list.html",{"page_obj":page,"query":filters["q"],"status":filters["status"],"sort":filters["sort"],"statuses":Ticket.Status.choices,"queues":QUEUES if is_support(request.user) else [("all","All cases"),("active","Active"),("completed","Completed")],"queue":filters["queue"] or "all","filter_fields":fields,"pagination_query":params.urlencode()})
 
 @login_required
 def ticket_create(request):
@@ -211,3 +209,18 @@ def attachment_retry(request,attachment_id):
         messages.info(request,f"{item.original_filename}: {item.get_scan_status_display()}.")
     except ValidationError as error:messages.error(request," ".join(error.messages))
     return redirect("ticket_detail",ticket_id=item.ticket_id)
+
+
+@login_required
+def reports(request):
+    from .reporting import can_export,SCHEMAS
+    from .queries import FILTER_KEYS
+    if not can_export(request.user):raise PermissionDenied
+    filters={key:request.GET.get(key,"") for key in FILTER_KEYS}
+    params=request.GET.copy()
+    return render(request,"tickets/reports.html",{"datasets":SCHEMAS,"export_query":params.urlencode(),"filters":{key:value for key,value in filters.items() if value}})
+
+@login_required
+def report_download(request,dataset):
+    from .reporting import export_dataset
+    return export_dataset(request.user,dataset,request.GET)

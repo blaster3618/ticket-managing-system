@@ -8,3 +8,5 @@ for action in ["claim", "classify", "priority", "reassign"]:
 urlpatterns += [path("tickets/<int:ticket_id>/messages/",views.message_create,name="message_create"),path("tickets/<int:ticket_id>/transition/",views.ticket_transition,name="ticket_transition"),path("tickets/<int:ticket_id>/duplicate/",views.ticket_duplicate,name="ticket_duplicate")]
 
 urlpatterns += [path("tickets/<int:ticket_id>/attachments/",views.attachment_upload,name="attachment_upload"),path("attachments/<int:attachment_id>/download/",views.attachment_download,name="attachment_download"),path("attachments/<int:attachment_id>/retry/",views.attachment_retry,name="attachment_retry")]
+
+urlpatterns += [path("reports/",views.reports,name="reports"),path("reports/<str:dataset>.csv",views.report_download,name="report_download")]

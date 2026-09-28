@@ -168,12 +168,12 @@ Standard Django application registration files are generated with their owning a
 
 **Deliverable:** staff can immediately find unassigned cases, their own work, and the oldest unanswered requests.
 
-- [ ] Add checks for filters scoped to the user's visibility, Needs response after initial submission, notes and transfers preserving wait time, repeated messages preserving unanswered-period start, and explicit reopening beginning a new unanswered period.
-- [ ] Confirm failure, then add All active, Unassigned, My cases, Needs response, Waiting, and Completed views with shared filters and pagination.
-- [ ] Use Variant A tables. Add company/component filters for staff and display/filter effective priority there; requester pages display only submitted priority and public update time. Test company peers cannot see one another's cases, and private priority changes do not alter requester filters or ordering.
-- [ ] Display ticket age and elapsed time awaiting public response. Use UTC storage and local display; label elapsed calendar hours. Do not imply agreed SLA targets or count an internal note as a response.
-- [ ] Show creation, first public response, resolution, and closure timestamps in staff history. Completed cases remain searchable; completion events do not erase earlier resolution/reopen cycles.
-- [ ] Run `python manage.py test tickets`; verify the queue with sample cases across all states. Commit the queue slice.
+- [x] Add checks for filters scoped to the user's visibility, Needs response after initial submission, notes and transfers preserving wait time, repeated messages preserving unanswered-period start, and explicit reopening beginning a new unanswered period.
+- [x] Confirm failure, then add All active, Unassigned, My cases, Needs response, Waiting, and Completed views with shared filters and pagination.
+- [x] Use Variant A tables. Add company/component filters for staff and display/filter effective priority there; requester pages display only submitted priority and public update time. Test company peers cannot see one another's cases, and private priority changes do not alter requester filters or ordering.
+- [x] Display ticket age and elapsed time awaiting public response. Use UTC storage and local display; label elapsed calendar hours. Do not imply agreed SLA targets or count an internal note as a response.
+- [x] Show creation, first public response, resolution, and closure timestamps in staff history. Completed cases remain searchable; completion events do not erase earlier resolution/reopen cycles.
+- [x] Run `python manage.py test tickets`; verify the queue with sample cases across all states. Commit the queue slice.
 
 ### Structured reporting exports
 
@@ -181,12 +181,12 @@ Standard Django application registration files are generated with their owning a
 
 **Deliverable:** authorised staff can import consistent ticket data into third-party spreadsheet/BI tools without hand-parsing descriptions.
 
-- [ ] Define stable CSV schemas for tickets (one row per ticket), messages (one per message), events (one per event), attachment metadata (one per file), and company/category/component lookup tables. Include schema version and stable join IDs; exclude password/token fields and private file storage keys.
-- [ ] Document each field's meaning, type, nullability, visibility, and join target. Include Scenario/Expected result/Actual result separately, issue date separately from created-at, identity snapshots, both priority fields in staff-only datasets, and public/internal timestamp meanings. Store timestamps in UTC; export ISO 8601 and numeric duration seconds.
-- [ ] Add checks for reporting permission, duplicate ticket rows after joining messages/files, null dates, Unicode/multiline descriptions, commas/quotes, and spreadsheet formula prefixes. Test a fixture with one ticket, three messages, and two files yields one ticket row, three message rows, and two attachment rows.
-- [ ] Implement `export_dataset` with Django streaming responses and Python's CSV library, fixed allowlisted columns, safe quoting/formula neutralisation, and auditable downloads. Apply ticket filters once, and scope child datasets to the same selected tickets; retain referential consistency across datasets. Exports are support/admin-only with explicit reporting permission.
-- [ ] Add sample SQL queries to the dictionary for tickets by company/component, priority overrides, first response seconds, latest resolution duration, and reopen counts. Define first response as first public staff response minus creation, latest resolution duration as latest resolution time minus creation including waits, and reopen count from explicit events. Unresolved/missing response durations remain null.
-- [ ] Run `python manage.py test tickets`; import the sample export in an available spreadsheet/BI tool and verify counts, joins, and duration values. Document a future read-only curated-view connection option without creating external credentials or a data pipeline now.
+- [x] Define stable CSV schemas for tickets (one row per ticket), messages (one per message), events (one per event), attachment metadata (one per file), and company/category/component lookup tables. Include schema version and stable join IDs; exclude password/token fields and private file storage keys.
+- [x] Document each field's meaning, type, nullability, visibility, and join target. Include Scenario/Expected result/Actual result separately, issue date separately from created-at, identity snapshots, both priority fields in staff-only datasets, and public/internal timestamp meanings. Store timestamps in UTC; export ISO 8601 and numeric duration seconds.
+- [x] Add checks for reporting permission, duplicate ticket rows after joining messages/files, null dates, Unicode/multiline descriptions, commas/quotes, and spreadsheet formula prefixes. Test a fixture with one ticket, three messages, and two files yields one ticket row, three message rows, and two attachment rows.
+- [x] Implement `export_dataset` with Django streaming responses and Python's CSV library, fixed allowlisted columns, safe quoting/formula neutralisation, and auditable downloads. Apply ticket filters once, and scope child datasets to the same selected tickets; retain referential consistency across datasets. Exports are support/admin-only with explicit reporting permission.
+- [x] Add sample SQL queries to the dictionary for tickets by company/component, priority overrides, first response seconds, latest resolution duration, and reopen counts. Define first response as first public staff response minus creation, latest resolution duration as latest resolution time minus creation including waits, and reopen count from explicit events. Unresolved/missing response durations remain null.
+- [x] Run `python manage.py test tickets`; import the sample export in an available spreadsheet/BI tool and verify counts, joins, and duration values. Document a future read-only curated-view connection option without creating external credentials or a data pipeline now.
 
 ## Stage 6: Security, usability, and pilot release
 

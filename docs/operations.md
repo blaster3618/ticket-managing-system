@@ -17,3 +17,9 @@ Run `python manage.py cleanup_attachments` daily. It marks pending records older
 Stage 6 still owns HTTPS, host login throttling, production secret/backup configuration, a complete database-plus-file restore test, and pilot acceptance. No production readiness is implied by local checks.
 
 Sources: [ClamAV scanning](https://docs.clamav.net/manual/Usage/Scanning.html), [definition updates](https://docs.clamav.net/manual/Usage/SignatureManagement.html).
+
+## Reporting
+
+An administrator grants **Can export support reporting datasets** to an active Support user or Support group through Administration. Both role and permission are required. Requester accounts are denied even if that permission is accidentally assigned.
+
+Downloads use fixed allowlisted columns and record actor, dataset, selected filters, selected ticket count and time in tickets_exportevent. This records an authorized export attempt, not confirmation that the browser received every byte. Keep these audit rows with database backups. A report import guide and SQL metric examples are in docs/data-dictionary.md.

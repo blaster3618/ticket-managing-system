@@ -68,6 +68,12 @@ class Ticket(models.Model):
         ordering = ["-public_updated_at", "-id"]
         permissions = [("export_reports", "Can export support reporting datasets")]
     @property
+    def age_hours(self):
+        return max(0,(timezone.now()-self.created_at).total_seconds()/3600)
+    @property
+    def response_wait_hours(self):
+        return None if self.unanswered_since is None else max(0,(timezone.now()-self.unanswered_since).total_seconds()/3600)
+    @property
     def reference(self):
         return f"TKT-{self.pk:06d}"
     def __str__(self):
@@ -142,3 +148,11 @@ class Attachment(models.Model):
     scan_status = models.CharField(max_length=20,choices=[("pending","Scanning"),("approved","Ready"),("scan_failed","Scan unavailable — retry"),("rejected","Rejected"),("storage_failed","Upload failed — select file again")],default="pending")
     class Meta:
         ordering=["created_at","id"]
+
+
+class ExportEvent(models.Model):
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    dataset = models.CharField(max_length=30)
+    filters = models.JSONField(default=dict)
+    ticket_count = models.PositiveIntegerField()
+    created_at = models.DateTimeField(default=timezone.now,editable=False)
