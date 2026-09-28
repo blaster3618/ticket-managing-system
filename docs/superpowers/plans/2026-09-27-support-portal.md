@@ -22,7 +22,7 @@
 6. Security, usability, recovery, and pilot release.
 7. Google and Outlook email integration, after the portal release (low priority).
 
-Complete stages 1–6 for the first portal release. Stage 7 is a separate, later delivery; finish each stage's verification before progressing.
+Complete stages 1â€“6 for the first portal release. Stage 7 is a separate, later delivery; finish each stage's verification before progressing.
 
 ## Global constraints
 
@@ -95,13 +95,13 @@ Standard Django application registration files are generated with their owning a
 
 **Deliverable:** an administrator can provision requester and support accounts; each signs in to the appropriate empty landing page.
 
-- [ ] Create the Django project and custom user before initial migrations; configure PostgreSQL and environment-based secrets. Pin supported dependency versions after checking compatibility.
-- [ ] Read `DESIGN.md` and implement the selected Variant A sidebar/table shell for both roles. Map colors, spacing, and radii to `static/portal.css`; keep public/internal audience labels explicit and verify contrast and keyboard focus. Do not ship the prototype role/layout switcher.
-- [ ] Add Company and the requester-company relationship before creating sample users. Provision customer companies and the internal employer through account administration; require display name/company before ticket submission. Preserve account IDs on later name/company changes.
-- [ ] Add account checks for anonymous redirects, valid login, disabled-user rejection, enforced initial password change, and requester denial of administration/support access.
-- [ ] Run those checks and confirm the missing account behavior fails before implementing it.
-- [ ] Wire Django login/logout/password-change views and administrator-managed groups. Ordinary staff cannot grant support access. Document provisioning and administrator-assisted recovery.
-- [ ] Run `python manage.py test accounts` and `python manage.py check`; manually sign in as each role. Commit the completed account slice.
+- [x] Create the Django project and custom user before initial migrations; configure PostgreSQL and environment-based secrets. Pin supported dependency versions after checking compatibility.
+- [x] Read `DESIGN.md` and implement the selected Variant A sidebar/table shell for both roles. Map colors, spacing, and radii to `static/portal.css`; keep public/internal audience labels explicit and verify contrast and keyboard focus. Do not ship the prototype role/layout switcher.
+- [x] Add Company and the requester-company relationship before creating sample users. Provision customer companies and the internal employer through account administration; require display name/company before ticket submission. Preserve account IDs on later name/company changes.
+- [x] Add account checks for anonymous redirects, valid login, disabled-user rejection, enforced initial password change, and requester denial of administration/support access.
+- [x] Run those checks and confirm the missing account behavior fails before implementing it.
+- [x] Wire Django login/logout/password-change views and administrator-managed groups. Ordinary staff cannot grant support access. Document provisioning and administrator-assisted recovery.
+- [x] Run `python manage.py test accounts` and `python manage.py check`; manually sign in as each role. Commit the completed account slice.
 
 ## Stage 2: Create and read traceable tickets
 
@@ -202,7 +202,7 @@ Standard Django application registration files are generated with their owning a
 - [ ] Restore database and private file storage backups into an isolated environment; verify cases, messages, accounts/companies, components, priority history, audit events, and actual attachment downloads. Document restore and rollback steps; take a backup before migrations.
 - [ ] Pilot with support staff plus one employee and one customer account. Complete one case end to end, collect issues, fix launch blockers, and open access after the pilot passes. Commit the release documentation.
 
-## Stage 7: Google and Outlook email integration — later, low priority
+## Stage 7: Google and Outlook email integration â€” later, low priority
 
 **Files when this phase starts:** `mail_integration/models.py`, `mail_integration/google.py`, `mail_integration/outlook.py`, `mail_integration/views.py`, `mail_integration/tasks.py`, `mail_integration/tests.py`, provider settings UI, and operations documentation. Do not scaffold these during the portal release.
 
@@ -213,7 +213,7 @@ Standard Django application registration files are generated with their owning a
 - [ ] Build outbound acknowledgement/public-reply delivery using an outbox and idempotency keys. Retry transient failures with backoff; show failed delivery to staff. Exclude internal notes, internal attachments, and private priority overrides/reasons from every outgoing template and payload.
 - [ ] Match inbound replies using stored conversation/message references and validate sender against the case requester. Route unknown senders or unmatched threads to staff review; a ticket number in the subject alone is insufficient. Append authorised replies through the same workflow as the portal.
 - [ ] Handle duplicate/out-of-order events, token expiry/revocation, subscription renewal, bounces, auto-responder loops, and attachments using stage 4's checks. Do not send an automatic acknowledgement for every incoming automatic reply.
-- [ ] Test each provider using controlled test mailboxes: create ticket → receive acknowledgement → staff replies → requester replies by email → reply appears once in the right case. Test provider outages, duplicate delivery, wrong sender, private-priority leakage, and internal-note exclusion. Portal operations must continue when email is unavailable.
+- [ ] Test each provider using controlled test mailboxes: create ticket â†’ receive acknowledgement â†’ staff replies â†’ requester replies by email â†’ reply appears once in the right case. Test provider outages, duplicate delivery, wrong sender, private-priority leakage, and internal-note exclusion. Portal operations must continue when email is unavailable.
 
 Incoming email creating a brand-new ticket, shared-mailbox variants not selected for the pilot, and advanced mail automation require separate scope decisions; they do not block the portal launch.
 
