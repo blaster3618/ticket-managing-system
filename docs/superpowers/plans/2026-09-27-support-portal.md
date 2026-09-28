@@ -1,6 +1,6 @@
 # Support Portal Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development or executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development or executing-plans to implement this plan stage-by-stage. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Deliver a signed-in support portal where customers and employees can track cases and one support team can claim, collaborate, hand over, and complete them.
 
@@ -12,17 +12,17 @@
 
 **Status:** Updated on 2026-09-28 with the user's selected Variant A and expanded ticket, priority, component, reporting, and later-mail requirements. A throwaway prototype exists; production tasks below remain unimplemented. Proposed defaults in the spec remain reviewable.
 
-## Updated delivery order
+## Seven-stage delivery order
 
 1. Accounts and company profiles; Variant A shell for both roles.
 2. Structured ticket creation and staff component Settings.
 3. Ownership, internal priority overrides, and handover.
-4. Public/private conversations and secure attachments.
-5. Full case lifecycle.
-6. Queue filtering and response tracking.
-7. Structured reporting exports and data dictionary.
-8. Security, usability, recovery, and pilot release.
-9. Google and Outlook email integration, after the portal release (low priority).
+4. Public/private conversations, secure attachments, and full case lifecycle.
+5. Queue filtering, response tracking, structured reporting exports, and data dictionary.
+6. Security, usability, recovery, and pilot release.
+7. Google and Outlook email integration, after the portal release (low priority).
+
+Complete stages 1–6 for the first portal release. Stage 7 is a separate, later delivery; finish each stage's verification before progressing.
 
 ## Global constraints
 
@@ -44,13 +44,13 @@
 
 ## Review focus
 
-1. Direct URL and forged form access must not reveal another requester's case or internal material: tasks 2 and 4.
-2. Two staff claiming/editing simultaneously must not silently overwrite ownership or metadata: task 3.
-3. A staff-created ticket must belong to the selected requester and must not fabricate a first response: tasks 2 and 6.
-4. Deactivated owners and handovers must preserve accountability and ticket history: tasks 3 and 5.
-5. Repeated requester messages, internal notes, transfers, and reopening must not hide an unanswered request: tasks 5 and 6.
+1. Direct URL and forged form access must not reveal another requester's case or internal material: stages 2 and 4.
+2. Two staff claiming/editing simultaneously must not silently overwrite ownership or metadata: stage 3.
+3. A staff-created ticket must belong to the selected requester and must not fabricate a first response: stages 2 and 5.
+4. Deactivated owners and handovers must preserve accountability and ticket history: stages 3 and 4.
+5. Repeated requester messages, internal notes, transfers, and reopening must not hide an unanswered request: stages 4 and 5.
 
-Additional acceptance checks: forged automatic identity/company/time and stale component choices (task 2); staff priority leakage (tasks 3, 6, 7, and 9); tab validation/draft retention and upload failures (tasks 2 and 4); export row duplication, formula injection, and incorrect durations (task 7).
+Additional acceptance checks: forged automatic identity/company/time and stale component choices (stage 2); staff priority leakage (stages 3, 5, and 7); tab validation/draft retention and upload failures (stages 2 and 4); export row duplication, formula injection, and incorrect durations (stage 5).
 
 ## Planned file responsibilities
 
@@ -76,7 +76,7 @@ Standard Django application registration files are generated with their owning a
 - Use Django's User model contract through a small custom `AbstractUser` subclass created before the first migration. Add `requester_type` (customer/employee), `company` foreign key, and `must_change_password`; use a Support group for support access and superuser status for administrators. Company stores a stable ID and name; company membership does not expand case visibility.
 - `visible_tickets(user)` in `tickets/permissions.py` returns all tickets for support/admin and only `requester=user` for other authenticated users. Anonymous access is denied by the views.
 - `visible_messages(user, ticket)` applies case access first, then removes internal messages for requesters. Searches and counts use the same visibility scope.
-- `create_ticket(actor, requester, subject, category, component, scenario, expected_result, actual_result, issue_date, requester_priority)` returns a saved ticket. Validate the selected active choices and permission to nominate a requester; derive identity snapshots and `created_at` server-side. Attachment uploads attach to this saved ticket using task 4's explicit pending/failed states.
+- `create_ticket(actor, requester, subject, category, component, scenario, expected_result, actual_result, issue_date, requester_priority)` returns a saved ticket. Validate the selected active choices and permission to nominate a requester; derive identity snapshots and `created_at` server-side. Attachment uploads attach to this saved ticket using stage 4's explicit pending/failed states.
 - `claim_ticket(actor, ticket_id)` atomically claims an unassigned active ticket.
 - `update_ticket(actor, ticket_id, expected_version, category, component)` applies public classification changes and rejects stale metadata edits.
 - `set_priority_override(actor, ticket_id, expected_version, priority_or_none, reason)` allows only support/admin to set or clear the private override. Keep `requester_priority` and `public_updated_at` unchanged; audit the reason internally.
@@ -89,7 +89,7 @@ Standard Django application registration files are generated with their owning a
 - `transition_ticket(actor, ticket_id, expected_version, target_status, reason)` validates actor, source/target state, and the required public/internal reason described in the spec.
 - Workflow actions raise Django `PermissionDenied` for disallowed actors and `ValidationError` for invalid state, inactive target, or stale form. Views preserve submitted text and return a readable error; they do not retry stale changes automatically.
 
-## Task 1: Accounts and signed-in portal shell
+## Stage 1: Accounts and signed-in portal shell
 
 **Files:** runtime/configuration files, `accounts/`, base and registration templates, `static/portal.css`, `README.md`.
 
@@ -103,7 +103,7 @@ Standard Django application registration files are generated with their owning a
 - [ ] Wire Django login/logout/password-change views and administrator-managed groups. Ordinary staff cannot grant support access. Document provisioning and administrator-assisted recovery.
 - [ ] Run `python manage.py test accounts` and `python manage.py check`; manually sign in as each role. Commit the completed account slice.
 
-## Task 2: Create and read traceable tickets
+## Stage 2: Create and read traceable tickets
 
 **Files:** ticket models/migrations, permissions, forms, views, URLs, list/create/detail/settings templates, `static/ticket-form.js`, `tickets/tests.py`, category admin.
 
@@ -117,7 +117,7 @@ Standard Django application registration files are generated with their owning a
 - [ ] Add paginated My tickets/shared queue pages. A staff-created ticket uses the selected requester's identity/company, retains staff creator, and does not fabricate a first public response. Category remains issue type; Component remains affected product/module.
 - [ ] Run `python manage.py test accounts tickets`; use two requester accounts to verify cross-account access is denied. Commit the ticket creation slice.
 
-## Task 3: Claim, triage, collaborative edits, and handover
+## Stage 3: Claim, triage, collaborative edits, and handover
 
 **Files:** `tickets/workflow.py`, forms/views/detail template/tests; account deactivation handling in `accounts/admin.py`.
 
@@ -130,7 +130,9 @@ Standard Django application registration files are generated with their owning a
 - [ ] On account deactivation, release active cases to the shared unassigned queue, retain waiting states, and record the reason/previous owner. Keep historical ticket authors and completed-case ownership records.
 - [ ] Run `python manage.py test accounts tickets`; demonstrate staff B updating a case owned by staff A, then A handing it to B. Commit the ownership slice.
 
-## Task 4: Public conversation, private collaboration, and attachments
+## Stage 4: Conversations, attachments, and complete case lifecycle
+
+### Public conversation, private collaboration, and attachments
 
 **Files:** ticket workflow/forms/views/detail template/tests, `tickets/attachments.py`, attachment models/migrations, private storage configuration.
 
@@ -146,7 +148,7 @@ Standard Django application registration files are generated with their owning a
 - [ ] Make upload retries target the existing ticket rather than creating another one; show a saved-ticket reference even if a later upload fails. Remove abandoned staged objects and test partial-storage/database failures. Document which upload state is retriable and verify no downloadable orphan remains.
 - [ ] Run `python manage.py test tickets`; manually inspect the same case as staff and requester, including direct URLs. Commit the conversation slice.
 
-## Task 5: Waiting, resolution, closure, duplicates, and reopening
+### Waiting, resolution, closure, duplicates, and reopening
 
 **Files:** ticket workflow/forms/views/detail template/tests; ticket models/migrations only for any state fields not already included.
 
@@ -158,7 +160,9 @@ Standard Django application registration files are generated with their owning a
 - [ ] Add close-as-duplicate with a staff-only original reference and public explanation. Preserve both cases; prevent self-linking. Never expose the original's identity/content to an unauthorized requester.
 - [ ] Run `python manage.py test accounts tickets`; walk a full case through both waiting branches, handover, resolve, close, and reopen. Commit the lifecycle slice.
 
-## Task 6: Queue visibility and response tracking
+## Stage 5: Queue visibility, response tracking, and reporting
+
+### Queue visibility and response tracking
 
 **Files:** ticket views, list/detail templates, tests, indexes through migrations if required by actual queries.
 
@@ -171,7 +175,7 @@ Standard Django application registration files are generated with their owning a
 - [ ] Show creation, first public response, resolution, and closure timestamps in staff history. Completed cases remain searchable; completion events do not erase earlier resolution/reopen cycles.
 - [ ] Run `python manage.py test tickets`; verify the queue with sample cases across all states. Commit the queue slice.
 
-## Task 7: Structured reporting exports
+### Structured reporting exports
 
 **Files:** `tickets/reporting.py`, reporting view/URL/template, `tickets/tests.py`, `docs/data-dictionary.md`, `docs/operations.md`.
 
@@ -184,7 +188,7 @@ Standard Django application registration files are generated with their owning a
 - [ ] Add sample SQL queries to the dictionary for tickets by company/component, priority overrides, first response seconds, latest resolution duration, and reopen counts. Define first response as first public staff response minus creation, latest resolution duration as latest resolution time minus creation including waits, and reopen count from explicit events. Unresolved/missing response durations remain null.
 - [ ] Run `python manage.py test tickets`; import the sample export in an available spreadsheet/BI tool and verify counts, joins, and duration values. Document a future read-only curated-view connection option without creating external credentials or a data pipeline now.
 
-## Task 8: Security, usability, and pilot release
+## Stage 6: Security, usability, and pilot release
 
 **Files:** settings/dependencies as needed, account/ticket tests, templates/CSS, `README.md`, `docs/operations.md`.
 
@@ -198,7 +202,7 @@ Standard Django application registration files are generated with their owning a
 - [ ] Restore database and private file storage backups into an isolated environment; verify cases, messages, accounts/companies, components, priority history, audit events, and actual attachment downloads. Document restore and rollback steps; take a backup before migrations.
 - [ ] Pilot with support staff plus one employee and one customer account. Complete one case end to end, collect issues, fix launch blockers, and open access after the pilot passes. Commit the release documentation.
 
-## Task 9: Google and Outlook email integration — later, low priority
+## Stage 7: Google and Outlook email integration — later, low priority
 
 **Files when this phase starts:** `mail_integration/models.py`, `mail_integration/google.py`, `mail_integration/outlook.py`, `mail_integration/views.py`, `mail_integration/tasks.py`, `mail_integration/tests.py`, provider settings UI, and operations documentation. Do not scaffold these during the portal release.
 
@@ -208,7 +212,7 @@ Standard Django application registration files are generated with their owning a
 - [ ] Add connection/provider identifiers, message/thread mappings, inbound deduplication keys, and an outbound delivery record with pending/sent/failed state. Preserve stable ticket references, source, and author identity; keep mail metadata separate from reporting fields.
 - [ ] Build outbound acknowledgement/public-reply delivery using an outbox and idempotency keys. Retry transient failures with backoff; show failed delivery to staff. Exclude internal notes, internal attachments, and private priority overrides/reasons from every outgoing template and payload.
 - [ ] Match inbound replies using stored conversation/message references and validate sender against the case requester. Route unknown senders or unmatched threads to staff review; a ticket number in the subject alone is insufficient. Append authorised replies through the same workflow as the portal.
-- [ ] Handle duplicate/out-of-order events, token expiry/revocation, subscription renewal, bounces, auto-responder loops, and attachments using task 4's checks. Do not send an automatic acknowledgement for every incoming automatic reply.
+- [ ] Handle duplicate/out-of-order events, token expiry/revocation, subscription renewal, bounces, auto-responder loops, and attachments using stage 4's checks. Do not send an automatic acknowledgement for every incoming automatic reply.
 - [ ] Test each provider using controlled test mailboxes: create ticket → receive acknowledgement → staff replies → requester replies by email → reply appears once in the right case. Test provider outages, duplicate delivery, wrong sender, private-priority leakage, and internal-note exclusion. Portal operations must continue when email is unavailable.
 
 Incoming email creating a brand-new ticket, shared-mailbox variants not selected for the pilot, and advanced mail automation require separate scope decisions; they do not block the portal launch.
