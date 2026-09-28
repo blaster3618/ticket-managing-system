@@ -31,3 +31,10 @@ CSRF_COOKIE_SECURE = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 WSGI_APPLICATION = "config.wsgi.application"
+
+# Never mount this directory under MEDIA_URL or the web server's static routes.
+PRIVATE_ATTACHMENT_ROOT = Path(os.environ.get("PRIVATE_ATTACHMENT_ROOT", BASE_DIR / "private-attachments"))
+CLAMSCAN_PATH = os.environ.get("CLAMSCAN_PATH", "clamscan")
+CLAMAV_DATABASE = os.environ.get("CLAMAV_DATABASE", "")
+ATTACHMENT_SCAN_TIMEOUT = 60
+DATA_UPLOAD_MAX_NUMBER_FILES = 5

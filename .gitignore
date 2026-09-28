@@ -12,3 +12,5 @@ staticfiles/
 
 .local/
 .superpowers/
+
+private-attachments/

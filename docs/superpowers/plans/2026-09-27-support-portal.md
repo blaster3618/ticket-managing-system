@@ -138,15 +138,15 @@ Standard Django application registration files are generated with their owning a
 
 **Deliverable:** both sides can converse, and staff can collaborate privately without losing concurrent comments.
 
-- [ ] Add checks for requester denial of internal-message posting, absence of internal text from requester HTML/search/counts, escaped malicious HTML, required body text, and simultaneous append-only messages.
-- [ ] Confirm failure, then implement `add_message` with explicit public/internal validation and server-enforced author identity. Store messages as append-only records through the portal.
-- [ ] Display separate Public reply and Internal note composers to staff. Show a clear audience label beside each action. Requesters have only the public composer.
-- [ ] Store public response timestamps only for public staff replies; preserve the oldest unanswered requester time across repeated requester messages. Replies on waiting cases follow the spec's state rules.
-- [ ] Add Attachment metadata with ticket, optional parent message, random private storage key, original filename, content type, size, uploader, timestamp, and scan status. Initial-ticket uploads are public to the requester/support; message uploads inherit the message audience. Do not expose storage URLs or inline raw file content.
-- [ ] Add native multi-file selection, selected filenames/sizes, removal before submission, and per-file pending/success/failure status. Enforce the proposed five-file/10 MiB each/50 MiB total limit server-side, allowed PNG/JPEG/PDF/plain-text types, file signature/content checks, and scan-before-download. Integrate a maintained scanner and fail closed if it is unavailable.
-- [ ] Test allowed files, forged MIME/type mismatch, empty/oversized files, executable/HTML/SVG/archive rejection, failed scans, guessed download IDs, cross-requester access, and internal-note attachment access. Authorised downloads use attachment disposition and disable content-type sniffing.
-- [ ] Make upload retries target the existing ticket rather than creating another one; show a saved-ticket reference even if a later upload fails. Remove abandoned staged objects and test partial-storage/database failures. Document which upload state is retriable and verify no downloadable orphan remains.
-- [ ] Run `python manage.py test tickets`; manually inspect the same case as staff and requester, including direct URLs. Commit the conversation slice.
+- [x] Add checks for requester denial of internal-message posting, absence of internal text from requester HTML/search/counts, escaped malicious HTML, required body text, and simultaneous append-only messages.
+- [x] Confirm failure, then implement `add_message` with explicit public/internal validation and server-enforced author identity. Store messages as append-only records through the portal.
+- [x] Display separate Public reply and Internal note composers to staff. Show a clear audience label beside each action. Requesters have only the public composer.
+- [x] Store public response timestamps only for public staff replies; preserve the oldest unanswered requester time across repeated requester messages. Replies on waiting cases follow the spec's state rules.
+- [x] Add Attachment metadata with ticket, optional parent message, random private storage key, original filename, content type, size, uploader, timestamp, and scan status. Initial-ticket uploads are public to the requester/support; message uploads inherit the message audience. Do not expose storage URLs or inline raw file content.
+- [x] Add native multi-file selection, selected filenames/sizes, removal before submission, and per-file pending/success/failure status. Enforce the proposed five-file/10 MiB each/50 MiB total limit server-side, allowed PNG/JPEG/PDF/plain-text types, file signature/content checks, and scan-before-download. Integrate a maintained scanner and fail closed if it is unavailable.
+- [x] Test allowed files, forged MIME/type mismatch, empty/oversized files, executable/HTML/SVG/archive rejection, failed scans, guessed download IDs, cross-requester access, and internal-note attachment access. Authorised downloads use attachment disposition and disable content-type sniffing.
+- [x] Make upload retries target the existing ticket rather than creating another one; show a saved-ticket reference even if a later upload fails. Remove abandoned staged objects and test partial-storage/database failures. Document which upload state is retriable and verify no downloadable orphan remains.
+- [x] Run `python manage.py test tickets`; manually inspect the same case as staff and requester, including direct URLs. Commit the conversation slice.
 
 ### Waiting, resolution, closure, duplicates, and reopening
 
@@ -154,11 +154,11 @@ Standard Django application registration files are generated with their owning a
 
 **Deliverable:** the complete lifecycle works without losing case history or leaking linked cases.
 
-- [ ] Add checks for requester reply while waiting, third-party waiting, resolution without a public summary, closure without confirmation/explanation, thank-you replies after resolution, reopen with inactive owner, and inaccessible duplicate originals.
-- [ ] Confirm failure, then implement `transition_ticket`: staff controls operational statuses; the requester may confirm closure or explicitly reopen only their own ticket. Require the reason audience and prerequisites defined by the spec.
-- [ ] Resolve only assigned cases with a public summary. Staff may explicitly move an active case back to In progress after a dependency clears; returning a case to New clears ownership and records it. Ownership and status changes remain atomic.
-- [ ] Add close-as-duplicate with a staff-only original reference and public explanation. Preserve both cases; prevent self-linking. Never expose the original's identity/content to an unauthorized requester.
-- [ ] Run `python manage.py test accounts tickets`; walk a full case through both waiting branches, handover, resolve, close, and reopen. Commit the lifecycle slice.
+- [x] Add checks for requester reply while waiting, third-party waiting, resolution without a public summary, closure without confirmation/explanation, thank-you replies after resolution, reopen with inactive owner, and inaccessible duplicate originals.
+- [x] Confirm failure, then implement `transition_ticket`: staff controls operational statuses; the requester may confirm closure or explicitly reopen only their own ticket. Require the reason audience and prerequisites defined by the spec.
+- [x] Resolve only assigned cases with a public summary. Staff may explicitly move an active case back to In progress after a dependency clears; returning a case to New clears ownership and records it. Ownership and status changes remain atomic.
+- [x] Add close-as-duplicate with a staff-only original reference and public explanation. Preserve both cases; prevent self-linking. Never expose the original's identity/content to an unauthorized requester.
+- [x] Run `python manage.py test accounts tickets`; walk a full case through both waiting branches, handover, resolve, close, and reopen. Commit the lifecycle slice.
 
 ## Stage 5: Queue visibility, response tracking, and reporting
 

@@ -4,3 +4,7 @@ urlpatterns = [path("tickets/new/", views.ticket_create, name="ticket_create"), 
 
 for action in ["claim", "classify", "priority", "reassign"]:
     urlpatterns.append(path(f"tickets/<int:ticket_id>/{action}/", views.ticket_action, {"action":action}, name=f"ticket_{action}"))
+
+urlpatterns += [path("tickets/<int:ticket_id>/messages/",views.message_create,name="message_create"),path("tickets/<int:ticket_id>/transition/",views.ticket_transition,name="ticket_transition"),path("tickets/<int:ticket_id>/duplicate/",views.ticket_duplicate,name="ticket_duplicate")]
+
+urlpatterns += [path("tickets/<int:ticket_id>/attachments/",views.attachment_upload,name="attachment_upload"),path("attachments/<int:attachment_id>/download/",views.attachment_download,name="attachment_download"),path("attachments/<int:attachment_id>/retry/",views.attachment_retry,name="attachment_retry")]

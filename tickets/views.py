@@ -1,6 +1,8 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import DatabaseError
+from .attachments import upload_attachment, visible_attachments, retry_attachment, download_attachment
 from django.core.paginator import Paginator
 from django.db.models import Q, Case, When, Value, IntegerField
 from django.db.models.functions import Coalesce
@@ -8,10 +10,10 @@ from django.views.decorators.http import require_POST
 from django.shortcuts import get_object_or_404, redirect, render
 from accounts.models import User
 from accounts.permissions import is_support
-from .forms import ComponentForm, TicketForm, ClassificationForm, PriorityOverrideForm, HandoverForm
+from .forms import ComponentForm, TicketForm, ClassificationForm, PriorityOverrideForm, HandoverForm, MessageForm, TransitionForm, DuplicateForm
 from .models import Component, Ticket
 from .permissions import visible_messages, visible_tickets
-from .workflow import create_ticket, save_component, claim_ticket, update_ticket, set_priority_override, reassign_ticket
+from .workflow import create_ticket, save_component, claim_ticket, update_ticket, set_priority_override, reassign_ticket, add_message, transition_ticket, close_duplicate
 
 @login_required
 def ticket_list(request):
@@ -47,6 +49,7 @@ def ticket_create(request):
             form.add_error(None, error) if not hasattr(error, "error_dict") else add_form_errors(form, error)
         else:
             messages.success(request, f"{ticket.reference} saved. Your support team can now review it.")
+            save_uploads(request,ticket.pk,None)
             return redirect("ticket_detail", ticket_id=ticket.pk)
     return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "requesters": User.objects.filter(is_active=True).select_related("company").order_by("username") if support else []})
 
@@ -57,7 +60,9 @@ def add_form_errors(form, error):
 def detail_response(request, ticket, bound_forms=None, action_error=None, status=200):
     events = ticket.events.select_related("actor")
     support = is_support(request.user)
-    context = {"ticket": ticket, "conversation": visible_messages(request.user, ticket), "events": events if support else events.filter(visibility="public"), "action_error": action_error}
+    context = {"ticket": ticket, "conversation": visible_messages(request.user, ticket), "events": events if support else events.filter(visibility="public"), "action_error": action_error, "attachments":visible_attachments(request.user).filter(ticket=ticket)}
+    context.update({"reply_form": MessageForm(initial={"visibility":"public"}, auto_id="reply_%s"), "note_form": MessageForm(initial={"visibility":"internal"},auto_id="note_%s"), "transition_form": TransitionForm(ticket=ticket,support=support,initial={"expected_version":ticket.version}), "duplicate_form": DuplicateForm(initial={"expected_version":ticket.version})})
+    context.update(bound_forms or {})
     if support:
         initial = {"expected_version": ticket.version}
         context.update({
@@ -122,3 +127,87 @@ def component_settings(request, component_id=None):
             messages.success(request, "Component settings saved.")
             return redirect("component_settings")
     return render(request, "tickets/settings.html", {"form": form, "component": component, "components": Component.objects.all()})
+
+
+@login_required
+@require_POST
+def message_create(request,ticket_id):
+    ticket=get_object_or_404(visible_tickets(request.user),pk=ticket_id)
+    visibility=request.POST.get("visibility", "public")
+    if visibility=="internal" and not is_support(request.user):raise PermissionDenied
+    form=MessageForm(request.POST,auto_id="note_%s" if visibility=="internal" else "reply_%s")
+    if form.is_valid():
+        try: message=add_message(request.user,ticket_id,**form.cleaned_data)
+        except ValidationError as error:form.add_error(None,error)
+        else:
+            save_uploads(request,ticket_id,message.pk)
+            return redirect("ticket_detail",ticket_id=ticket_id)
+    return detail_response(request,ticket,{"note_form" if visibility=="internal" else "reply_form":form},status=400)
+
+@login_required
+@require_POST
+def ticket_transition(request,ticket_id):
+    ticket=get_object_or_404(visible_tickets(request.user),pk=ticket_id)
+    if not is_support(request.user) and request.POST.get("target_status") not in {"closed","reopen"}:raise PermissionDenied
+    form=TransitionForm(request.POST,ticket=ticket,support=is_support(request.user))
+    if form.is_valid():
+        try:transition_ticket(request.user,ticket_id,**form.cleaned_data)
+        except ValidationError as error:form.add_error(None,error)
+        else:return redirect("ticket_detail",ticket_id=ticket_id)
+    return detail_response(request,ticket,{"transition_form":form},status=409)
+
+@login_required
+@require_POST
+def ticket_duplicate(request,ticket_id):
+    if not is_support(request.user):raise PermissionDenied
+    ticket=get_object_or_404(visible_tickets(request.user),pk=ticket_id)
+    form=DuplicateForm(request.POST)
+    if form.is_valid():
+        try:close_duplicate(request.user,ticket_id,**form.cleaned_data)
+        except ValidationError as error:form.add_error(None,error)
+        else:return redirect("ticket_detail",ticket_id=ticket_id)
+    return detail_response(request,ticket,{"duplicate_form":form},status=409)
+
+
+
+def save_uploads(request,ticket_id,message_id):
+    files=request.FILES.getlist("files")
+    if len(files)>5 or sum(item.size for item in files)>50*1024*1024:
+        messages.error(request,"Your ticket/message is saved. Upload at most five files and 50 MiB; no files from this batch were uploaded.")
+        return
+    for uploaded in files:
+        try:
+            item=upload_attachment(request.user,ticket_id,message_id,uploaded)
+        except ValidationError as error:
+            messages.error(request,f"{uploaded.name}: {' '.join(error.messages)} Your ticket/message is saved; retry the file here.")
+        except (OSError,DatabaseError):
+            messages.error(request,f"{uploaded.name}: upload failed. Your ticket/message is saved; select the file again here.")
+        else:
+            messages.info(request,f"{item.original_filename}: {item.get_scan_status_display()}.")
+
+@login_required
+@require_POST
+def attachment_upload(request,ticket_id):
+    ticket=get_object_or_404(visible_tickets(request.user),pk=ticket_id)
+    message_id=request.POST.get("message_id") or None
+    if message_id is not None:
+        if not message_id.isdecimal() or len(message_id)>18:raise PermissionDenied
+        parent=visible_messages(request.user,ticket).filter(pk=int(message_id)).first()
+        if not parent:raise PermissionDenied
+        message_id=parent.pk
+    save_uploads(request,ticket_id,message_id)
+    return redirect("ticket_detail",ticket_id=ticket_id)
+
+@login_required
+def attachment_download(request,attachment_id):
+    return download_attachment(request.user,attachment_id)
+
+@login_required
+@require_POST
+def attachment_retry(request,attachment_id):
+    item=get_object_or_404(visible_attachments(request.user),pk=attachment_id)
+    try:
+        item=retry_attachment(request.user,attachment_id)
+        messages.info(request,f"{item.original_filename}: {item.get_scan_status_display()}.")
+    except ValidationError as error:messages.error(request," ".join(error.messages))
+    return redirect("ticket_detail",ticket_id=item.ticket_id)
