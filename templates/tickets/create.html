@@ -11,5 +11,5 @@
 <div id="panel-scenario" class="description-panel field">{{ form.scenario.label_tag }}<p class="helptext">{{ form.scenario.help_text }}</p>{{ form.scenario }}{{ form.scenario.errors }}</div>
 <div id="panel-expected_result" class="description-panel field">{{ form.expected_result.label_tag }}<p class="helptext">{{ form.expected_result.help_text }}</p>{{ form.expected_result }}{{ form.expected_result.errors }}</div>
 <div id="panel-actual_result" class="description-panel field">{{ form.actual_result.label_tag }}<p class="helptext">{{ form.actual_result.help_text }}</p>{{ form.actual_result }}{{ form.actual_result.errors }}</div>
-<p class="muted">Attachments become available in stage 4. This version saves the ticket details.</p><div class="actions"><button type="submit">Submit ticket</button><a class="button secondary" href="{% url 'home' %}">Cancel</a></div></form></section>{% endblock %}
+<p class="muted">Attachments are not available yet. You can submit your ticket details now.</p><div class="actions"><button type="submit">Submit ticket</button><a class="button secondary" href="{% url 'home' %}">Cancel</a></div></form></section>{% endblock %}
 {% block scripts %}<script src="{% static 'ticket-form.js' %}" defer></script>{% endblock %}

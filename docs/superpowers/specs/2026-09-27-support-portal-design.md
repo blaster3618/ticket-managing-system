@@ -1,6 +1,6 @@
 # Support portal: proposed flow and design
 
-Status: Updated from user requirements on 2026-09-28. Variant A is selected for support and requester portals. A throwaway UI prototype exists; production implementation has not started. Defaults explicitly labelled as proposals remain reviewable.
+Status: Updated from user requirements on 2026-09-28. Variant A is selected for support and requester portals. Stages 1–3 are implemented in Django and verified on PostgreSQL. Conversations, attachments, full lifecycle, reporting and launch work remain in later stages. The throwaway UI prototype remains a design reference. Defaults explicitly labelled as proposals remain reviewable.
 
 ## Purpose and agreed scope
 

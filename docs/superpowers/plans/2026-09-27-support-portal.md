@@ -10,7 +10,7 @@
 
 **Spec:** [Proposed flow and design](../specs/2026-09-27-support-portal-design.md).
 
-**Status:** Updated on 2026-09-28 with the user's selected Variant A and expanded ticket, priority, component, reporting, and later-mail requirements. A throwaway prototype exists; production tasks below remain unimplemented. Proposed defaults in the spec remain reviewable.
+**Status:** Updated on 2026-09-28 with the user's selected Variant A and expanded ticket, priority, component, reporting, and later-mail requirements. Stages 1–3 are implemented and verified on PostgreSQL; stages 4–7 remain unimplemented. A throwaway prototype remains as a design reference. Proposed defaults in the spec remain reviewable.
 
 ## Seven-stage delivery order
 
@@ -22,7 +22,7 @@
 6. Security, usability, recovery, and pilot release.
 7. Google and Outlook email integration, after the portal release (low priority).
 
-Complete stages 1â€“6 for the first portal release. Stage 7 is a separate, later delivery; finish each stage's verification before progressing.
+Complete stages 1–6 for the first portal release. Stage 7 is a separate, later delivery; finish each stage's verification before progressing.
 
 ## Global constraints
 
@@ -109,13 +109,13 @@ Standard Django application registration files are generated with their owning a
 
 **Deliverable:** a requester creates a ticket and sees its history; staff can create one for an existing requester.
 
-- [ ] Write checks for subject/Scenario/category/component/priority requirements, text length limits, nullable issue date, unique reference, correct requester versus creator, missing company, requester-scoped lists/detail/search, and forged requester/name/company/creation-time input.
-- [ ] Confirm these checks fail, then create Category, Component, Ticket, Message, and TicketEvent. Use stable foreign keys and a database-generated ticket ID formatted as TKT-000123. Store `subject`, `scenario`, `expected_result`, `actual_result`, `issue_date`, `requester_priority`, nullable `staff_priority_override`, identity snapshots, and separate public/internal update times as distinct columns.
-- [ ] Implement `visible_tickets`, `visible_messages`, and the expanded `create_ticket`; initialize unassigned/New with the requester's selected priority and no override. Record creation atomically; do not expose unrestricted ticket editing through admin.
-- [ ] Build the Variant A New ticket page with automatic read-only identity summary, native optional date input, priority select, and three description tabs. Keep Expected result/Actual result optional for general enquiries, as proposed in the spec. Preserve drafts across tab changes/errors; select and focus the first invalid tab. Before client JavaScript initializes, show all description fields so submission still works.
-- [ ] Add staff-only component Settings: add, rename, reorder, deactivate; seed General / Not sure. Test denial for requesters, case-insensitive duplicate names, last-fallback protection, historical assignments after rename/deactivation, and stale form selection errors. Keep account/role management administrator-only.
-- [ ] Add paginated My tickets/shared queue pages. A staff-created ticket uses the selected requester's identity/company, retains staff creator, and does not fabricate a first public response. Category remains issue type; Component remains affected product/module.
-- [ ] Run `python manage.py test accounts tickets`; use two requester accounts to verify cross-account access is denied. Commit the ticket creation slice.
+- [x] Write checks for subject/Scenario/category/component/priority requirements, text length limits, nullable issue date, unique reference, correct requester versus creator, missing company, requester-scoped lists/detail/search, and forged requester/name/company/creation-time input.
+- [x] Confirm these checks fail, then create Category, Component, Ticket, Message, and TicketEvent. Use stable foreign keys and a database-generated ticket ID formatted as TKT-000123. Store `subject`, `scenario`, `expected_result`, `actual_result`, `issue_date`, `requester_priority`, nullable `staff_priority_override`, identity snapshots, and separate public/internal update times as distinct columns.
+- [x] Implement `visible_tickets`, `visible_messages`, and the expanded `create_ticket`; initialize unassigned/New with the requester's selected priority and no override. Record creation atomically; do not expose unrestricted ticket editing through admin.
+- [x] Build the Variant A New ticket page with automatic read-only identity summary, native optional date input, priority select, and three description tabs. Keep Expected result/Actual result optional for general enquiries, as proposed in the spec. Preserve drafts across tab changes/errors; select and focus the first invalid tab. Before client JavaScript initializes, show all description fields so submission still works.
+- [x] Add staff-only component Settings: add, rename, reorder, deactivate; seed General / Not sure. Test denial for requesters, case-insensitive duplicate names, last-fallback protection, historical assignments after rename/deactivation, and stale form selection errors. Keep account/role management administrator-only.
+- [x] Add paginated My tickets/shared queue pages. A staff-created ticket uses the selected requester's identity/company, retains staff creator, and does not fabricate a first public response. Category remains issue type; Component remains affected product/module.
+- [x] Run `python manage.py test accounts tickets`; use two requester accounts to verify cross-account access is denied. Commit the ticket creation slice.
 
 ## Stage 3: Claim, triage, collaborative edits, and handover
 
@@ -123,12 +123,12 @@ Standard Django application registration files are generated with their owning a
 
 **Deliverable:** staff can claim, categorize, prioritize, and transfer cases while teammates can still help.
 
-- [ ] Add checks for two concurrent claims, stale metadata edits, unauthorized transfer, inactive recipient, blank handover note, and deactivation of an owner with active cases. Use Django `TransactionTestCase` on PostgreSQL for concurrency behavior.
-- [ ] Confirm the tests expose missing behavior, then implement atomic claim, version-checked updates, and owner/admin transfer with an audit event in the same transaction. Failed actions leave neither partial state nor misleading events.
-- [ ] Allow all support staff to update category/component and set/clear private priority overrides with a reason. Only the owner/admin transfers an already owned case. A handover preserves status, reference, and response timing.
-- [ ] Test requester priority=High, override=Normal: staff sees both values and sorts on Normal, customer still sees High. Clear the override and confirm effective priority returns to High. Assert private reasons/values are absent from requester HTML/payloads/search/activity, and that `public_updated_at` remains unchanged after internal override changes.
-- [ ] On account deactivation, release active cases to the shared unassigned queue, retain waiting states, and record the reason/previous owner. Keep historical ticket authors and completed-case ownership records.
-- [ ] Run `python manage.py test accounts tickets`; demonstrate staff B updating a case owned by staff A, then A handing it to B. Commit the ownership slice.
+- [x] Add checks for two concurrent claims, stale metadata edits, unauthorized transfer, inactive recipient, blank handover note, and deactivation of an owner with active cases. Use Django `TransactionTestCase` on PostgreSQL for concurrency behavior.
+- [x] Confirm the tests expose missing behavior, then implement atomic claim, version-checked updates, and owner/admin transfer with an audit event in the same transaction. Failed actions leave neither partial state nor misleading events.
+- [x] Allow all support staff to update category/component and set/clear private priority overrides with a reason. Only the owner/admin transfers an already owned case. A handover preserves status, reference, and response timing.
+- [x] Test requester priority=High, override=Normal: staff sees both values and sorts on Normal, customer still sees High. Clear the override and confirm effective priority returns to High. Assert private reasons/values are absent from requester HTML/payloads/search/activity, and that `public_updated_at` remains unchanged after internal override changes.
+- [x] On account deactivation, release active cases to the shared unassigned queue, retain waiting states, and record the reason/previous owner. Keep historical ticket authors and completed-case ownership records.
+- [x] Run `python manage.py test accounts tickets`; demonstrate staff B updating a case owned by staff A, then A handing it to B. Commit the ownership slice.
 
 ## Stage 4: Conversations, attachments, and complete case lifecycle
 
@@ -202,7 +202,7 @@ Standard Django application registration files are generated with their owning a
 - [ ] Restore database and private file storage backups into an isolated environment; verify cases, messages, accounts/companies, components, priority history, audit events, and actual attachment downloads. Document restore and rollback steps; take a backup before migrations.
 - [ ] Pilot with support staff plus one employee and one customer account. Complete one case end to end, collect issues, fix launch blockers, and open access after the pilot passes. Commit the release documentation.
 
-## Stage 7: Google and Outlook email integration â€” later, low priority
+## Stage 7: Google and Outlook email integration — later, low priority
 
 **Files when this phase starts:** `mail_integration/models.py`, `mail_integration/google.py`, `mail_integration/outlook.py`, `mail_integration/views.py`, `mail_integration/tasks.py`, `mail_integration/tests.py`, provider settings UI, and operations documentation. Do not scaffold these during the portal release.
 
@@ -213,7 +213,7 @@ Standard Django application registration files are generated with their owning a
 - [ ] Build outbound acknowledgement/public-reply delivery using an outbox and idempotency keys. Retry transient failures with backoff; show failed delivery to staff. Exclude internal notes, internal attachments, and private priority overrides/reasons from every outgoing template and payload.
 - [ ] Match inbound replies using stored conversation/message references and validate sender against the case requester. Route unknown senders or unmatched threads to staff review; a ticket number in the subject alone is insufficient. Append authorised replies through the same workflow as the portal.
 - [ ] Handle duplicate/out-of-order events, token expiry/revocation, subscription renewal, bounces, auto-responder loops, and attachments using stage 4's checks. Do not send an automatic acknowledgement for every incoming automatic reply.
-- [ ] Test each provider using controlled test mailboxes: create ticket â†’ receive acknowledgement â†’ staff replies â†’ requester replies by email â†’ reply appears once in the right case. Test provider outages, duplicate delivery, wrong sender, private-priority leakage, and internal-note exclusion. Portal operations must continue when email is unavailable.
+- [ ] Test each provider using controlled test mailboxes: create ticket → receive acknowledgement → staff replies → requester replies by email → reply appears once in the right case. Test provider outages, duplicate delivery, wrong sender, private-priority leakage, and internal-note exclusion. Portal operations must continue when email is unavailable.
 
 Incoming email creating a brand-new ticket, shared-mailbox variants not selected for the pilot, and advanced mail automation require separate scope decisions; they do not block the portal launch.
 
@@ -221,4 +221,4 @@ Incoming email creating a brand-new ticket, shared-mailbox variants not selected
 
 A signed-in customer or employee uses Variant A to submit the expanded form, with automatic identity/time, structured description tabs, component, selected priority, optional issue date, and attachments. They can follow, reply to, confirm, and reopen their case. Support can configure components, submit on behalf, triage with private priority overrides, claim, collaborate, hand over, wait, resolve, and close. Each action remains traceable; requester-facing data never exposes another person's case, internal notes/files, or private priority changes. Authorised reporting exports preserve typed fields, stable relationships, and documented metrics. The pilot runs with tested database/file recovery and production protections. Google/Outlook mail is independently accepted after the portal release.
 
-This update changes planning documents only; it does not add the expanded form to the prototype or implement production features. Prototype interaction checks from earlier work do not establish production readiness. Proposed defaults to review are the issue-date meaning, description-field requirements, priority labels, attachment types/limits, company provisioning, completion rules, and response targets. Host and mailbox selection are deployment decisions; low-priority email work does not block the portal.
+The Django application now implements stages 1–3; the throwaway prototype is unchanged. Production launch still requires stages 4–6. Proposed defaults to review are the issue-date meaning, description-field requirements, priority labels, attachment types/limits, company provisioning, completion rules, and response targets. Host and mailbox selection are deployment decisions; low-priority email work does not block the portal.

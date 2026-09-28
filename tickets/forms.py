@@ -28,3 +28,31 @@ class ComponentForm(forms.ModelForm):
     class Meta:
         model = Component
         fields = ["name", "sort_order", "active"]
+
+
+class VersionedForm(forms.Form):
+    expected_version = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+
+class ClassificationForm(VersionedForm):
+    category = forms.ModelChoiceField(queryset=Category.objects.none())
+    component = forms.ModelChoiceField(queryset=Component.objects.none())
+    def __init__(self, *args, ticket, **kwargs):
+        from django.db.models import Q
+        super().__init__(*args, **kwargs)
+        self.fields["category"].queryset = Category.objects.filter(Q(active=True) | Q(pk=ticket.category_id))
+        self.fields["component"].queryset = Component.objects.filter(Q(active=True) | Q(pk=ticket.component_id))
+
+class PriorityOverrideForm(VersionedForm):
+    priority_or_none = forms.ChoiceField(label="Internal priority", required=False, choices=[("", "Use requester priority")] + list(Ticket.Priority.choices))
+    reason = forms.CharField(label="Internal reason", max_length=10000, widget=forms.Textarea(attrs={"rows":3}))
+    def clean_priority_or_none(self):
+        return self.cleaned_data["priority_or_none"] or None
+
+class HandoverForm(VersionedForm):
+    new_owner = forms.ModelChoiceField(label="Hand over to", queryset=User.objects.none())
+    note = forms.CharField(label="Internal handover note", max_length=10000, widget=forms.Textarea(attrs={"rows":3}), help_text="Record work done and the next steps.")
+    def __init__(self, *args, **kwargs):
+        from django.db.models import Q
+        super().__init__(*args, **kwargs)
+        self.fields["new_owner"].queryset = User.objects.filter(is_active=True).filter(Q(is_superuser=True) | Q(groups__name="Support")).distinct().order_by("username")
+        self.fields["new_owner"].label_from_instance = lambda user: user.get_full_name() or user.username
