@@ -21,11 +21,11 @@ Provision initial passwords through your existing secure channel. For recovery, 
 ## Implemented through stage 5
 
 - Signed-in customer and support portals, first-login password change and administrator-only account provisioning.
-- Structured tickets with three description sections, optional issue date, requester priority, identity snapshots and staff-managed component choices.
+- Structured tickets with three description sections, optional issue date, requester priority, identity snapshots and staff-managed functional module choices.
 - Atomic claiming, shared classification edits, private priority overrides, owner/admin handover and audited release of active cases when an owner is deactivated in Administration.
 - Requesters see only their own cases. Staff-only priority and handover information never appears in customer pages or public update timestamps.
 
-Use the **Collapse sidebar** icon beside the logo and the **Expand sidebar** icon in the top bar to expand the workspace; the choice is remembered in your browser. **Settings → Components Configuration** lets Admin and Staff add, modify or remove components. Removal retires a choice and preserves past tickets; the default fallback cannot be removed. Component is the only classification on new tickets and in reporting schema v2. Historical category records remain stored for compatibility.
+Use the **Collapse sidebar** icon beside the logo and the **Expand sidebar** icon in the top bar to expand the workspace; the choice is remembered in your browser. **Settings → Functional Modules** lets Admin and Staff add, modify or remove SAP Business One functional modules. Removal retires a choice and preserves past tickets; the default fallback cannot be removed. Category and Functional Module are independent choices on new tickets, case updates, and filters. Reporting schema v3 includes category IDs and a categories lookup. Click a table header to sort; only the active column shows an arrow.
 
 Use **Claim case** to take responsibility, **Classification** to help any teammate's case, and **Handover** to transfer your case with an internal note. Only the owner or an administrator can transfer ownership. On stale forms, copy any retained draft, reload to review current state, and submit again deliberately. Staff can sort the queue by effective priority; customers retain their submitted priority and public ordering.
 

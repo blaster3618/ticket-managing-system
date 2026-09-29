@@ -5,7 +5,7 @@ from .models import Ticket
 from .permissions import visible_tickets
 
 QUEUES = [("all","All cases"),("active","All active"),("unassigned","Unassigned"),("mine","My cases"),("needs_response","Needs response"),("waiting","Waiting"),("completed","Completed")]
-FILTER_KEYS = ["q","queue","status","component","company","owner","priority","sort"]
+FILTER_KEYS = ["q","queue","status","category","component","company","owner","priority","sort"]
 
 
 def filtered_tickets(user,filters):
@@ -27,7 +27,7 @@ def filtered_tickets(user,filters):
     elif support and queue=="needs_response":tickets=tickets.exclude(completed).filter(unanswered_since__isnull=False)
     status=filters.get("status","")
     if status in Ticket.Status.values:tickets=tickets.filter(status=status)
-    for key in ["component"]+(["company","owner"] if support else []):
+    for key in ["category","component"]+(["company","owner"] if support else []):
         value=filters.get(key,"")
         if value:
             if not value.isdecimal() or len(value)>18:return tickets.none()
@@ -39,10 +39,11 @@ def filtered_tickets(user,filters):
     elif priority in Ticket.Priority.values:tickets=tickets.filter(requester_priority=priority)
     sort=filters.get("sort", "")
     key=sort.removeprefix("-")
-    fields={"subject":"subject_order", "component":"component_order", "status":"status_rank", "priority":"priority_rank", "updated":"public_updated_at"}
+    fields={"subject":"subject_order", "category":"category_order", "component":"component_order", "status":"status_rank", "priority":"priority_rank", "updated":"public_updated_at"}
     if support:fields.update(company="company_order",owner="owner_order",age="created_at",response="unanswered_since")
     if key in fields:
         if key=="subject":tickets=tickets.annotate(subject_order=Lower("subject"))
+        elif key=="category":tickets=tickets.annotate(category_order=Lower("category__name"))
         elif key=="component":tickets=tickets.annotate(component_order=Lower("component__name"))
         elif key=="company":tickets=tickets.annotate(company_order=Lower("company_name_at_submission"))
         elif key=="owner":

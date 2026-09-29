@@ -87,8 +87,8 @@ class QueueReportingTests(WorkflowFixture,TestCase):
         self.assertNotIn("storage_key",files[0])
         self.assertEqual(ExportEvent.objects.count(),3)
         self.assertEqual(self.csv_rows("companies")[0]["id"],str(self.company.pk))
-        self.assertNotIn("category_id",tickets[0])
-        self.assertEqual(tickets[0]["schema_version"],"2")
+        self.assertIn("category_id",tickets[0])
+        self.assertEqual(tickets[0]["schema_version"],"3")
         self.assertEqual(len(self.csv_rows("components")),1)
 
     def test_metrics_filters_and_reopen_history(self):

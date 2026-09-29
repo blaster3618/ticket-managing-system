@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from accounts.models import User
 from accounts.permissions import is_support
 from .forms import ComponentForm, TicketForm, ClassificationForm, PriorityOverrideForm, HandoverForm, MessageForm, TransitionForm, DuplicateForm
-from .models import Component, Ticket
+from .models import Category, Component, Ticket
 from .permissions import visible_messages, visible_tickets
 from .workflow import create_ticket, save_component, claim_ticket, update_ticket, set_priority_override, reassign_ticket, add_message, transition_ticket, close_duplicate
 
@@ -22,7 +22,7 @@ def ticket_list(request):
     page=Paginator(tickets,25).get_page(request.GET.get("page"))
     metrics=visible_tickets(request.user).aggregate(active=Count("id",filter=~Q(status__in=["resolved","closed"])),needs_response=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(unanswered_since__isnull=False)),unassigned=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(owner__isnull=True)),waiting=Count("id",filter=Q(status="waiting_requester")),completed=Count("id",filter=Q(status__in=["resolved","closed"])))
     params=request.GET.copy();params.pop("page",None)
-    columns=[("subject","Case / Subject"),("component","Component")]
+    columns=[("subject","Case / Subject"),("category","Category"),("component","Functional Module")]
     if is_support(request.user):columns += [("company","Company"),("owner","Owner"),("age","Age"),("response","Awaiting response")]
     columns += [("status","Status"),("priority","Priority"),("updated","Updated")]
     selected_sort=filters["sort"]
@@ -33,15 +33,15 @@ def ticket_list(request):
         active=selected_sort.removeprefix("-")==key
         descending=active and selected_sort.startswith("-")
         sort_params=params.copy();sort_params["sort"]="-"+key if active and not descending else key
-        headers.append({"key":key,"label":label,"query":sort_params.urlencode(),"direction":("descending" if descending else "ascending") if active else "none","indicator":("↓" if descending else "↑") if active else "↕"})
+        headers.append({"key":key,"label":label,"query":sort_params.urlencode(),"direction":("descending" if descending else "ascending") if active else "none"})
     from accounts.models import Company
     advanced=[{"name":"status","label":"Status","options":Ticket.Status.choices,"selected":filters["status"]}]
     if is_support(request.user):
         advanced += [{"name":"company","label":"Company","options":[(str(item.pk),item.name) for item in Company.objects.order_by("name")],"selected":filters["company"]}, {"name":"owner","label":"Owner","options":[(str(item.pk),item.get_full_name() or item.username) for item in User.objects.filter(Q(groups__name="Support")|Q(is_superuser=True)).distinct().order_by("first_name","username")],"selected":filters["owner"]}]
     advanced_count=sum(bool(field["selected"]) for field in advanced)
     clear_params=params.copy()
-    for key in ["q","component","priority","status","company","owner"]:clear_params.pop(key,None)
-    return render(request,"tickets/list.html",{"metrics":metrics,"page_obj":page,"query":filters["q"],"sort":filters["sort"],"queue":filters["queue"] or "all","components":Component.objects.all(),"priorities":Ticket.Priority.choices,"component_filter":filters["component"],"priority_filter":filters["priority"],"advanced_filters":advanced,"advanced_count":advanced_count,"has_filters":bool(filters["q"] or filters["component"] or filters["priority"] or advanced_count),"clear_query":clear_params.urlencode(),"table_headers":headers,"pagination_query":params.urlencode()})
+    for key in ["q","category","component","priority","status","company","owner"]:clear_params.pop(key,None)
+    return render(request,"tickets/list.html",{"metrics":metrics,"page_obj":page,"query":filters["q"],"sort":filters["sort"],"queue":filters["queue"] or "all","categories":Category.objects.all(),"category_filter":filters["category"],"components":Component.objects.all(),"priorities":Ticket.Priority.choices,"component_filter":filters["component"],"priority_filter":filters["priority"],"advanced_filters":advanced,"advanced_count":advanced_count,"has_filters":bool(filters["q"] or filters["category"] or filters["component"] or filters["priority"] or advanced_count),"clear_query":clear_params.urlencode(),"table_headers":headers,"pagination_query":params.urlencode()})
 
 @login_required
 def ticket_create(request):
@@ -77,7 +77,7 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
     if support:
         initial = {"expected_version": ticket.version}
         context.update({
-            "classification_form": ClassificationForm(ticket=ticket, initial={**initial, "component":ticket.component_id}),
+            "classification_form": ClassificationForm(ticket=ticket, initial={**initial, "category":ticket.category_id, "component":ticket.component_id}),
             "priority_form": PriorityOverrideForm(initial={**initial, "priority_or_none":ticket.staff_priority_override}),
             "handover_form": HandoverForm(initial=initial),
             "can_handover": ticket.owner_id and (ticket.owner_id == request.user.pk or request.user.is_superuser),
@@ -135,7 +135,7 @@ def component_settings(request, component_id=None):
             if hasattr(error, "error_dict"): add_form_errors(form, error)
             else: form.add_error(None, error)
         else:
-            messages.success(request, "Component settings saved.")
+            messages.success(request, "Functional module settings saved.")
             return redirect("component_settings")
     return render(request, "tickets/settings.html", {"form": form, "component": component, "components": Component.objects.all()})
 
@@ -246,7 +246,7 @@ def component_remove(request,component_id):
     try:save_component(request.user,component_id,active=False)
     except ValidationError as error:
         return render(request,"tickets/component_remove_error.html",{"error":" ".join(error.messages)},status=409)
-    messages.success(request,"Component removed from new tickets. Existing tickets keep their history.")
+    messages.success(request,"Functional module removed from new tickets. Existing tickets keep their history.")
     return redirect("component_settings")
 
 @login_required

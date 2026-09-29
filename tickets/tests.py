@@ -16,7 +16,7 @@ class TicketCreationTests(TestCase):
 
     def form_data(self, **changes):
         from .models import Category, Component
-        data = {"subject": "Cannot export report", "component": Component.objects.get(is_fallback=True).pk, "scenario": "Open reports, click Export", "expected_result": "A download", "actual_result": "Error 500", "issue_date": "", "requester_priority": "high"}
+        data = {"subject": "Cannot export report", "category": Category.objects.get(name="Technical issue").pk, "component": Component.objects.get(is_fallback=True).pk, "scenario": "Open reports, click Export", "expected_result": "A download", "actual_result": "Error 500", "issue_date": "", "requester_priority": "high"}
         data.update(changes)
         return data
 
@@ -46,7 +46,7 @@ class TicketCreationTests(TestCase):
 
     def test_invalid_fields_keep_draft_and_create_nothing(self):
         from .models import Ticket
-        for changes in [{"subject": " "}, {"scenario": " "}, {"subject": "x"*201}, {"scenario": "x"*10001}, {"expected_result": "x"*10001}, {"actual_result": "x"*10001}, {"issue_date": "not-date"}, {"component": ""}, {"requester_priority": "invalid"}]:
+        for changes in [{"subject": " "}, {"scenario": " "}, {"subject": "x"*201}, {"scenario": "x"*10001}, {"expected_result": "x"*10001}, {"actual_result": "x"*10001}, {"issue_date": "not-date"}, {"component": ""}, {"category": ""}, {"requester_priority": "invalid"}]:
             with self.subTest(changes=list(changes)):
                 response = self.client.post("/tickets/new/", self.form_data(**changes))
                 self.assertEqual(response.status_code, 200)
@@ -113,7 +113,7 @@ class TicketCreationTests(TestCase):
         self.assertEqual(ConfigurationEvent.objects.count(), 1)
         self.assertEqual(self.client.post("/settings/components/", {"name":"reporting", "sort_order":6, "active":"on"}).status_code, 200)
         self.client.post("/tickets/new/", self.form_data(requester=self.customer.pk, component=component.pk))
-        self.assertEqual(self.client.post(f"/settings/components/{component.pk}/", {"name":"Reports", "sort_order":2}).status_code, 302)
+        self.assertEqual(self.client.post(f"/settings/components/{component.pk}/", {"name":"Custom Reports", "sort_order":2}).status_code, 302)
         component.refresh_from_db()
         self.assertFalse(component.active)
         self.assertEqual(Ticket.objects.get().component_id, component.pk)

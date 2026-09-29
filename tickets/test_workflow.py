@@ -172,7 +172,7 @@ class OwnershipTests(WorkflowFixture, TestCase):
         component.save()
         self.client.force_login(self.customer)
         response = self.client.get(f"/tickets/{self.ticket.pk}/")
-        self.assertContains(response, "Component: General / Not sure → Billing/payment.")
+        self.assertContains(response, "Functional Module: General / Not sure → Billing/payment.")
         self.assertNotContains(response, "category_id")
 
     def test_admin_deactivation_uses_audited_release(self):

@@ -7,18 +7,19 @@ from django.db.models import Count,Q
 from django.http import Http404,StreamingHttpResponse
 from accounts.models import Company
 from accounts.permissions import is_support
-from .models import Ticket,Message,TicketEvent,Attachment,Component,ExportEvent
+from .models import Ticket,Message,TicketEvent,Attachment,Category,Component,ExportEvent
 from .queries import filtered_tickets,FILTER_KEYS
 
 SCHEMAS = {
-    "tickets": ["id","reference","requester_id","created_by_id","company_id","requester_name_at_submission","company_name_at_submission","subject","component_id","scenario","expected_result","actual_result","issue_date","requester_priority","staff_priority_override","effective_priority","status","owner_id","created_at","public_updated_at","internal_updated_at","first_response_at","last_requester_activity_at","last_staff_response_at","unanswered_since","resolved_at","closed_at","resolved_by_id","duplicate_of_id","first_response_seconds","latest_resolution_seconds","reopen_count"],
+    "tickets": ["id","reference","requester_id","created_by_id","company_id","requester_name_at_submission","company_name_at_submission","subject","category_id","component_id","scenario","expected_result","actual_result","issue_date","requester_priority","staff_priority_override","effective_priority","status","owner_id","created_at","public_updated_at","internal_updated_at","first_response_at","last_requester_activity_at","last_staff_response_at","unanswered_since","resolved_at","closed_at","resolved_by_id","duplicate_of_id","first_response_seconds","latest_resolution_seconds","reopen_count"],
     "messages": ["id","ticket_id","author_id","body","visibility","created_at"],
     "events": ["id","ticket_id","actor_id","kind","visibility","before","after","reason","created_at"],
     "attachments": ["id","ticket_id","message_id","uploader_id","original_filename","content_type","size","scan_status","created_at"],
     "companies": ["id","name"],
+    "categories": ["id","name","active"],
     "components": ["id","name","sort_order","active","is_fallback"],
 }
-SCHEMA_VERSION="2"
+SCHEMA_VERSION="3"
 
 
 def can_export(user):
@@ -52,6 +53,7 @@ def export_dataset(actor,dataset_name,filters):
     elif dataset_name=="events":records=TicketEvent.objects.filter(ticket_id__in=ticket_ids).order_by("pk")
     elif dataset_name=="attachments":records=Attachment.objects.filter(ticket_id__in=ticket_ids).order_by("pk")
     elif dataset_name=="companies":records=Company.objects.filter(pk__in=selected.values("company_id")).order_by("pk")
+    elif dataset_name=="categories":records=Category.objects.filter(pk__in=selected.values("category_id")).order_by("pk")
     else:records=Component.objects.filter(pk__in=selected.values("component_id")).order_by("pk")
     ExportEvent.objects.create(actor=actor,dataset=dataset_name,filters=filters,ticket_count=len(ticket_ids))
     columns=SCHEMAS[dataset_name]

@@ -6,10 +6,10 @@ from .models import Component, Ticket
 class PortalChangesTests(WorkflowFixture, TestCase):
     def setUp(self): self.make_fixture()
 
-    def test_single_component_form_and_three_roles(self):
+    def test_independent_classification_form_and_three_roles(self):
         self.client.force_login(self.customer)
         response=self.client.get("/tickets/new/")
-        self.assertNotContains(response,'name="category"')
+        self.assertContains(response,'name="category"')
         self.assertContains(response,'name="component"')
         self.assertEqual(self.customer.role,"customer")
         self.assertEqual(self.staff_a.role,"staff")
@@ -86,18 +86,18 @@ class PortalChangesTests(WorkflowFixture, TestCase):
             self.client.force_login(user)
             home=self.client.get("/")
             self.assertContains(home,'class="settings-link"')
-            self.assertNotContains(home,'>Components Configuration</a>')
+            self.assertNotContains(home,'>Functional Modules</a>')
             self.assertNotContains(home,'>Change password</a>')
             page=self.client.get("/settings/")
             self.assertEqual(page.status_code,200)
             self.assertContains(page,"Change password")
-            if user==self.staff_a:self.assertContains(page,"Components Configuration")
-            else:self.assertNotContains(page,"Components Configuration")
+            if user==self.staff_a:self.assertContains(page,"Functional Modules")
+            else:self.assertNotContains(page,"Functional Modules")
             self.assertNotContains(page,'<h2>Administration</h2>')
 
     def test_breadcrumbs_follow_page_and_case_headings_are_semantic(self):
         self.client.force_login(self.staff_a)
-        for url,label in [("/?queue=mine","My cases"),("/settings/","Settings"),("/settings/components/","Components Configuration"),("/tickets/new/","New ticket"),("/accounts/password-change/","Change password"),(f"/tickets/{self.ticket.pk}/",self.ticket.reference)]:
+        for url,label in [("/?queue=mine","My cases"),("/settings/","Settings"),("/settings/components/","Functional Modules"),("/tickets/new/","New ticket"),("/accounts/password-change/","Change password"),(f"/tickets/{self.ticket.pk}/",self.ticket.reference)]:
             with self.subTest(url=url):
                 page=self.client.get(url)
                 self.assertContains(page,f'<span aria-current="page">{label}</span>')
@@ -119,3 +119,42 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         self.assertContains(page,'id="filter-status"')
         self.assertNotContains(page,'id="filter-company"')
         self.assertNotContains(page,'id="filter-owner"')
+
+    def test_sap_modules_are_seeded_editable_and_sort_indicator_is_quiet(self):
+        self.assertTrue(Component.objects.filter(name="Financials",active=True).exists())
+        module=Component.objects.get(name="Inventory")
+        self.client.force_login(self.staff_a)
+        response=self.client.post(f"/settings/components/{module.pk}/",{"name":"Inventory and Warehouses","sort_order":80,"active":"on"})
+        self.assertEqual(response.status_code,302)
+        module.refresh_from_db();self.assertEqual(module.name,"Inventory and Warehouses")
+        page=self.client.get("/tickets/new/")
+        self.assertContains(page,"Functional Module")
+        self.assertContains(page,"Inventory and Warehouses")
+        page=self.client.get("/?sort=subject")
+        self.assertContains(page,'class="sort-indicator"',count=1)
+        self.assertNotContains(page,"↕")
+
+    def test_category_and_module_are_independent(self):
+        from .models import Category
+        from .workflow import update_ticket
+        from .queries import filtered_tickets
+        from django.core.exceptions import ValidationError
+        category = Category.objects.get(name="Billing/payment")
+        module = Component.objects.get(name="Inventory")
+        self.client.force_login(self.staff_a)
+        response = self.client.post(f"/tickets/{self.ticket.pk}/classify/", {
+            "expected_version": self.ticket.version, "category": category.pk, "component": module.pk})
+        self.assertEqual(response.status_code, 302)
+        self.ticket.refresh_from_db()
+        self.assertEqual((self.ticket.category_id, self.ticket.component_id), (category.pk, module.pk))
+        self.assertEqual(list(filtered_tickets(self.staff_a, {"category": str(category.pk), "component": str(module.pk)})), [self.ticket])
+        self.assertFalse(filtered_tickets(self.staff_a, {"category": str(self.category.pk)}).exists())
+        page = self.client.get("/", {"sort": "category"})
+        self.assertContains(page, 'aria-sort="ascending"', count=1)
+        self.assertContains(page, 'class="sort-indicator"', count=1)
+        event = self.ticket.events.get(kind="classification_changed")
+        self.assertIn("Billing/payment", event.summary)
+        self.category.active = False
+        self.category.save()
+        with self.assertRaises(ValidationError):
+            update_ticket(self.staff_a, self.ticket.pk, self.ticket.version, module, self.category)
