@@ -282,3 +282,18 @@ def close_duplicate(actor, ticket_id, expected_version, original_id, reason):
     TicketEvent.objects.create(ticket=ticket,actor=actor,kind="duplicate_linked",visibility="internal",after={"original_id":original_id},reason=f"Original case: {cases[original_id].reference}")
     TicketEvent.objects.create(ticket=ticket,actor=actor,kind="status_changed",visibility="public",before={"status":previous},after={"status":ticket.status})
     return ticket
+
+
+@transaction.atomic
+def save_category(actor, category_id=None, name=None, active=True):
+    actor = User.objects.get(pk=actor.pk)
+    if not is_support(actor): raise PermissionDenied
+    category = Category.objects.select_for_update().get(pk=category_id) if category_id else Category()
+    before = {"name": category.name, "active": category.active} if category.pk else {}
+    if name is not None: category.name = name.strip()
+    category.active = active
+    category.full_clean()
+    category.save()
+    ConfigurationEvent.objects.create(category=category, actor=actor, before=before,
+                                      after={"name": category.name, "active": category.active})
+    return category

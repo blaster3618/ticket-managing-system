@@ -1,8 +1,8 @@
 {% extends 'base.html' %}{% load static %}
-{% block content %}<header class="page-header"><div><p class="eyebrow">Support request</p><h1>New ticket</h1><p class="muted">Describe what happened. We’ll keep your request in one place.</p></div><a href="{% url 'home' %}">Back to tickets</a></header>
+{% block content %}<header class="page-header"><div><h1>New ticket</h1></div><a href="{% url 'home' %}">Back to tickets</a></header>
 <section class="card narrow">
 {% if support %}<form method="get" class="field"><label for="requester-selection">Choose requester first</label><select id="requester-selection" name="requester">{% for person in requesters %}<option value="{{ person.pk }}" {% if person.pk == selected_requester.pk %}selected{% endif %}>{{ person.get_full_name|default:person.username }} — {{ person.company|default:'Company missing' }}</option>{% endfor %}</select><button class="secondary" style="margin-top:12px">Load requester</button></form>{% endif %}
-<div class="identity"><p class="eyebrow">Automatically recorded</p><dl><dt>Requester</dt><dd>{{ selected_requester.get_full_name|default:'Name not configured' }}</dd><dt>Company</dt><dd>{{ selected_requester.company|default:'Company not configured' }}</dd><dt>Submission time</dt><dd>Recorded by the server when you submit</dd></dl></div>
+<div class="identity"><dl><dt>Requester</dt><dd>{{ selected_requester.get_full_name|default:'Name not configured' }}</dd><dt>Company</dt><dd>{{ selected_requester.company|default:'Company not configured' }}</dd><dt>Submission time</dt><dd>Recorded by the server when you submit</dd></dl></div>
 <form method="post" enctype="multipart/form-data" id="ticket-form">{% csrf_token %}{{ form.non_field_errors }}{% if support %}<input type="hidden" name="requester" value="{{ selected_requester.pk|default:'' }}">{{ form.requester.errors }}{% endif %}
 <div class="field">{{ form.subject.label_tag }}{{ form.subject }}{{ form.subject.errors }}</div>
 <div class="field">{{ form.category.label_tag }}{{ form.category }}{{ form.category.errors }}</div>

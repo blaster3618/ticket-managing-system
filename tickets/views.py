@@ -252,3 +252,30 @@ def component_remove(request,component_id):
 @login_required
 def portal_settings(request):
     return render(request,"tickets/settings_home.html")
+
+
+@login_required
+def category_settings(request, category_id=None):
+    from .forms import CategoryForm
+    from .workflow import save_category
+    if not is_support(request.user): raise PermissionDenied
+    category = get_object_or_404(Category, pk=category_id) if category_id else None
+    form = CategoryForm(request.POST or None, instance=category)
+    if request.method == "POST" and form.is_valid():
+        try: save_category(request.user, category_id, **form.cleaned_data)
+        except ValidationError as error: add_form_errors(form, error) if hasattr(error, "error_dict") else form.add_error(None, error)
+        else:
+            messages.success(request, "Category saved.")
+            return redirect("category_settings")
+    return render(request, "tickets/category_settings.html", {"form": form, "category": category, "categories": Category.objects.all()})
+
+
+@login_required
+@require_POST
+def category_remove(request, category_id):
+    from .workflow import save_category
+    if not is_support(request.user): raise PermissionDenied
+    get_object_or_404(Category, pk=category_id)
+    save_category(request.user, category_id, active=False)
+    messages.success(request, "Category removed from new tickets. Existing tickets keep their history.")
+    return redirect("category_settings")

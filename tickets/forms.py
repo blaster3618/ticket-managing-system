@@ -26,7 +26,12 @@ class TicketForm(forms.Form):
 class ComponentForm(forms.ModelForm):
     class Meta:
         model = Component
-        fields = ["name", "sort_order", "active"]
+        fields = ["name", "active"]
+
+class CategoryForm(forms.ModelForm):
+    class Meta:
+        model = Category
+        fields = ["name", "active"]
 
 
 class VersionedForm(forms.Form):
@@ -58,7 +63,7 @@ class HandoverForm(VersionedForm):
 
 
 class MessageForm(forms.Form):
-    body = forms.CharField(label="Message", max_length=10000, widget=forms.Textarea(attrs={"rows":4}))
+    body = forms.CharField(label="Message", max_length=10000, widget=forms.Textarea(attrs={"rows":4, "placeholder":"Write a message…"}))
     visibility = forms.ChoiceField(choices=[("public","Public reply"),("internal","Internal note")], widget=forms.HiddenInput)
 
 class TransitionForm(VersionedForm):

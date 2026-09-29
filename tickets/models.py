@@ -18,7 +18,7 @@ class Component(models.Model):
     active = models.BooleanField(default=True)
     is_fallback = models.BooleanField(default=False, editable=False)
     class Meta:
-        ordering = ["sort_order", "name"]
+        ordering = ["name"]
         constraints = [models.UniqueConstraint(Lower("name"), name="component_name_case_insensitive")]
     def __str__(self):
         return self.name
@@ -129,7 +129,8 @@ class TicketEvent(models.Model):
         return "Case updated."
 
 class ConfigurationEvent(models.Model):
-    component = models.ForeignKey(Component, on_delete=models.PROTECT)
+    component = models.ForeignKey(Component, null=True, blank=True, on_delete=models.PROTECT)
+    category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.PROTECT)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     before = models.JSONField(default=dict)
     after = models.JSONField(default=dict)

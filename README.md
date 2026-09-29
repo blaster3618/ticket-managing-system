@@ -48,3 +48,5 @@ The first five stages are development functionality, not a production launch. St
 ## Prototype reference
 
 Run `node prototype/serve.cjs` and open `http://127.0.0.1:8765/prototype/?variant=A&role=support`. Run `node prototype/check.cjs` for its workflow checks. Prototype data is temporary and is not connected to the Django application.
+
+Settings has separate Categories and Functional Modules pages for Staff and Admin. Both support add, modify, removal and reactivation; removal retains historical case references and is audited. Functional Modules are listed alphabetically without a sort-order input. Case details and events are collapsed initially, and the conversation follows prototype Variant A.

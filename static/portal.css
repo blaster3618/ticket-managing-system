@@ -32,3 +32,8 @@ body{background:#fff;font-size:14px}.shell{grid-template-columns:218px minmax(0,
 
 /* Quiet, clickable column headings: only the sorted column has an arrow. */
 .table-card th{padding:0}.table-sort{display:flex;padding:18px 16px;min-height:52px;gap:6px}.table-sort:hover,.table-sort:focus-visible{background:var(--strong)}.sort-indicator{flex-shrink:0}th[aria-sort=ascending] .sort-indicator{transform:rotate(180deg)}th[aria-sort=ascending] .table-sort,th[aria-sort=descending] .table-sort{color:var(--ink);font-weight:600}
+
+/* Variant A conversation: compact editor, quiet disclosures, distinct internal notes. */
+.conversation-title{justify-content:flex-start;margin-bottom:24px}.message{margin-bottom:24px}.message.internal{background:#fffaf0;border:1px solid #f1e6cf;border-radius:12px;padding:14px}.composer{border-radius:14px;overflow:hidden;margin-top:25px}.composer [data-composer-panel]{padding:0}.composer textarea{border:0;border-radius:0;background:transparent;padding:16px;min-height:110px;resize:vertical}.composer textarea:focus{outline:2px solid var(--primary);outline-offset:-2px}.composer form>details{margin:0 16px;padding:8px 0}.composer-footer{padding:10px 12px 12px}.composer-footer span{font-size:12px}.case-details>summary,.case-events>summary{font-weight:600;cursor:pointer}.case-details>dl{margin-top:20px}.case-events{border-top:1px solid var(--line);padding-top:14px;margin:20px 0}.case-events>.case-event:first-of-type{margin-top:16px}.settings-option h2{margin:0}
+
+.message.internal .message-content{padding:0;border:0;background:transparent}.message-avatar{background:#e8efff;color:var(--primary)}.message-avatar.requester-avatar{background:#fff2dc;color:#806122}

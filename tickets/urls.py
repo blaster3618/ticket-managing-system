@@ -14,3 +14,7 @@ urlpatterns += [path("reports/",views.reports,name="reports"),path("reports/<str
 urlpatterns += [path("settings/components/<int:component_id>/remove/",views.component_remove,name="component_remove")]
 
 urlpatterns += [path("settings/",views.portal_settings,name="portal_settings")]
+
+urlpatterns += [path("settings/categories/", views.category_settings, name="category_settings"),
+                path("settings/categories/<int:category_id>/", views.category_settings, name="category_edit"),
+                path("settings/categories/<int:category_id>/remove/", views.category_remove, name="category_remove")]

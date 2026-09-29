@@ -158,3 +158,38 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         self.category.save()
         with self.assertRaises(ValidationError):
             update_ticket(self.staff_a, self.ticket.pk, self.ticket.version, module, self.category)
+
+    def test_category_settings_permissions_validation_and_history(self):
+        from .models import Category, ConfigurationEvent
+        self.client.force_login(self.customer)
+        self.assertEqual(self.client.get("/settings/categories/").status_code, 403)
+        self.assertEqual(self.client.post("/settings/categories/", {"name":"Forged", "active":"on"}).status_code, 403)
+        self.client.force_login(self.staff_a)
+        self.assertEqual(self.client.post("/settings/categories/", {"name":"Training", "active":"on"}).status_code, 302)
+        category = Category.objects.get(name="Training")
+        self.ticket.category = category
+        self.ticket.save()
+        url = f"/settings/categories/{category.pk}/"
+        self.assertEqual(self.client.post(url, {"name":"Training requests", "active":"on"}).status_code, 302)
+        duplicate = self.client.post(url, {"name":self.category.name, "active":"on"})
+        self.assertEqual(duplicate.status_code, 200)
+        self.assertTrue(duplicate.context["form"].errors)
+        self.assertEqual(self.client.get(url+"remove/").status_code, 405)
+        self.assertEqual(self.client.post(url+"remove/").status_code, 302)
+        category.refresh_from_db(); self.ticket.refresh_from_db()
+        self.assertFalse(category.active)
+        self.assertEqual(self.ticket.category_id, category.pk)
+        self.assertEqual(ConfigurationEvent.objects.filter(category=category).count(), 3)
+        form = self.client.get("/tickets/new/").context["form"]
+        self.assertNotIn(category, form.fields["category"].queryset)
+        self.assertEqual(self.client.post(url, {"name":"Training requests", "active":"on"}).status_code, 302)
+        self.assertNotContains(self.client.get("/settings/components/"), 'name="sort_order"')
+        self.client.force_login(self.customer)
+        self.assertEqual(self.client.post(url+"remove/").status_code, 403)
+
+    def test_case_details_and_events_start_collapsed(self):
+        self.client.force_login(self.staff_a)
+        page = self.client.get(f"/tickets/{self.ticket.pk}/")
+        self.assertContains(page, '<details class="metadata-section case-details"><summary>Case details</summary>')
+        self.assertContains(page, '<details class="case-events"><summary>Case events</summary>')
+        self.assertNotContains(self.client.get("/"), "One team. Every request accounted for.")

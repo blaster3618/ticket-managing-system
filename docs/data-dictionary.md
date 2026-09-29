@@ -1,6 +1,6 @@
 ## Classification update — schema v3
 
-Category and Functional Module are independent. New portal tickets require both; older unclassified cases retain null category IDs. `category_id` joins the `categories` export (`id`, `name`, `active`). The stable `component_id` and `components` export names refer to Functional Modules. Staff can add, rename, order, and retire modules in Settings without deleting case history.
+Category and Functional Module are independent. New portal tickets require both; older unclassified cases retain null category IDs. `category_id` joins the `categories` export (`id`, `name`, `active`). The stable `component_id` and `components` export names refer to Functional Modules. Staff can add, rename, and retire categories and modules in Settings without deleting case history.
 
 Starting module choices follow [SAP Business One Main Menu modules](https://help.sap.com/doc/saphelpiis_hc_b1_image_repository_consultant_training_basic_b1_90_tb1000_01_02_pdf/9.0/en-US/B1_90_TB1000_01_02.pdf) and are editable for your installation.
 
@@ -165,3 +165,5 @@ FROM tickets_ticket t;
 Later BI connections should use a dedicated read-only role on curated views, with audit and retention policies. Do not give analytical tools the application account or unrestricted authentication tables.
 
 The portal displays `component` as **Functional Module**, with editable SAP Business One starting choices. Schema v3 keeps `component_id` and `components.csv` unchanged for existing analysis integrations.
+
+The legacy `components.sort_order` export field is retained for compatibility; module choices now display alphabetically and Settings no longer edits this field. Configuration events reference either a category or a functional module.
