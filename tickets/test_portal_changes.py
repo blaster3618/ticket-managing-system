@@ -94,3 +94,14 @@ class PortalChangesTests(WorkflowFixture, TestCase):
             if user==self.staff_a:self.assertContains(page,"Components Configuration")
             else:self.assertNotContains(page,"Components Configuration")
             self.assertNotContains(page,'<h2>Administration</h2>')
+
+    def test_breadcrumbs_follow_page_and_case_headings_are_semantic(self):
+        self.client.force_login(self.staff_a)
+        for url,label in [("/?queue=mine","My cases"),("/settings/","Settings"),("/settings/components/","Components Configuration"),("/tickets/new/","New ticket"),("/accounts/password-change/","Change password"),(f"/tickets/{self.ticket.pk}/",self.ticket.reference)]:
+            with self.subTest(url=url):
+                page=self.client.get(url)
+                self.assertContains(page,f'<span aria-current="page">{label}</span>')
+        page=self.client.get(f"/tickets/{self.ticket.pk}/")
+        self.assertContains(page,'<h2>Conversation</h2>')
+        self.assertNotContains(page,'>⚙</span>')
+        self.assertNotContains(page,'>✉</span>')
