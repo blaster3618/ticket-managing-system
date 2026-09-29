@@ -16,7 +16,7 @@ class TicketCreationTests(TestCase):
 
     def form_data(self, **changes):
         from .models import Category, Component
-        data = {"subject": "Cannot export report", "category": Category.objects.first().pk, "component": Component.objects.get(is_fallback=True).pk, "scenario": "Open reports, click Export", "expected_result": "A download", "actual_result": "Error 500", "issue_date": "", "requester_priority": "high"}
+        data = {"subject": "Cannot export report", "component": Component.objects.get(is_fallback=True).pk, "scenario": "Open reports, click Export", "expected_result": "A download", "actual_result": "Error 500", "issue_date": "", "requester_priority": "high"}
         data.update(changes)
         return data
 
@@ -46,7 +46,7 @@ class TicketCreationTests(TestCase):
 
     def test_invalid_fields_keep_draft_and_create_nothing(self):
         from .models import Ticket
-        for changes in [{"subject": " "}, {"scenario": " "}, {"subject": "x"*201}, {"scenario": "x"*10001}, {"expected_result": "x"*10001}, {"actual_result": "x"*10001}, {"issue_date": "not-date"}, {"category": ""}, {"component": ""}, {"requester_priority": "invalid"}]:
+        for changes in [{"subject": " "}, {"scenario": " "}, {"subject": "x"*201}, {"scenario": "x"*10001}, {"expected_result": "x"*10001}, {"actual_result": "x"*10001}, {"issue_date": "not-date"}, {"component": ""}, {"requester_priority": "invalid"}]:
             with self.subTest(changes=list(changes)):
                 response = self.client.post("/tickets/new/", self.form_data(**changes))
                 self.assertEqual(response.status_code, 200)
@@ -134,7 +134,7 @@ class TicketCreationTests(TestCase):
         from .workflow import create_ticket
         from .models import Category, Component
         for i in range(27):
-            create_ticket(self.customer, self.customer, f"Report {i}", Category.objects.first(), Component.objects.first(), "Scenario", "", "", None, "normal")
+            create_ticket(self.customer, self.customer, f"Report {i}", Component.objects.first(), "Scenario", "", "", None, "normal")
         response = self.client.get("/")
         self.assertEqual(len(response.context["page_obj"]), 25)
         self.assertEqual(len(self.client.get("/?page=2").context["page_obj"]), 2)

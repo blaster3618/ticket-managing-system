@@ -3,10 +3,10 @@ from django.db import transaction
 from django.utils import timezone
 from accounts.models import User
 from accounts.permissions import is_support
-from .models import Category, Component, ConfigurationEvent, Ticket, TicketEvent, Message
+from .models import Component, ConfigurationEvent, Ticket, TicketEvent, Message
 
 @transaction.atomic
-def create_ticket(actor, requester, subject, category, component, scenario, expected_result, actual_result, issue_date, requester_priority):
+def create_ticket(actor, requester, subject, component, scenario, expected_result, actual_result, issue_date, requester_priority):
     # Stable lock order prevents reciprocal on-behalf submissions from deadlocking
     # on requester locks and the deferred created_by/requester foreign-key checks.
     users = {user.pk: user for user in User.objects.select_for_update().filter(pk__in={actor.pk, requester.pk}).order_by("pk")}
@@ -17,21 +17,19 @@ def create_ticket(actor, requester, subject, category, component, scenario, expe
         raise ValidationError({"requester": "Select an active requester."})
     if not requester.company_id or not requester.get_full_name().strip():
         raise ValidationError("Ask an administrator to configure the requester's name and company. Your draft has been kept.")
-    category = Category.objects.select_for_update().get(pk=category.pk)
     component = Component.objects.select_for_update().get(pk=component.pk)
     errors = {}
-    if not category.active: errors["category"] = "This category is no longer active. Choose another."
     if not component.active: errors["component"] = "This component is no longer active. Choose another."
     if errors: raise ValidationError(errors)
     now = timezone.now()
-    ticket = Ticket(requester=requester, created_by=actor, company=requester.company, requester_name_at_submission=requester.get_full_name().strip(), company_name_at_submission=requester.company.name, subject=subject.strip(), category=category, component=component, scenario=scenario.strip(), expected_result=expected_result.strip(), actual_result=actual_result.strip(), issue_date=issue_date, requester_priority=requester_priority, created_at=now, public_updated_at=now, internal_updated_at=now, unanswered_since=now)
+    ticket = Ticket(requester=requester, created_by=actor, company=requester.company, requester_name_at_submission=requester.get_full_name().strip(), company_name_at_submission=requester.company.name, subject=subject.strip(), component=component, scenario=scenario.strip(), expected_result=expected_result.strip(), actual_result=actual_result.strip(), issue_date=issue_date, requester_priority=requester_priority, created_at=now, public_updated_at=now, internal_updated_at=now, unanswered_since=now)
     ticket.full_clean()
     ticket.save()
-    TicketEvent.objects.create(ticket=ticket, actor=actor, kind="created", visibility="public", after={"status": "new", "category_id": category.pk, "component_id": component.pk, "requester_priority": requester_priority})
+    TicketEvent.objects.create(ticket=ticket, actor=actor, kind="created", visibility="public", after={"status": "new", "component_id": component.pk, "requester_priority": requester_priority})
     return ticket
 
 @transaction.atomic
-def save_component(actor, component_id_or_none, name, sort_order, active):
+def save_component(actor, component_id_or_none, name=None, sort_order=None, active=True):
     actor = User.objects.get(pk=actor.pk)
     if not is_support(actor): raise PermissionDenied
     # Serialize settings writes on the seeded component rows, including fallback checks.
@@ -43,7 +41,9 @@ def save_component(actor, component_id_or_none, name, sort_order, active):
     component = component or Component()
     if component.is_fallback and not active and not any(item.is_fallback and item.active and item.pk != component.pk for item in components):
         raise ValidationError({"active": "Keep the last General / Not sure fallback active."})
-    component.name, component.sort_order, component.active = name.strip(), sort_order, active
+    component.name = name.strip() if name is not None else component.name
+    component.sort_order = sort_order if sort_order is not None else component.sort_order
+    component.active = active
     component.full_clean()
     component.save()
     ConfigurationEvent.objects.create(component=component, actor=actor, before=before, after={"name": component.name, "sort_order": component.sort_order, "active": component.active})
@@ -74,7 +74,7 @@ def _record_change(ticket, actor, kind, before, after, reason="", public=False):
     ticket.version += 1
     ticket.internal_updated_at = now
     if public: ticket.public_updated_at = now
-    ticket.save(update_fields=["owner", "status", "category", "component", "staff_priority_override", "version", "internal_updated_at", "public_updated_at"])
+    ticket.save(update_fields=["owner", "status", "component", "staff_priority_override", "version", "internal_updated_at", "public_updated_at"])
     TicketEvent.objects.create(ticket=ticket, actor=actor, kind=kind, visibility="public" if public else "internal", before=before, after=after, reason=reason)
     return ticket
 
@@ -100,19 +100,16 @@ def claim_ticket(actor, ticket_id):
 
 
 @transaction.atomic
-def update_ticket(actor, ticket_id, expected_version, category, component):
+def update_ticket(actor, ticket_id, expected_version, component):
     actor, _ = _lock_staff(actor)
     ticket = _locked_ticket(ticket_id, expected_version)
-    category = Category.objects.select_for_update().get(pk=category.pk)
     component = Component.objects.select_for_update().get(pk=component.pk)
     # Existing inactive classifications may remain while the other field is corrected.
-    if not category.active and ticket.category_id != category.pk:
-        raise ValidationError({"category": "Choose an active category."})
     if not component.active and ticket.component_id != component.pk:
         raise ValidationError({"component": "Choose an active component."})
-    before = {"category_id": ticket.category_id, "component_id": ticket.component_id, "category_name": ticket.category.name, "component_name": ticket.component.name}
-    ticket.category, ticket.component = category, component
-    return _record_change(ticket, actor, "classification_changed", before, {"category_id": category.pk, "component_id": component.pk, "category_name": category.name, "component_name": component.name}, public=True)
+    before = {"component_id": ticket.component_id, "component_name": ticket.component.name}
+    ticket.component = component
+    return _record_change(ticket, actor, "classification_changed", before, {"component_id": component.pk, "component_name": component.name}, public=True)
 
 
 @transaction.atomic

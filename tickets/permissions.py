@@ -5,7 +5,7 @@ from .models import Ticket
 def visible_tickets(user):
     if not user.is_authenticated or not user.is_active:
         return Ticket.objects.none()
-    tickets = Ticket.objects.select_related("requester", "company", "category", "component", "owner")
+    tickets = Ticket.objects.select_related("requester", "company", "component", "owner")
     return tickets if is_support(user) else tickets.filter(requester=user)
 
 def visible_messages(user, ticket):

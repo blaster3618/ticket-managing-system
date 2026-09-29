@@ -8,7 +8,7 @@ Production application: Django 5.2 LTS, Python 3.12, PostgreSQL 14+ and server-r
 2. Create a PostgreSQL database and dedicated user. Set the environment variables listed in `.env.example` in your shell; the app does not automatically load `.env` files. Use a random `DJANGO_SECRET_KEY`. Set `DJANGO_DEBUG=1` only locally.
 3. Run `python manage.py migrate`, then `python manage.py createsuperuser`.
 4. Run `python manage.py runserver 127.0.0.1:8000` and sign in. New accounts must change their initial password before continuing.
-5. In Administration, create companies and user accounts with first/last names and company. Add support members to the `Support` group. `is_staff` alone does not grant support or account administration. Only superusers manage accounts, groups and companies.
+5. In Administration, create companies and user accounts with first/last names and company. Choose exactly one role: Admin (superuser), Staff or Customer. The role selector manages Django superuser status and the internal `Support` group; `is_staff` alone does not grant portal permissions. Only superusers manage accounts, groups and companies.
 
 ## Accounts and recovery
 
@@ -24,6 +24,8 @@ Provision initial passwords through your existing secure channel. For recovery, 
 - Structured tickets with three description sections, optional issue date, requester priority, identity snapshots and staff-managed component choices.
 - Atomic claiming, shared classification edits, private priority overrides, owner/admin handover and audited release of active cases when an owner is deactivated in Administration.
 - Requesters see only their own cases. Staff-only priority and handover information never appears in customer pages or public update timestamps.
+
+Use **Hide sidebar / Show sidebar** in the top bar to expand the workspace; the choice is remembered in your browser. **Settings → Components Configuration** lets Admin and Staff add, modify or remove components. Removal retires a choice and preserves past tickets; the default fallback cannot be removed. Component is the only classification on new tickets and in reporting schema v2. Historical category records remain stored for compatibility.
 
 Use **Claim case** to take responsibility, **Classification** to help any teammate's case, and **Handover** to transfer your case with an internal note. Only the owner or an administrator can transfer ownership. On stale forms, copy any retained draft, reload to review current state, and submit again deliberately. Staff can sort the queue by effective priority; customers retain their submitted priority and public ordering.
 

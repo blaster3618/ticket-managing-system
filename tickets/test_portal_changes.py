@@ -1,0 +1,65 @@
+from django.test import TestCase
+from accounts.models import User
+from .test_workflow import WorkflowFixture
+from .models import Component, Ticket
+
+class PortalChangesTests(WorkflowFixture, TestCase):
+    def setUp(self): self.make_fixture()
+
+    def test_single_component_form_and_three_roles(self):
+        self.client.force_login(self.customer)
+        response=self.client.get("/tickets/new/")
+        self.assertNotContains(response,'name="category"')
+        self.assertContains(response,'name="component"')
+        self.assertEqual(self.customer.role,"customer")
+        self.assertEqual(self.staff_a.role,"staff")
+        admin=User.objects.create_superuser("admin",password="unused")
+        self.assertEqual(admin.role,"admin")
+        self.assertContains(self.client.get("/"),'id="sidebar-toggle"')
+
+    def test_remove_component_preserves_cases_and_denies_customers(self):
+        component=Component.objects.create(name="Payments")
+        self.ticket.component=component;self.ticket.save()
+        url=f"/settings/components/{component.pk}/remove/"
+        self.client.force_login(self.customer)
+        self.assertEqual(self.client.post(url).status_code,403)
+        self.client.force_login(self.staff_a)
+        self.assertEqual(self.client.get(url).status_code,405)
+        self.assertEqual(self.client.post(url).status_code,302)
+        component.refresh_from_db();self.assertFalse(component.active)
+        self.ticket.refresh_from_db();self.assertEqual(self.ticket.component_id,component.pk)
+        self.assertTrue(component.configurationevent_set.exists())
+        fallback=Component.objects.get(is_fallback=True)
+        self.assertEqual(self.client.post(f"/settings/components/{fallback.pk}/remove/").status_code,409)
+        fallback.refresh_from_db();self.assertTrue(fallback.active)
+
+    def test_admin_role_selector_creates_exact_three_roles(self):
+        from django.contrib import admin
+        from django.test import RequestFactory
+        from accounts.admin import PortalUserAdmin
+        from accounts.permissions import is_support
+        administrator=User.objects.create_superuser("admin",password="unused",must_change_password=False)
+        request=RequestFactory().get("/admin/accounts/user/add/");request.user=administrator
+        form_class=PortalUserAdmin(User,admin.site).get_form(request)
+        for role in ["customer","staff","admin"]:
+            form=form_class(data={"username":f"new-{role}","role":role,"usable_password":"true","password1":"Long-Unique-Password#82948","password2":"Long-Unique-Password#82948","first_name":"New","company":self.company.pk})
+            self.assertTrue(form.is_valid(),form.errors)
+            user=form.save()
+            self.assertEqual(user.role,role)
+            self.assertEqual(user.is_superuser,role=="admin")
+            self.assertEqual(is_support(user),role!="customer")
+
+        self.client.force_login(administrator)
+        response=self.client.get(f"/admin/accounts/user/{self.staff_a.pk}/change/")
+        self.assertEqual(response.status_code,200)
+        self.assertContains(response,'name="role"')
+        self.assertNotContains(response,'name="requester_type"')
+        self.assertNotContains(response,'name="is_superuser"')
+        from accounts.forms import PortalUserChangeForm
+        from django.forms import modelform_factory
+        change_form=modelform_factory(PortalUserChangeForm._meta.model,form=PortalUserChangeForm,fields=["username","role"])
+        for role in ["admin","customer","staff"]:
+            form=change_form(data={"username":self.staff_a.username,"role":role},instance=self.staff_a)
+            self.assertTrue(form.is_valid(),form.errors)
+            self.staff_a=form.save()
+            self.assertEqual(self.staff_a.role,role)

@@ -50,3 +50,11 @@ A fresh stage 4–5 review found one Important issue: reopening could race with 
 The current session runs the development server on `http://127.0.0.1:8000/` and a password-protected PostgreSQL instance bound to localhost port 55439. Its data, environment, binaries and demo credentials are in ignored `.local/`; none is committed. `.local/demo-credentials.json` contains local-only customer, support and teammate sign-ins. Do not reuse them in production.
 
 The reproducible setup for another machine is in README.md and .env.example; local PostgreSQL binaries and demo data are not required project dependencies.
+
+## Portal refinement — 2026-09-29
+
+The live portal now follows the selected Variant A sidebar, top bar, summary and table layout. The sidebar can be hidden/restored by keyboard and remembers the choice; navigation remains available without JavaScript. Component is the single editable classification on forms, filters, detail pages and schema-v2 reporting. Historical category storage is retained unchanged, with no new category writes.
+
+Admin account management presents exactly Admin (superuser), Staff and Customer. Existing superusers and Support group members retain access; other accounts are Customers. Components Configuration supports add, modify, removal from future selection and reactivation, with audited changes and protected ticket history/fallback.
+
+Verification: all 55 PostgreSQL tests pass, with clean system and migration checks. Regression tests cover one-field forms, removal permissions/history and the three-role admin forms. Edge checked both customer/staff layouts, persistent keyboard sidebar toggle, add/modify/remove, customer denial, 390px width and navigation without JavaScript.

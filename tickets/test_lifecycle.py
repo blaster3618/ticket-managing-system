@@ -84,7 +84,7 @@ class LifecycleTests(WorkflowFixture, TestCase):
 
     def test_duplicate_link_is_internal_and_never_grants_access(self):
         outsider=User.objects.create_user("outsider",first_name="Outside",company=self.company,must_change_password=False)
-        original=workflow.create_ticket(outsider,outsider,"Private original",self.category,self.component,"Private contents","","",None,"normal")
+        original=workflow.create_ticket(outsider,outsider,"Private original",self.component,"Private contents","","",None,"normal")
         with self.assertRaises(ValidationError):workflow.close_duplicate(self.staff_a,self.ticket.pk,1,self.ticket.pk,"Duplicate")
         workflow.close_duplicate(self.staff_a,self.ticket.pk,1,original.pk,"Already being investigated")
         self.ticket.refresh_from_db();self.assertEqual(self.ticket.status,"closed")

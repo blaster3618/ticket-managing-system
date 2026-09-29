@@ -43,7 +43,7 @@ class Ticket(models.Model):
     company_name_at_submission = models.CharField(max_length=200)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="owned_tickets")
     subject = models.CharField(max_length=200)
-    category = models.ForeignKey(Category, on_delete=models.PROTECT)
+    category = models.ForeignKey(Category, null=True, blank=True, editable=False, on_delete=models.PROTECT) # Historical classification only.
     component = models.ForeignKey(Component, on_delete=models.PROTECT)
     scenario = models.TextField(validators=[MaxLengthValidator(10000)])
     expected_result = models.TextField(blank=True, validators=[MaxLengthValidator(10000)])
@@ -125,7 +125,7 @@ class TicketEvent(models.Model):
             new = labels.get(after.get('staff_priority_override'), 'Use requester priority')
             return f"Internal priority: {old} → {new}."
         if self.kind == "classification_changed":
-            return f"Category: {before.get('category_name', 'previous choice')} → {after.get('category_name', 'updated choice')}. Component: {before.get('component_name', 'previous choice')} → {after.get('component_name', 'updated choice')}."
+            return f"Component: {before.get('component_name', 'previous choice')} → {after.get('component_name', 'updated choice')}."
         return "Case updated."
 
 class ConfigurationEvent(models.Model):

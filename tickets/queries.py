@@ -5,7 +5,7 @@ from .models import Ticket
 from .permissions import visible_tickets
 
 QUEUES = [("all","All cases"),("active","All active"),("unassigned","Unassigned"),("mine","My cases"),("needs_response","Needs response"),("waiting","Waiting"),("completed","Completed")]
-FILTER_KEYS = ["q","queue","status","category","component","company","owner","priority","sort"]
+FILTER_KEYS = ["q","queue","status","component","company","owner","priority","sort"]
 
 
 def filtered_tickets(user,filters):
@@ -27,7 +27,7 @@ def filtered_tickets(user,filters):
     elif support and queue=="needs_response":tickets=tickets.exclude(completed).filter(unanswered_since__isnull=False)
     status=filters.get("status","")
     if status in Ticket.Status.values:tickets=tickets.filter(status=status)
-    for key in ["category","component"]+(["company","owner"] if support else []):
+    for key in ["component"]+(["company","owner"] if support else []):
         value=filters.get(key,"")
         if value:
             if not value.isdecimal() or len(value)>18:return tickets.none()

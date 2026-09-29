@@ -4,8 +4,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError
 from .attachments import upload_attachment, visible_attachments, retry_attachment, download_attachment
 from django.core.paginator import Paginator
-from django.db.models import Q, Case, When, Value, IntegerField
-from django.db.models.functions import Coalesce
+from django.db.models import Q, Count
 from django.views.decorators.http import require_POST
 from django.shortcuts import get_object_or_404, redirect, render
 from accounts.models import User
@@ -18,17 +17,17 @@ from .workflow import create_ticket, save_component, claim_ticket, update_ticket
 @login_required
 def ticket_list(request):
     from .queries import filtered_tickets,QUEUES,FILTER_KEYS
-    from .models import Category
     from accounts.models import Company
     filters={key:request.GET.get(key,"") for key in FILTER_KEYS}
     tickets=filtered_tickets(request.user,filters)
     page=Paginator(tickets,25).get_page(request.GET.get("page"))
+    metrics=visible_tickets(request.user).aggregate(active=Count("id",filter=~Q(status__in=["resolved","closed"])),needs_response=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(unanswered_since__isnull=False)),unassigned=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(owner__isnull=True)),waiting=Count("id",filter=Q(status="waiting_requester")),completed=Count("id",filter=Q(status__in=["resolved","closed"])))
     params=request.GET.copy();params.pop("page",None)
-    choices=[("category","Category",[(str(item.pk),item.name) for item in Category.objects.all()]),("component","Component",[(str(item.pk),item.name) for item in Component.objects.all()]),("priority","Effective priority" if is_support(request.user) else "Submitted priority",Ticket.Priority.choices)]
+    choices=[("component","Component",[(str(item.pk),item.name) for item in Component.objects.all()]),("priority","Effective priority" if is_support(request.user) else "Submitted priority",Ticket.Priority.choices)]
     if is_support(request.user):
         choices += [("company","Company",[(str(item.pk),item.name) for item in Company.objects.all()]),("owner","Owner",[(str(item.pk),item.get_full_name() or item.username) for item in User.objects.filter(Q(groups__name="Support")|Q(is_superuser=True)).distinct()])]
     fields=[{"name":name,"label":label,"options":options,"selected":filters[name]} for name,label,options in choices]
-    return render(request,"tickets/list.html",{"page_obj":page,"query":filters["q"],"status":filters["status"],"sort":filters["sort"],"statuses":Ticket.Status.choices,"queues":QUEUES if is_support(request.user) else [("all","All cases"),("active","Active"),("completed","Completed")],"queue":filters["queue"] or "all","filter_fields":fields,"pagination_query":params.urlencode()})
+    return render(request,"tickets/list.html",{"metrics":metrics,"page_obj":page,"query":filters["q"],"status":filters["status"],"sort":filters["sort"],"statuses":Ticket.Status.choices,"queues":QUEUES if is_support(request.user) else [("all","All cases"),("active","Active"),("completed","Completed")],"queue":filters["queue"] or "all","filter_fields":fields,"pagination_query":params.urlencode()})
 
 @login_required
 def ticket_create(request):
@@ -64,7 +63,7 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
     if support:
         initial = {"expected_version": ticket.version}
         context.update({
-            "classification_form": ClassificationForm(ticket=ticket, initial={**initial, "category":ticket.category_id, "component":ticket.component_id}),
+            "classification_form": ClassificationForm(ticket=ticket, initial={**initial, "component":ticket.component_id}),
             "priority_form": PriorityOverrideForm(initial={**initial, "priority_or_none":ticket.staff_priority_override}),
             "handover_form": HandoverForm(initial=initial),
             "can_handover": ticket.owner_id and (ticket.owner_id == request.user.pk or request.user.is_superuser),
@@ -224,3 +223,14 @@ def reports(request):
 def report_download(request,dataset):
     from .reporting import export_dataset
     return export_dataset(request.user,dataset,request.GET)
+
+@login_required
+@require_POST
+def component_remove(request,component_id):
+    if not is_support(request.user):raise PermissionDenied
+    get_object_or_404(Component,pk=component_id)
+    try:save_component(request.user,component_id,active=False)
+    except ValidationError as error:
+        return render(request,"tickets/component_remove_error.html",{"error":" ".join(error.messages)},status=409)
+    messages.success(request,"Component removed from new tickets. Existing tickets keep their history.")
+    return redirect("component_settings")

@@ -1,5 +1,7 @@
 # Support Portal Implementation Plan
 
+**2026-09-29 amendment (supersedes older classification/role wording below):** Follow Variant A for the live portal; allow hiding/restoring the sidebar. Use Component as the single classification, with Admin/Staff add, modify and remove controls under Settings → Components Configuration. Removal retires choices and preserves existing records. User roles are exactly Admin (superuser), Staff and Customer. Historical category records remain read-only; CSV schema v2 removes categories.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development or executing-plans to implement this plan stage-by-stage. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Deliver a signed-in support portal where customers and employees can track cases and one support team can claim, collaborate, hand over, and complete them.

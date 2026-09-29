@@ -38,7 +38,7 @@ class QueueReportingTests(WorkflowFixture,TestCase):
     def test_needs_response_oldest_first_preserves_wait_through_notes_and_handover(self):
         old=timezone.now()-timedelta(hours=48)
         Ticket.objects.filter(pk=self.ticket.pk).update(unanswered_since=old)
-        newer=workflow.create_ticket(self.customer,self.customer,"Newer",self.category,self.component,"Scenario","","",None,"normal")
+        newer=workflow.create_ticket(self.customer,self.customer,"Newer",self.component,"Scenario","","",None,"normal")
         claimed=workflow.claim_ticket(self.staff_a,self.ticket.pk)
         workflow.add_message(self.customer,claimed.pk,"More information","public")
         workflow.add_message(self.staff_b,claimed.pk,"Private note","internal")
@@ -87,7 +87,8 @@ class QueueReportingTests(WorkflowFixture,TestCase):
         self.assertNotIn("storage_key",files[0])
         self.assertEqual(ExportEvent.objects.count(),3)
         self.assertEqual(self.csv_rows("companies")[0]["id"],str(self.company.pk))
-        self.assertEqual(len(self.csv_rows("categories")),1)
+        self.assertNotIn("category_id",tickets[0])
+        self.assertEqual(tickets[0]["schema_version"],"2")
         self.assertEqual(len(self.csv_rows("components")),1)
 
     def test_metrics_filters_and_reopen_history(self):

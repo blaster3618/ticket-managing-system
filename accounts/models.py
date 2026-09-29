@@ -7,6 +7,14 @@ class Company(models.Model):
         return self.name
 
 class User(AbstractUser):
-    requester_type = models.CharField(max_length=10, choices=[("customer", "Customer"), ("employee", "Employee")], default="customer")
     company = models.ForeignKey(Company, null=True, blank=True, on_delete=models.PROTECT)
     must_change_password = models.BooleanField(default=True)
+
+    @property
+    def role(self):
+        if self.is_superuser:return "admin"
+        return "staff" if self.groups.filter(name="Support").exists() else "customer"
+
+    @property
+    def role_label(self):
+        return {"admin":"Admin", "staff":"Staff", "customer":"Customer"}[self.role]
