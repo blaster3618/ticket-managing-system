@@ -34,7 +34,14 @@ def ticket_list(request):
         descending=active and selected_sort.startswith("-")
         sort_params=params.copy();sort_params["sort"]="-"+key if active and not descending else key
         headers.append({"key":key,"label":label,"query":sort_params.urlencode(),"direction":("descending" if descending else "ascending") if active else "none","indicator":("↓" if descending else "↑") if active else "↕"})
-    return render(request,"tickets/list.html",{"metrics":metrics,"page_obj":page,"query":filters["q"],"sort":filters["sort"],"queue":filters["queue"] or "all","components":Component.objects.all(),"priorities":Ticket.Priority.choices,"component_filter":filters["component"],"priority_filter":filters["priority"],"extra_filters":{key:filters[key] for key in ["status","company","owner"] if filters[key]},"table_headers":headers,"pagination_query":params.urlencode()})
+    from accounts.models import Company
+    advanced=[{"name":"status","label":"Status","options":Ticket.Status.choices,"selected":filters["status"]}]
+    if is_support(request.user):
+        advanced += [{"name":"company","label":"Company","options":[(str(item.pk),item.name) for item in Company.objects.order_by("name")],"selected":filters["company"]}, {"name":"owner","label":"Owner","options":[(str(item.pk),item.get_full_name() or item.username) for item in User.objects.filter(Q(groups__name="Support")|Q(is_superuser=True)).distinct().order_by("first_name","username")],"selected":filters["owner"]}]
+    advanced_count=sum(bool(field["selected"]) for field in advanced)
+    clear_params=params.copy()
+    for key in ["q","component","priority","status","company","owner"]:clear_params.pop(key,None)
+    return render(request,"tickets/list.html",{"metrics":metrics,"page_obj":page,"query":filters["q"],"sort":filters["sort"],"queue":filters["queue"] or "all","components":Component.objects.all(),"priorities":Ticket.Priority.choices,"component_filter":filters["component"],"priority_filter":filters["priority"],"advanced_filters":advanced,"advanced_count":advanced_count,"has_filters":bool(filters["q"] or filters["component"] or filters["priority"] or advanced_count),"clear_query":clear_params.urlencode(),"table_headers":headers,"pagination_query":params.urlencode()})
 
 @login_required
 def ticket_create(request):

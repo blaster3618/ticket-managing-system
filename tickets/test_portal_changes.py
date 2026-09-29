@@ -105,3 +105,17 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         self.assertContains(page,'<h2>Conversation</h2>')
         self.assertNotContains(page,'>⚙</span>')
         self.assertNotContains(page,'>✉</span>')
+
+    def test_more_filters_are_role_scoped_and_clear_keeps_queue_sort(self):
+        from urllib.parse import parse_qs
+        self.client.force_login(self.staff_a)
+        page=self.client.get(f"/?queue=mine&sort=subject&company={self.company.pk}&status=new&q=test")
+        self.assertContains(page,'id="filter-company"')
+        self.assertContains(page,'id="filter-owner"')
+        self.assertEqual(page.context["advanced_count"],2)
+        self.assertEqual(parse_qs(page.context["clear_query"]),{"queue":["mine"],"sort":["subject"]})
+        self.client.force_login(self.customer)
+        page=self.client.get("/")
+        self.assertContains(page,'id="filter-status"')
+        self.assertNotContains(page,'id="filter-company"')
+        self.assertNotContains(page,'id="filter-owner"')
