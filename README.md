@@ -1,29 +1,48 @@
-# Ticket Managing System
+# Support ticket portal
 
-Support portal for customers and internal employees, with one shared support team. Current source contains the design, implementation plan, and a throwaway UI prototype; the production application is planned.
+Production application: Django 5.2 LTS, Python 3.12, PostgreSQL 14+ and server-rendered HTML. The separate `prototype/` remains a throwaway UI reference.
 
-## Project documents
+## Local setup
 
-- [Workflow and design](docs/superpowers/specs/2026-09-27-support-portal-design.md)
-- [Implementation plan](docs/superpowers/plans/2026-09-27-support-portal.md)
-- [Coinbase-inspired UI reference](DESIGN.md)
+1. Create a Python 3.12 virtual environment: `python -m venv .venv`, activate it, then `python -m pip install -r requirements.txt`.
+2. Create a PostgreSQL database and dedicated user. Set the environment variables listed in `.env.example` in your shell; the app does not automatically load `.env` files. Use a random `DJANGO_SECRET_KEY`. Set `DJANGO_DEBUG=1` only locally.
+3. Run `python manage.py migrate`, then `python manage.py createsuperuser`.
+4. Run `python manage.py runserver 127.0.0.1:8000` and sign in. New accounts must change their initial password before continuing.
+5. In Administration, create companies and user accounts with first/last names and company. Add support members to the `Support` group. `is_staff` alone does not grant support or account administration. Only superusers manage accounts, groups and companies.
 
-Variant A is selected for both support and requester portals, with no hero section. The plan includes structured descriptions, component configuration, requester priority with private staff overrides, attachments, and reporting exports. Google and Outlook mail integration is a later phase.
+## Accounts and recovery
 
-## Preview
+Provision initial passwords through your existing secure channel. For recovery, verify identity outside the portal, set a new password in Administration, and enable **Must change password**. Disable accounts instead of deleting them to retain history. Company membership does not grant access to another person's tickets.
 
-Requires Node.js. From the repository folder:
+## Verification
 
-```sh
-node prototype/serve.cjs
-```
+`python manage.py test accounts tickets`. The PostgreSQL test user needs permission to create a test database; production users should not have that permission. Run `python manage.py check` and `python manage.py makemigrations --check --dry-run`.
 
-Open <http://127.0.0.1:8765/prototype/?variant=A&role=support> or <http://127.0.0.1:8765/prototype/?variant=A&role=customer>. The prototype uses fictional data in browser memory; reloading resets changes. It has no production authentication or database. The expanded form requirements are documented in the plan and have not yet been added to the prototype.
+## Implemented through stage 3
 
-Run the interaction check:
+- Signed-in customer and support portals, first-login password change and administrator-only account provisioning.
+- Structured tickets with three description sections, optional issue date, requester priority, identity snapshots and staff-managed component choices.
+- Atomic claiming, shared classification edits, private priority overrides, owner/admin handover and audited release of active cases when an owner is deactivated in Administration.
+- Requesters see only their own cases. Staff-only priority and handover information never appears in customer pages or public update timestamps.
 
-```sh
-node prototype/check.cjs
-```
+Use **Claim case** to take responsibility, **Classification** to help any teammate's case, and **Handover** to transfer your case with an internal note. Only the owner or an administrator can transfer ownership. On stale forms, copy any retained draft, reload to review current state, and submit again deliberately. Staff can sort the queue by effective priority; customers retain their submitted priority and public ordering.
 
-See [prototype instructions](prototype/README.md) for the other layouts and sample interactions.
+Administrator deactivation must use Administration or `accounts.workflow.set_user_active`; direct SQL/bulk updates bypass audited workflow. Completed-case ownership remains historical. Ordinary accounts cannot access account administration, even with `is_staff` set.
+
+Attachments, replies, full resolution/closure workflow, reporting exports and email are not implemented yet. Do not use this build as the complete helpdesk.
+
+## Deployment boundary
+
+The first three stages are development functionality, not a production launch. Stage 6 covers HTTPS, host-level login throttling, recovery verification and pilot acceptance. Waitress is pinned for a Windows-compatible production WSGI server; serving static files and TLS belongs to the selected host. Never expose the development server publicly.
+
+## Design and plan
+
+- [Implementation status and verification](docs/implementation-status.md)
+
+- [Seven-stage implementation plan](docs/superpowers/plans/2026-09-27-support-portal.md)
+- [Agreed workflow and requirements](docs/superpowers/specs/2026-09-27-support-portal-design.md)
+- [Coinbase design reference](DESIGN.md)
+
+## Prototype reference
+
+Run `node prototype/serve.cjs` and open `http://127.0.0.1:8765/prototype/?variant=A&role=support`. Run `node prototype/check.cjs` for its workflow checks. Prototype data is temporary and is not connected to the Django application.

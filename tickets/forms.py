@@ -1,0 +1,58 @@
+from django import forms
+from accounts.models import User
+from accounts.permissions import is_support
+from .models import Category, Component, Ticket
+
+class TicketForm(forms.Form):
+    requester = forms.ModelChoiceField(queryset=User.objects.none())
+    subject = forms.CharField(max_length=200)
+    category = forms.ModelChoiceField(queryset=Category.objects.none(), help_text="Type of issue")
+    component = forms.ModelChoiceField(queryset=Component.objects.none(), help_text="Affected product or module")
+    issue_date = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}), help_text="When did the issue occur? Optional.")
+    requester_priority = forms.ChoiceField(label="Priority", choices=Ticket.Priority.choices, initial=Ticket.Priority.NORMAL)
+    scenario = forms.CharField(max_length=10000, widget=forms.Textarea, help_text="Describe the situation and steps leading to the issue.")
+    expected_result = forms.CharField(max_length=10000, required=False, widget=forms.Textarea, help_text="What did you expect to happen? Optional for general enquiries.")
+    actual_result = forms.CharField(max_length=10000, required=False, widget=forms.Textarea, help_text="What happened instead? Include any error message.")
+
+    def __init__(self, *args, actor, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["category"].queryset = Category.objects.filter(active=True)
+        self.fields["component"].queryset = Component.objects.filter(active=True)
+        if is_support(actor):
+            self.fields["requester"].queryset = User.objects.filter(is_active=True).select_related("company").order_by("username")
+            self.fields["requester"].label_from_instance = lambda user: f"{user.get_full_name() or user.username} ({user.username}) — {user.company or 'Company missing'}"
+        else:
+            del self.fields["requester"]
+
+class ComponentForm(forms.ModelForm):
+    class Meta:
+        model = Component
+        fields = ["name", "sort_order", "active"]
+
+
+class VersionedForm(forms.Form):
+    expected_version = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+
+class ClassificationForm(VersionedForm):
+    category = forms.ModelChoiceField(queryset=Category.objects.none())
+    component = forms.ModelChoiceField(queryset=Component.objects.none())
+    def __init__(self, *args, ticket, **kwargs):
+        from django.db.models import Q
+        super().__init__(*args, **kwargs)
+        self.fields["category"].queryset = Category.objects.filter(Q(active=True) | Q(pk=ticket.category_id))
+        self.fields["component"].queryset = Component.objects.filter(Q(active=True) | Q(pk=ticket.component_id))
+
+class PriorityOverrideForm(VersionedForm):
+    priority_or_none = forms.ChoiceField(label="Internal priority", required=False, choices=[("", "Use requester priority")] + list(Ticket.Priority.choices))
+    reason = forms.CharField(label="Internal reason", max_length=10000, widget=forms.Textarea(attrs={"rows":3}))
+    def clean_priority_or_none(self):
+        return self.cleaned_data["priority_or_none"] or None
+
+class HandoverForm(VersionedForm):
+    new_owner = forms.ModelChoiceField(label="Hand over to", queryset=User.objects.none())
+    note = forms.CharField(label="Internal handover note", max_length=10000, widget=forms.Textarea(attrs={"rows":3}), help_text="Record work done and the next steps.")
+    def __init__(self, *args, **kwargs):
+        from django.db.models import Q
+        super().__init__(*args, **kwargs)
+        self.fields["new_owner"].queryset = User.objects.filter(is_active=True).filter(Q(is_superuser=True) | Q(groups__name="Support")).distinct().order_by("username")
+        self.fields["new_owner"].label_from_instance = lambda user: user.get_full_name() or user.username

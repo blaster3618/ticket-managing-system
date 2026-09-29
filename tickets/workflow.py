@@ -1,0 +1,165 @@
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.utils import timezone
+from accounts.models import User
+from accounts.permissions import is_support
+from .models import Category, Component, ConfigurationEvent, Ticket, TicketEvent
+
+@transaction.atomic
+def create_ticket(actor, requester, subject, category, component, scenario, expected_result, actual_result, issue_date, requester_priority):
+    # Stable lock order prevents reciprocal on-behalf submissions from deadlocking
+    # on requester locks and the deferred created_by/requester foreign-key checks.
+    users = {user.pk: user for user in User.objects.select_for_update().filter(pk__in={actor.pk, requester.pk}).order_by("pk")}
+    actor, requester = users[actor.pk], users[requester.pk]
+    if not actor.is_active or (actor.pk != requester.pk and not is_support(actor)):
+        raise PermissionDenied
+    if not requester.is_active:
+        raise ValidationError({"requester": "Select an active requester."})
+    if not requester.company_id or not requester.get_full_name().strip():
+        raise ValidationError("Ask an administrator to configure the requester's name and company. Your draft has been kept.")
+    category = Category.objects.select_for_update().get(pk=category.pk)
+    component = Component.objects.select_for_update().get(pk=component.pk)
+    errors = {}
+    if not category.active: errors["category"] = "This category is no longer active. Choose another."
+    if not component.active: errors["component"] = "This component is no longer active. Choose another."
+    if errors: raise ValidationError(errors)
+    now = timezone.now()
+    ticket = Ticket(requester=requester, created_by=actor, company=requester.company, requester_name_at_submission=requester.get_full_name().strip(), company_name_at_submission=requester.company.name, subject=subject.strip(), category=category, component=component, scenario=scenario.strip(), expected_result=expected_result.strip(), actual_result=actual_result.strip(), issue_date=issue_date, requester_priority=requester_priority, created_at=now, public_updated_at=now, internal_updated_at=now, unanswered_since=now)
+    ticket.full_clean()
+    ticket.save()
+    TicketEvent.objects.create(ticket=ticket, actor=actor, kind="created", visibility="public", after={"status": "new", "category_id": category.pk, "component_id": component.pk, "requester_priority": requester_priority})
+    return ticket
+
+@transaction.atomic
+def save_component(actor, component_id_or_none, name, sort_order, active):
+    actor = User.objects.get(pk=actor.pk)
+    if not is_support(actor): raise PermissionDenied
+    # Serialize settings writes on the seeded component rows, including fallback checks.
+    components = list(Component.objects.select_for_update().order_by("pk"))
+    component = next((item for item in components if item.pk == component_id_or_none), None)
+    if component_id_or_none is not None and component is None:
+        raise ValidationError("This component no longer exists.")
+    before = {} if component is None else {"name": component.name, "sort_order": component.sort_order, "active": component.active}
+    component = component or Component()
+    if component.is_fallback and not active and not any(item.is_fallback and item.active and item.pk != component.pk for item in components):
+        raise ValidationError({"active": "Keep the last General / Not sure fallback active."})
+    component.name, component.sort_order, component.active = name.strip(), sort_order, active
+    component.full_clean()
+    component.save()
+    ConfigurationEvent.objects.create(component=component, actor=actor, before=before, after={"name": component.name, "sort_order": component.sort_order, "active": component.active})
+    return component
+
+
+def effective_priority(ticket):
+    return ticket.staff_priority_override or ticket.requester_priority
+
+
+def _lock_staff(actor, *other_user_ids):
+    users = {user.pk: user for user in User.objects.select_for_update().filter(pk__in={actor.pk, *other_user_ids}).order_by("pk")}
+    actor = users.get(actor.pk)
+    if actor is None or not is_support(actor):
+        raise PermissionDenied
+    return actor, users
+
+
+def _locked_ticket(ticket_id, expected_version=None):
+    ticket = Ticket.objects.select_for_update().get(pk=ticket_id)
+    if expected_version is not None and ticket.version != expected_version:
+        raise ValidationError("This case changed since you opened it. Your input is kept below. Reload the case to review the latest changes before submitting again.")
+    return ticket
+
+
+def _record_change(ticket, actor, kind, before, after, reason="", public=False):
+    now = timezone.now()
+    ticket.version += 1
+    ticket.internal_updated_at = now
+    if public: ticket.public_updated_at = now
+    ticket.save(update_fields=["owner", "status", "category", "component", "staff_priority_override", "version", "internal_updated_at", "public_updated_at"])
+    TicketEvent.objects.create(ticket=ticket, actor=actor, kind=kind, visibility="public" if public else "internal", before=before, after=after, reason=reason)
+    return ticket
+
+
+@transaction.atomic
+def claim_ticket(actor, ticket_id):
+    actor, _ = _lock_staff(actor)
+    ticket = _locked_ticket(ticket_id)
+    if ticket.owner_id is not None:
+        owner = ticket.owner.get_full_name() or ticket.owner.username
+        raise ValidationError(f"This case is already owned by {owner}.")
+    if ticket.status in [Ticket.Status.RESOLVED, Ticket.Status.CLOSED]:
+        raise ValidationError("Only active cases can be claimed.")
+    previous_status = ticket.status
+    ticket.owner = actor
+    if ticket.status == Ticket.Status.NEW: ticket.status = Ticket.Status.IN_PROGRESS
+    _record_change(ticket, actor, "claimed", {"owner_id": None}, {"owner_id": actor.pk, "owner_name": actor.get_full_name() or actor.username})
+    if previous_status != ticket.status:
+        ticket.public_updated_at = ticket.internal_updated_at
+        ticket.save(update_fields=["public_updated_at"])
+        TicketEvent.objects.create(ticket=ticket, actor=actor, kind="status_changed", visibility="public", before={"status": previous_status}, after={"status": ticket.status})
+    return ticket
+
+
+@transaction.atomic
+def update_ticket(actor, ticket_id, expected_version, category, component):
+    actor, _ = _lock_staff(actor)
+    ticket = _locked_ticket(ticket_id, expected_version)
+    category = Category.objects.select_for_update().get(pk=category.pk)
+    component = Component.objects.select_for_update().get(pk=component.pk)
+    # Existing inactive classifications may remain while the other field is corrected.
+    if not category.active and ticket.category_id != category.pk:
+        raise ValidationError({"category": "Choose an active category."})
+    if not component.active and ticket.component_id != component.pk:
+        raise ValidationError({"component": "Choose an active component."})
+    before = {"category_id": ticket.category_id, "component_id": ticket.component_id, "category_name": ticket.category.name, "component_name": ticket.component.name}
+    ticket.category, ticket.component = category, component
+    return _record_change(ticket, actor, "classification_changed", before, {"category_id": category.pk, "component_id": component.pk, "category_name": category.name, "component_name": component.name}, public=True)
+
+
+@transaction.atomic
+def set_priority_override(actor, ticket_id, expected_version, priority_or_none, reason):
+    actor, _ = _lock_staff(actor)
+    ticket = _locked_ticket(ticket_id, expected_version)
+    if priority_or_none is not None and priority_or_none not in Ticket.Priority.values:
+        raise ValidationError({"priority_or_none": "Choose a valid priority or clear the override."})
+    reason = reason.strip()
+    if not reason or len(reason) > 10000:
+        raise ValidationError({"reason": "Provide an internal reason of 1–10,000 characters."})
+    before = {"staff_priority_override": ticket.staff_priority_override}
+    ticket.staff_priority_override = priority_or_none
+    return _record_change(ticket, actor, "priority_override", before, {"staff_priority_override": priority_or_none}, reason)
+
+
+@transaction.atomic
+def reassign_ticket(actor, ticket_id, expected_version, new_owner, note):
+    actor, users = _lock_staff(actor, new_owner.pk)
+    new_owner = users.get(new_owner.pk)
+    ticket = _locked_ticket(ticket_id, expected_version)
+    if ticket.owner_id != actor.pk and not actor.is_superuser:
+        raise PermissionDenied
+    if ticket.owner_id is None:
+        raise ValidationError("Claim this case before handing it over.")
+    if not new_owner or not is_support(new_owner):
+        raise ValidationError({"new_owner": "Choose an active support member."})
+    if ticket.status in [Ticket.Status.RESOLVED, Ticket.Status.CLOSED]:
+        raise ValidationError("Only active cases can be handed over.")
+    if new_owner.pk == ticket.owner_id:
+        raise ValidationError({"new_owner": "Choose a different support member."})
+    note = note.strip()
+    if not note or len(note) > 10000:
+        raise ValidationError({"note": "Add an internal handover note of 1–10,000 characters."})
+    before = {"owner_id": ticket.owner_id, "owner_name": ticket.owner.get_full_name() or ticket.owner.username}
+    ticket.owner = new_owner
+    return _record_change(ticket, actor, "reassigned", before, {"owner_id": new_owner.pk, "owner_name": new_owner.get_full_name() or new_owner.username}, note)
+
+
+def release_owned_cases(actor, owner):
+    # Caller holds the owner's user lock; claim/handover take that lock before case locks.
+    for ticket in Ticket.objects.select_for_update().filter(owner=owner).exclude(status__in=[Ticket.Status.RESOLVED, Ticket.Status.CLOSED]).order_by("pk"):
+        previous_status = ticket.status
+        ticket.owner = None
+        if ticket.status == Ticket.Status.IN_PROGRESS: ticket.status = Ticket.Status.NEW
+        _record_change(ticket, actor, "owner_deactivated", {"owner_id": owner.pk, "owner_name": owner.get_full_name() or owner.username}, {"owner_id": None}, "Owner account deactivated; returned to the unassigned queue.")
+        if previous_status != ticket.status:
+            ticket.public_updated_at = ticket.internal_updated_at
+            ticket.save(update_fields=["public_updated_at"])
+            TicketEvent.objects.create(ticket=ticket, actor=actor, kind="status_changed", visibility="public", before={"status": previous_status}, after={"status": ticket.status})
