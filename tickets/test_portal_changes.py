@@ -227,3 +227,15 @@ class PortalChangesTests(WorkflowFixture, TestCase):
             else:
                 self.assertContains(page, "Mark resolved")
                 self.assertContains(page, "Set waiting")
+
+    def test_customer_completion_shortcuts_follow_case_status(self):
+        self.client.force_login(self.customer)
+        for status in ["in_progress", "resolved", "closed"]:
+            self.ticket.status = status
+            self.ticket.save()
+            page = self.client.get(f"/tickets/{self.ticket.pk}/")
+            self.assertEqual(page.status_code, 200)
+            if status == "resolved": self.assertContains(page, 'data-status-choice="closed"')
+            else: self.assertNotContains(page, 'data-status-choice="closed"')
+            if status in ["resolved", "closed"]: self.assertContains(page, 'data-status-choice="reopen"')
+            else: self.assertNotContains(page, 'data-status-choice="reopen"')
