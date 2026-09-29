@@ -1,5 +1,5 @@
-from django.db.models import Q, Case, When, Value, IntegerField
-from django.db.models.functions import Coalesce
+from django.db.models import Q, Case, When, Value, IntegerField, F
+from django.db.models.functions import Coalesce, Lower
 from accounts.permissions import is_support
 from .models import Ticket
 from .permissions import visible_tickets
@@ -13,7 +13,7 @@ def filtered_tickets(user,filters):
     support=is_support(user)
     query=filters.get("q","").strip()[:200]
     if query:
-        match=Q(subject__icontains=query)
+        match=Q(subject__icontains=query) | Q(requester_name_at_submission__icontains=query)
         ref=query.upper().removeprefix("TKT-")
         if ref.isdecimal() and len(ref)<=18:match|=Q(pk=int(ref))
         tickets=tickets.filter(match)
@@ -37,7 +37,24 @@ def filtered_tickets(user,filters):
         tickets=tickets.annotate(effective=Coalesce("staff_priority_override","requester_priority"))
         if priority in Ticket.Priority.values:tickets=tickets.filter(effective=priority)
     elif priority in Ticket.Priority.values:tickets=tickets.filter(requester_priority=priority)
+    sort=filters.get("sort", "")
+    key=sort.removeprefix("-")
+    fields={"subject":"subject_order", "component":"component_order", "status":"status_rank", "priority":"priority_rank", "updated":"public_updated_at"}
+    if support:fields.update(company="company_order",owner="owner_order",age="created_at",response="unanswered_since")
+    if key in fields:
+        if key=="subject":tickets=tickets.annotate(subject_order=Lower("subject"))
+        elif key=="component":tickets=tickets.annotate(component_order=Lower("component__name"))
+        elif key=="company":tickets=tickets.annotate(company_order=Lower("company_name_at_submission"))
+        elif key=="owner":
+            from django.db.models.functions import Concat, NullIf, Trim
+            tickets=tickets.annotate(owner_order=Lower(Coalesce(NullIf(Trim(Concat("owner__first_name",Value(" "),"owner__last_name")),Value("")),"owner__username")))
+        elif key=="priority":
+            field="effective" if support else "requester_priority"
+            tickets=tickets.annotate(priority_rank=Case(*[When(**{field:value},then=Value(rank)) for rank,value in enumerate(["urgent","high","normal","low"])],output_field=IntegerField()))
+        elif key=="status":tickets=tickets.annotate(status_rank=Case(*[When(status=value,then=Value(rank)) for rank,value in enumerate(Ticket.Status.values)],output_field=IntegerField()))
+        descending=sort.startswith("-")
+        if key in {"age","response"}:descending=not descending
+        ordering=F(fields[key]).desc(nulls_last=True) if descending else F(fields[key]).asc(nulls_last=True)
+        return tickets.order_by(ordering,"pk")
     if support and queue=="needs_response":return tickets.order_by("unanswered_since","pk")
-    if support and filters.get("sort")=="priority":
-        return tickets.annotate(priority_rank=Case(*[When(effective=value,then=Value(rank)) for rank,value in enumerate(["urgent","high","normal","low"])],output_field=IntegerField())).order_by("priority_rank","created_at","pk")
     return tickets.order_by("-public_updated_at","-pk")

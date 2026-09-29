@@ -107,3 +107,28 @@ class QueueReportingTests(WorkflowFixture,TestCase):
         self.assertEqual(self.csv_rows("messages","company=999999"),[])
         self.assertEqual(self.csv_rows("tickets","company=999999"),[])
         self.assertEqual(len(self.csv_rows("events")),self.ticket.events.count())
+
+    def test_header_sorting_search_and_filter_preservation(self):
+        other=workflow.create_ticket(self.customer,self.customer,"A first subject",self.component,"Scenario","","",None,"low")
+        self.assertEqual(self.ids("/?sort=subject"),[other.pk,self.ticket.pk])
+        self.assertEqual(self.ids("/?sort=-subject"),[self.ticket.pk,other.pk])
+        self.assertEqual(self.ids("/?queue=needs_response&sort=-subject"),[self.ticket.pk,other.pk])
+        self.assertEqual(set(self.ids("/?q=Requester")),{self.ticket.pk,other.pk})
+        page=self.client.get(f"/?component={self.component.pk}&priority=high&sort=subject&page=2")
+        header=next(item for item in page.context["table_headers"] if item["key"]=="subject")
+        from urllib.parse import parse_qs
+        params=parse_qs(header["query"])
+        self.assertEqual(params["component"],[str(self.component.pk)])
+        self.assertEqual(params["priority"],["high"])
+        self.assertEqual(params["sort"],["-subject"])
+        self.assertNotIn("page",params)
+        self.assertContains(page,'aria-sort="ascending"')
+        self.assertEqual(self.client.get("/?sort=requester__password").status_code,200)
+
+    def test_priority_sort_uses_requester_priority_for_customers(self):
+        other=workflow.create_ticket(self.customer,self.customer,"Another case",self.component,"Scenario","","",None,"normal")
+        workflow.set_priority_override(self.staff_a,self.ticket.pk,1,"low","Private")
+        self.assertEqual(self.ids("/?sort=priority"),[other.pk,self.ticket.pk])
+        self.client.force_login(self.customer)
+        self.assertEqual(self.ids("/?sort=priority"),[self.ticket.pk,other.pk])
+        self.assertEqual(self.ids("/?sort=-priority"),[other.pk,self.ticket.pk])

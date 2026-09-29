@@ -16,18 +16,25 @@ from .workflow import create_ticket, save_component, claim_ticket, update_ticket
 
 @login_required
 def ticket_list(request):
-    from .queries import filtered_tickets,QUEUES,FILTER_KEYS
-    from accounts.models import Company
+    from .queries import filtered_tickets,FILTER_KEYS
     filters={key:request.GET.get(key,"") for key in FILTER_KEYS}
     tickets=filtered_tickets(request.user,filters)
     page=Paginator(tickets,25).get_page(request.GET.get("page"))
     metrics=visible_tickets(request.user).aggregate(active=Count("id",filter=~Q(status__in=["resolved","closed"])),needs_response=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(unanswered_since__isnull=False)),unassigned=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(owner__isnull=True)),waiting=Count("id",filter=Q(status="waiting_requester")),completed=Count("id",filter=Q(status__in=["resolved","closed"])))
     params=request.GET.copy();params.pop("page",None)
-    choices=[("component","Component",[(str(item.pk),item.name) for item in Component.objects.all()]),("priority","Effective priority" if is_support(request.user) else "Submitted priority",Ticket.Priority.choices)]
-    if is_support(request.user):
-        choices += [("company","Company",[(str(item.pk),item.name) for item in Company.objects.all()]),("owner","Owner",[(str(item.pk),item.get_full_name() or item.username) for item in User.objects.filter(Q(groups__name="Support")|Q(is_superuser=True)).distinct()])]
-    fields=[{"name":name,"label":label,"options":options,"selected":filters[name]} for name,label,options in choices]
-    return render(request,"tickets/list.html",{"metrics":metrics,"page_obj":page,"query":filters["q"],"status":filters["status"],"sort":filters["sort"],"statuses":Ticket.Status.choices,"queues":QUEUES if is_support(request.user) else [("all","All cases"),("active","Active"),("completed","Completed")],"queue":filters["queue"] or "all","filter_fields":fields,"pagination_query":params.urlencode()})
+    columns=[("subject","Case / Subject"),("component","Component")]
+    if is_support(request.user):columns += [("company","Company"),("owner","Owner"),("age","Age"),("response","Awaiting response")]
+    columns += [("status","Status"),("priority","Priority"),("updated","Updated")]
+    selected_sort=filters["sort"]
+    if selected_sort.removeprefix("-") not in dict(columns):
+        selected_sort="-response" if is_support(request.user) and filters["queue"]=="needs_response" else "-updated"
+    headers=[]
+    for key,label in columns:
+        active=selected_sort.removeprefix("-")==key
+        descending=active and selected_sort.startswith("-")
+        sort_params=params.copy();sort_params["sort"]="-"+key if active and not descending else key
+        headers.append({"key":key,"label":label,"query":sort_params.urlencode(),"direction":("descending" if descending else "ascending") if active else "none","indicator":("↓" if descending else "↑") if active else "↕"})
+    return render(request,"tickets/list.html",{"metrics":metrics,"page_obj":page,"query":filters["q"],"sort":filters["sort"],"queue":filters["queue"] or "all","components":Component.objects.all(),"priorities":Ticket.Priority.choices,"component_filter":filters["component"],"priority_filter":filters["priority"],"extra_filters":{key:filters[key] for key in ["status","company","owner"] if filters[key]},"table_headers":headers,"pagination_query":params.urlencode()})
 
 @login_required
 def ticket_create(request):
