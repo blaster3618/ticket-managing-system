@@ -10,7 +10,7 @@
 
 **Spec:** [Proposed flow and design](../specs/2026-09-27-support-portal-design.md).
 
-**Status:** Updated on 2026-09-28 with the user's selected Variant A and expanded ticket, priority, component, reporting, and later-mail requirements. Stages 1–3 are implemented and verified on PostgreSQL; stages 4–7 remain unimplemented. A throwaway prototype remains as a design reference. Proposed defaults in the spec remain reviewable.
+**Status:** Updated on 2026-09-28 with the user's selected Variant A and expanded ticket, priority, component, reporting, and later-mail requirements. Stages 1–5 are implemented and verified on PostgreSQL; stages 6–7 remain unimplemented. A throwaway prototype remains as a design reference. Proposed defaults in the spec remain reviewable.
 
 ## Seven-stage delivery order
 
@@ -138,15 +138,15 @@ Standard Django application registration files are generated with their owning a
 
 **Deliverable:** both sides can converse, and staff can collaborate privately without losing concurrent comments.
 
-- [ ] Add checks for requester denial of internal-message posting, absence of internal text from requester HTML/search/counts, escaped malicious HTML, required body text, and simultaneous append-only messages.
-- [ ] Confirm failure, then implement `add_message` with explicit public/internal validation and server-enforced author identity. Store messages as append-only records through the portal.
-- [ ] Display separate Public reply and Internal note composers to staff. Show a clear audience label beside each action. Requesters have only the public composer.
-- [ ] Store public response timestamps only for public staff replies; preserve the oldest unanswered requester time across repeated requester messages. Replies on waiting cases follow the spec's state rules.
-- [ ] Add Attachment metadata with ticket, optional parent message, random private storage key, original filename, content type, size, uploader, timestamp, and scan status. Initial-ticket uploads are public to the requester/support; message uploads inherit the message audience. Do not expose storage URLs or inline raw file content.
-- [ ] Add native multi-file selection, selected filenames/sizes, removal before submission, and per-file pending/success/failure status. Enforce the proposed five-file/10 MiB each/50 MiB total limit server-side, allowed PNG/JPEG/PDF/plain-text types, file signature/content checks, and scan-before-download. Integrate a maintained scanner and fail closed if it is unavailable.
-- [ ] Test allowed files, forged MIME/type mismatch, empty/oversized files, executable/HTML/SVG/archive rejection, failed scans, guessed download IDs, cross-requester access, and internal-note attachment access. Authorised downloads use attachment disposition and disable content-type sniffing.
-- [ ] Make upload retries target the existing ticket rather than creating another one; show a saved-ticket reference even if a later upload fails. Remove abandoned staged objects and test partial-storage/database failures. Document which upload state is retriable and verify no downloadable orphan remains.
-- [ ] Run `python manage.py test tickets`; manually inspect the same case as staff and requester, including direct URLs. Commit the conversation slice.
+- [x] Add checks for requester denial of internal-message posting, absence of internal text from requester HTML/search/counts, escaped malicious HTML, required body text, and simultaneous append-only messages.
+- [x] Confirm failure, then implement `add_message` with explicit public/internal validation and server-enforced author identity. Store messages as append-only records through the portal.
+- [x] Display separate Public reply and Internal note composers to staff. Show a clear audience label beside each action. Requesters have only the public composer.
+- [x] Store public response timestamps only for public staff replies; preserve the oldest unanswered requester time across repeated requester messages. Replies on waiting cases follow the spec's state rules.
+- [x] Add Attachment metadata with ticket, optional parent message, random private storage key, original filename, content type, size, uploader, timestamp, and scan status. Initial-ticket uploads are public to the requester/support; message uploads inherit the message audience. Do not expose storage URLs or inline raw file content.
+- [x] Add native multi-file selection, selected filenames/sizes, removal before submission, and per-file pending/success/failure status. Enforce the proposed five-file/10 MiB each/50 MiB total limit server-side, allowed PNG/JPEG/PDF/plain-text types, file signature/content checks, and scan-before-download. Integrate a maintained scanner and fail closed if it is unavailable.
+- [x] Test allowed files, forged MIME/type mismatch, empty/oversized files, executable/HTML/SVG/archive rejection, failed scans, guessed download IDs, cross-requester access, and internal-note attachment access. Authorised downloads use attachment disposition and disable content-type sniffing.
+- [x] Make upload retries target the existing ticket rather than creating another one; show a saved-ticket reference even if a later upload fails. Remove abandoned staged objects and test partial-storage/database failures. Document which upload state is retriable and verify no downloadable orphan remains.
+- [x] Run `python manage.py test tickets`; manually inspect the same case as staff and requester, including direct URLs. Commit the conversation slice.
 
 ### Waiting, resolution, closure, duplicates, and reopening
 
@@ -154,11 +154,11 @@ Standard Django application registration files are generated with their owning a
 
 **Deliverable:** the complete lifecycle works without losing case history or leaking linked cases.
 
-- [ ] Add checks for requester reply while waiting, third-party waiting, resolution without a public summary, closure without confirmation/explanation, thank-you replies after resolution, reopen with inactive owner, and inaccessible duplicate originals.
-- [ ] Confirm failure, then implement `transition_ticket`: staff controls operational statuses; the requester may confirm closure or explicitly reopen only their own ticket. Require the reason audience and prerequisites defined by the spec.
-- [ ] Resolve only assigned cases with a public summary. Staff may explicitly move an active case back to In progress after a dependency clears; returning a case to New clears ownership and records it. Ownership and status changes remain atomic.
-- [ ] Add close-as-duplicate with a staff-only original reference and public explanation. Preserve both cases; prevent self-linking. Never expose the original's identity/content to an unauthorized requester.
-- [ ] Run `python manage.py test accounts tickets`; walk a full case through both waiting branches, handover, resolve, close, and reopen. Commit the lifecycle slice.
+- [x] Add checks for requester reply while waiting, third-party waiting, resolution without a public summary, closure without confirmation/explanation, thank-you replies after resolution, reopen with inactive owner, and inaccessible duplicate originals.
+- [x] Confirm failure, then implement `transition_ticket`: staff controls operational statuses; the requester may confirm closure or explicitly reopen only their own ticket. Require the reason audience and prerequisites defined by the spec.
+- [x] Resolve only assigned cases with a public summary. Staff may explicitly move an active case back to In progress after a dependency clears; returning a case to New clears ownership and records it. Ownership and status changes remain atomic.
+- [x] Add close-as-duplicate with a staff-only original reference and public explanation. Preserve both cases; prevent self-linking. Never expose the original's identity/content to an unauthorized requester.
+- [x] Run `python manage.py test accounts tickets`; walk a full case through both waiting branches, handover, resolve, close, and reopen. Commit the lifecycle slice.
 
 ## Stage 5: Queue visibility, response tracking, and reporting
 
@@ -168,12 +168,12 @@ Standard Django application registration files are generated with their owning a
 
 **Deliverable:** staff can immediately find unassigned cases, their own work, and the oldest unanswered requests.
 
-- [ ] Add checks for filters scoped to the user's visibility, Needs response after initial submission, notes and transfers preserving wait time, repeated messages preserving unanswered-period start, and explicit reopening beginning a new unanswered period.
-- [ ] Confirm failure, then add All active, Unassigned, My cases, Needs response, Waiting, and Completed views with shared filters and pagination.
-- [ ] Use Variant A tables. Add company/component filters for staff and display/filter effective priority there; requester pages display only submitted priority and public update time. Test company peers cannot see one another's cases, and private priority changes do not alter requester filters or ordering.
-- [ ] Display ticket age and elapsed time awaiting public response. Use UTC storage and local display; label elapsed calendar hours. Do not imply agreed SLA targets or count an internal note as a response.
-- [ ] Show creation, first public response, resolution, and closure timestamps in staff history. Completed cases remain searchable; completion events do not erase earlier resolution/reopen cycles.
-- [ ] Run `python manage.py test tickets`; verify the queue with sample cases across all states. Commit the queue slice.
+- [x] Add checks for filters scoped to the user's visibility, Needs response after initial submission, notes and transfers preserving wait time, repeated messages preserving unanswered-period start, and explicit reopening beginning a new unanswered period.
+- [x] Confirm failure, then add All active, Unassigned, My cases, Needs response, Waiting, and Completed views with shared filters and pagination.
+- [x] Use Variant A tables. Add company/component filters for staff and display/filter effective priority there; requester pages display only submitted priority and public update time. Test company peers cannot see one another's cases, and private priority changes do not alter requester filters or ordering.
+- [x] Display ticket age and elapsed time awaiting public response. Use UTC storage and local display; label elapsed calendar hours. Do not imply agreed SLA targets or count an internal note as a response.
+- [x] Show creation, first public response, resolution, and closure timestamps in staff history. Completed cases remain searchable; completion events do not erase earlier resolution/reopen cycles.
+- [x] Run `python manage.py test tickets`; verify the queue with sample cases across all states. Commit the queue slice.
 
 ### Structured reporting exports
 
@@ -181,12 +181,12 @@ Standard Django application registration files are generated with their owning a
 
 **Deliverable:** authorised staff can import consistent ticket data into third-party spreadsheet/BI tools without hand-parsing descriptions.
 
-- [ ] Define stable CSV schemas for tickets (one row per ticket), messages (one per message), events (one per event), attachment metadata (one per file), and company/category/component lookup tables. Include schema version and stable join IDs; exclude password/token fields and private file storage keys.
-- [ ] Document each field's meaning, type, nullability, visibility, and join target. Include Scenario/Expected result/Actual result separately, issue date separately from created-at, identity snapshots, both priority fields in staff-only datasets, and public/internal timestamp meanings. Store timestamps in UTC; export ISO 8601 and numeric duration seconds.
-- [ ] Add checks for reporting permission, duplicate ticket rows after joining messages/files, null dates, Unicode/multiline descriptions, commas/quotes, and spreadsheet formula prefixes. Test a fixture with one ticket, three messages, and two files yields one ticket row, three message rows, and two attachment rows.
-- [ ] Implement `export_dataset` with Django streaming responses and Python's CSV library, fixed allowlisted columns, safe quoting/formula neutralisation, and auditable downloads. Apply ticket filters once, and scope child datasets to the same selected tickets; retain referential consistency across datasets. Exports are support/admin-only with explicit reporting permission.
-- [ ] Add sample SQL queries to the dictionary for tickets by company/component, priority overrides, first response seconds, latest resolution duration, and reopen counts. Define first response as first public staff response minus creation, latest resolution duration as latest resolution time minus creation including waits, and reopen count from explicit events. Unresolved/missing response durations remain null.
-- [ ] Run `python manage.py test tickets`; import the sample export in an available spreadsheet/BI tool and verify counts, joins, and duration values. Document a future read-only curated-view connection option without creating external credentials or a data pipeline now.
+- [x] Define stable CSV schemas for tickets (one row per ticket), messages (one per message), events (one per event), attachment metadata (one per file), and company/category/component lookup tables. Include schema version and stable join IDs; exclude password/token fields and private file storage keys.
+- [x] Document each field's meaning, type, nullability, visibility, and join target. Include Scenario/Expected result/Actual result separately, issue date separately from created-at, identity snapshots, both priority fields in staff-only datasets, and public/internal timestamp meanings. Store timestamps in UTC; export ISO 8601 and numeric duration seconds.
+- [x] Add checks for reporting permission, duplicate ticket rows after joining messages/files, null dates, Unicode/multiline descriptions, commas/quotes, and spreadsheet formula prefixes. Test a fixture with one ticket, three messages, and two files yields one ticket row, three message rows, and two attachment rows.
+- [x] Implement `export_dataset` with Django streaming responses and Python's CSV library, fixed allowlisted columns, safe quoting/formula neutralisation, and auditable downloads. Apply ticket filters once, and scope child datasets to the same selected tickets; retain referential consistency across datasets. Exports are support/admin-only with explicit reporting permission.
+- [x] Add sample SQL queries to the dictionary for tickets by company/component, priority overrides, first response seconds, latest resolution duration, and reopen counts. Define first response as first public staff response minus creation, latest resolution duration as latest resolution time minus creation including waits, and reopen count from explicit events. Unresolved/missing response durations remain null.
+- [x] Run `python manage.py test tickets`; import the sample export in an available spreadsheet/BI tool and verify counts, joins, and duration values. Document a future read-only curated-view connection option without creating external credentials or a data pipeline now.
 
 ## Stage 6: Security, usability, and pilot release
 
@@ -221,4 +221,4 @@ Incoming email creating a brand-new ticket, shared-mailbox variants not selected
 
 A signed-in customer or employee uses Variant A to submit the expanded form, with automatic identity/time, structured description tabs, component, selected priority, optional issue date, and attachments. They can follow, reply to, confirm, and reopen their case. Support can configure components, submit on behalf, triage with private priority overrides, claim, collaborate, hand over, wait, resolve, and close. Each action remains traceable; requester-facing data never exposes another person's case, internal notes/files, or private priority changes. Authorised reporting exports preserve typed fields, stable relationships, and documented metrics. The pilot runs with tested database/file recovery and production protections. Google/Outlook mail is independently accepted after the portal release.
 
-The Django application now implements stages 1–3; the throwaway prototype is unchanged. Production launch still requires stages 4–6. Proposed defaults to review are the issue-date meaning, description-field requirements, priority labels, attachment types/limits, company provisioning, completion rules, and response targets. Host and mailbox selection are deployment decisions; low-priority email work does not block the portal.
+The Django application now implements stages 1–5; the throwaway prototype is unchanged. Production launch still requires stage 6. Proposed defaults to review are the issue-date meaning, description-field requirements, priority labels, attachment types/limits, company provisioning, completion rules, and response targets. Host and mailbox selection are deployment decisions; low-priority email work does not block the portal.

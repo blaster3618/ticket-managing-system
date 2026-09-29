@@ -18,7 +18,7 @@ Provision initial passwords through your existing secure channel. For recovery, 
 
 `python manage.py test accounts tickets`. The PostgreSQL test user needs permission to create a test database; production users should not have that permission. Run `python manage.py check` and `python manage.py makemigrations --check --dry-run`.
 
-## Implemented through stage 3
+## Implemented through stage 5
 
 - Signed-in customer and support portals, first-login password change and administrator-only account provisioning.
 - Structured tickets with three description sections, optional issue date, requester priority, identity snapshots and staff-managed component choices.
@@ -29,11 +29,11 @@ Use **Claim case** to take responsibility, **Classification** to help any teamma
 
 Administrator deactivation must use Administration or `accounts.workflow.set_user_active`; direct SQL/bulk updates bypass audited workflow. Completed-case ownership remains historical. Ordinary accounts cannot access account administration, even with `is_staff` set.
 
-Attachments, replies, full resolution/closure workflow, reporting exports and email are not implemented yet. Do not use this build as the complete helpdesk.
+Public replies, internal notes, private scanned attachments, waiting/resolution/closure/reopen actions, response queues and permission-controlled CSV reporting are implemented. See [operations](docs/operations.md) for scanner setup and [data dictionary](docs/data-dictionary.md) for export schemas and metrics. Email remains stage 7.
 
 ## Deployment boundary
 
-The first three stages are development functionality, not a production launch. Stage 6 covers HTTPS, host-level login throttling, recovery verification and pilot acceptance. Waitress is pinned for a Windows-compatible production WSGI server; serving static files and TLS belongs to the selected host. Never expose the development server publicly.
+The first five stages are development functionality, not a production launch. Stage 6 covers HTTPS, host-level login throttling, recovery verification and pilot acceptance. Waitress is pinned for a Windows-compatible production WSGI server; serving static files and TLS belongs to the selected host. Never expose the development server publicly.
 
 ## Design and plan
 

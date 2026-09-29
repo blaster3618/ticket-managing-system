@@ -56,10 +56,23 @@ class Ticket(models.Model):
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     public_updated_at = models.DateTimeField(default=timezone.now, editable=False)
     internal_updated_at = models.DateTimeField(default=timezone.now, editable=False)
-    unanswered_since = models.DateTimeField(default=timezone.now)
+    unanswered_since = models.DateTimeField(default=timezone.now, null=True, blank=True)
     first_response_at = models.DateTimeField(null=True, blank=True)
+    last_requester_activity_at = models.DateTimeField(null=True, blank=True)
+    last_staff_response_at = models.DateTimeField(null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="resolved_tickets")
+    duplicate_of = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT)
     class Meta:
         ordering = ["-public_updated_at", "-id"]
+        permissions = [("export_reports", "Can export support reporting datasets")]
+    @property
+    def age_hours(self):
+        return max(0,(timezone.now()-self.created_at).total_seconds()/3600)
+    @property
+    def response_wait_hours(self):
+        return None if self.unanswered_since is None else max(0,(timezone.now()-self.unanswered_since).total_seconds()/3600)
     @property
     def reference(self):
         return f"TKT-{self.pk:06d}"
@@ -103,7 +116,7 @@ class TicketEvent(models.Model):
             return f"Handed over from {before.get('owner_name', 'the previous owner')} to {after.get('owner_name', 'the next support member')}."
         if self.kind == "owner_deactivated":
             return f"{before.get('owner_name', 'The owner')} was deactivated. Returned to the unassigned queue."
-        if self.kind == "status_changed":
+        if self.kind in ["status_changed", "reopened"]:
             labels = dict(Ticket.Status.choices)
             return f"Status: {labels.get(before.get('status'), 'Unknown')} → {labels.get(after.get('status'), 'Unknown')}."
         if self.kind == "priority_override":
@@ -121,3 +134,25 @@ class ConfigurationEvent(models.Model):
     before = models.JSONField(default=dict)
     after = models.JSONField(default=dict)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
+
+
+class Attachment(models.Model):
+    ticket = models.ForeignKey(Ticket,on_delete=models.PROTECT,related_name="attachments")
+    message = models.ForeignKey(Message,null=True,blank=True,on_delete=models.PROTECT,related_name="attachments")
+    uploader = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    storage_key = models.CharField(max_length=40,unique=True)
+    original_filename = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=100)
+    size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(default=timezone.now,editable=False)
+    scan_status = models.CharField(max_length=20,choices=[("pending","Scanning"),("approved","Ready"),("scan_failed","Scan unavailable — retry"),("rejected","Rejected"),("storage_failed","Upload failed — select file again")],default="pending")
+    class Meta:
+        ordering=["created_at","id"]
+
+
+class ExportEvent(models.Model):
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    dataset = models.CharField(max_length=30)
+    filters = models.JSONField(default=dict)
+    ticket_count = models.PositiveIntegerField()
+    created_at = models.DateTimeField(default=timezone.now,editable=False)

@@ -1,4 +1,4 @@
 from .permissions import is_support
 
 def portal_role(request):
-    return {"support": is_support(request.user)}
+    return {"support": is_support(request.user), "can_report": is_support(request.user) and request.user.has_perm("tickets.export_reports")}

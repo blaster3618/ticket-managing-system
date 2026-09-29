@@ -56,3 +56,25 @@ class HandoverForm(VersionedForm):
         super().__init__(*args, **kwargs)
         self.fields["new_owner"].queryset = User.objects.filter(is_active=True).filter(Q(is_superuser=True) | Q(groups__name="Support")).distinct().order_by("username")
         self.fields["new_owner"].label_from_instance = lambda user: user.get_full_name() or user.username
+
+
+class MessageForm(forms.Form):
+    body = forms.CharField(label="Message", max_length=10000, widget=forms.Textarea(attrs={"rows":4}))
+    visibility = forms.ChoiceField(choices=[("public","Public reply"),("internal","Internal note")], widget=forms.HiddenInput)
+
+class TransitionForm(VersionedForm):
+    target_status = forms.ChoiceField(label="Action", choices=[])
+    reason = forms.CharField(label="Reason / resolution / question", max_length=10000, required=False, widget=forms.Textarea(attrs={"rows":3}))
+    def __init__(self,*args,ticket,support,**kwargs):
+        super().__init__(*args,**kwargs)
+        if ticket.status in ["resolved","closed"]:
+            choices = [("reopen","Reopen with a public reason")]
+            if ticket.status=="resolved":choices.insert(0,("closed","Confirm and close"))
+        elif support:
+            choices=[(value,label) for value,label in Ticket.Status.choices if value not in [ticket.status,"closed"]]
+        else:choices=[]
+        self.fields["target_status"].choices=choices
+
+class DuplicateForm(VersionedForm):
+    original_id = forms.IntegerField(label="Original case number (numeric part)",min_value=1)
+    reason = forms.CharField(label="Public closing explanation",max_length=10000,widget=forms.Textarea(attrs={"rows":3}))
