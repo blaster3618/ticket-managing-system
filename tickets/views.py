@@ -48,11 +48,14 @@ def ticket_list(request):
 @xframe_options_sameorigin
 def ticket_create(request):
     support = is_support(request.user)
-    selected = request.POST.get("requester") if request.method == "POST" else request.GET.get("requester", str(request.user.pk))
+    form = TicketForm(request.POST if request.method == "POST" else None, actor=request.user)
     requester = request.user
+    customers = list(form.fields["requester"].queryset) if support else []
     if support:
-        requester = User.objects.filter(pk=selected, is_active=True).select_related("company").first() if selected and selected.isdecimal() and len(selected)<19 else None
-    form = TicketForm(request.POST or None, actor=request.user, initial={"requester": requester})
+        selected = request.POST.get("requester") if request.method == "POST" else request.GET.get("requester")
+        requester = next((user for user in customers if str(user.pk) == selected), None)
+        if selected is None and request.method == "GET": requester = next(iter(customers), None)
+        form.initial["requester"] = requester
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data.copy()
         data["requester"] = data.get("requester", request.user)
@@ -64,7 +67,7 @@ def ticket_create(request):
             messages.success(request, f"{ticket.reference} saved. Your support team can now review it.")
             save_uploads(request,ticket.pk,None)
             return redirect("ticket_detail", ticket_id=ticket.pk)
-    return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "requesters": User.objects.filter(is_active=True).select_related("company").order_by("username") if support else []})
+    return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "requester_details": {str(user.pk): {"name": user.get_full_name() or user.username, "company": str(user.company or "Company not configured")} for user in customers}})
 
 def add_form_errors(form, error):
     for field, errors in error.error_dict.items():

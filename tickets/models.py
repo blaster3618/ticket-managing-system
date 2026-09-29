@@ -47,6 +47,7 @@ class Ticket(models.Model):
     component = models.ForeignKey(Component, null=True, blank=True, on_delete=models.SET_NULL)
     deleted_category_name = models.CharField(max_length=100, blank=True)
     deleted_component_name = models.CharField(max_length=100, blank=True)
+    issue_format = models.CharField(max_length=5, choices=[("plain", "Plain text"), ("html", "Formatted")], default="plain")
     scenario = models.TextField(validators=[MaxLengthValidator(10000)])
     expected_result = models.TextField(blank=True, validators=[MaxLengthValidator(10000)])
     actual_result = models.TextField(blank=True, validators=[MaxLengthValidator(10000)])

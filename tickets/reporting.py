@@ -62,6 +62,10 @@ def export_dataset(actor,dataset_name,filters):
         yield "\ufeff"+writer.writerow(["schema_version"]+columns)
         for record in records.iterator(chunk_size=1000):
             if dataset_name=="tickets":
+                if record.issue_format == "html":
+                    from .rich_text import IssueHTML
+                    for field in ["scenario", "expected_result", "actual_result"]:
+                        setattr(record, field, IssueHTML(getattr(record, field)).plain)
                 record.effective_priority=record.staff_priority_override or record.requester_priority
                 record.first_response_seconds=(record.first_response_at-record.created_at).total_seconds() if record.first_response_at else None
                 record.latest_resolution_seconds=(record.resolved_at-record.created_at).total_seconds() if record.resolved_at and record.status in {"resolved","closed"} else None

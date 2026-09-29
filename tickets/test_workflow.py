@@ -232,7 +232,7 @@ class ConcurrentOwnershipTests(WorkflowFixture, TransactionTestCase):
         self.assertEqual(self.ticket.version, 2)
         self.assertEqual(self.ticket.events.filter(kind="priority_override").count(), 1)
 
-    def test_reciprocal_staff_submissions_do_not_deadlock(self):
+    def test_concurrent_staff_submissions_for_customer_do_not_deadlock(self):
         barrier = Barrier(2)
         def create(actor_id, requester_id):
             close_old_connections()
@@ -241,12 +241,12 @@ class ConcurrentOwnershipTests(WorkflowFixture, TransactionTestCase):
                 requester = User.objects.get(pk=requester_id)
                 for index in range(6):
                     barrier.wait(timeout=10)
-                    workflow.create_ticket(actor, requester, f"Reciprocal {index}", self.component, "Scenario", "", "", None, "normal")
+                    workflow.create_ticket(actor, requester, f"Concurrent submission {index}", self.component, "Scenario", "", "", None, "normal")
             finally:
                 connections.close_all()
         with ThreadPoolExecutor(max_workers=2) as pool:
-            a = pool.submit(create, self.staff_a.pk, self.staff_b.pk)
-            b = pool.submit(create, self.staff_b.pk, self.staff_a.pk)
+            a = pool.submit(create, self.staff_a.pk, self.customer.pk)
+            b = pool.submit(create, self.staff_b.pk, self.customer.pk)
             failures = []
             for future in [a, b]:
                 try:
@@ -254,4 +254,4 @@ class ConcurrentOwnershipTests(WorkflowFixture, TransactionTestCase):
                 except Exception as error:
                     failures.append(f"{type(error).__name__}: {error}")
             self.assertFalse(failures, "\n".join(failures))
-        self.assertEqual(Ticket.objects.filter(subject__startswith="Reciprocal").count(), 12)
+        self.assertEqual(Ticket.objects.filter(subject__startswith="Concurrent submission").count(), 12)

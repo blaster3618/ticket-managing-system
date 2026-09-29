@@ -171,3 +171,5 @@ The portal displays `component` as **Functional Module**, with editable SAP Busi
 The legacy `components.sort_order` export field is retained for compatibility; module choices now display alphabetically and Settings no longer edits this field. Configuration events reference either a category or a functional module.
 
 Permanent deletion clears the category/module foreign key on existing tickets and configuration events. Ticket labels preserve the deleted name; configuration audit payloads retain names and IDs. Deleted choices are absent from lookup exports and cannot be selected on new tickets. Schema v4 adds category_label and component_label for analysis of these cases.
+
+Issue descriptions use `Ticket.issue_format` (`plain` for existing cases; `html` for basic formatted descriptions). HTML contains only paragraphs, line breaks, bold, italic, underline and lists, without attributes. The ticket CSV keeps its existing text columns and exports formatted descriptions as plain text.

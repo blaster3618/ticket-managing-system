@@ -5,6 +5,7 @@ from .models import Category, Component, Ticket
 
 class TicketForm(forms.Form):
     requester = forms.ModelChoiceField(queryset=User.objects.none())
+    issue_format = forms.ChoiceField(choices=[("plain", "Plain text"), ("html", "Formatted")], required=False, initial="plain", widget=forms.HiddenInput)
     subject = forms.CharField(max_length=200)
     category = forms.ModelChoiceField(queryset=Category.objects.filter(active=True))
     component = forms.ModelChoiceField(label="Functional Module", queryset=Component.objects.none(), help_text="SAP Business One area affected")
@@ -18,10 +19,20 @@ class TicketForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["component"].queryset = Component.objects.filter(active=True)
         if is_support(actor):
-            self.fields["requester"].queryset = User.objects.filter(is_active=True).select_related("company").order_by("username")
+            self.fields["requester"].queryset = User.objects.filter(is_active=True, is_superuser=False).exclude(groups__name="Support").select_related("company").order_by("first_name", "last_name", "username")
             self.fields["requester"].label_from_instance = lambda user: f"{user.get_full_name() or user.username} ({user.username}) — {user.company or 'Company missing'}"
         else:
             del self.fields["requester"]
+
+    def clean(self):
+        from .rich_text import clean_description
+        data = super().clean()
+        data["issue_format"] = data.get("issue_format") or "plain"
+        for field in ["scenario", "expected_result", "actual_result"]:
+            if field in data:
+                try: data[field] = clean_description(data[field], data["issue_format"], required=field == "scenario")
+                except forms.ValidationError as error: self.add_error(field, error)
+        return data
 
 class ComponentForm(forms.ModelForm):
     class Meta:
