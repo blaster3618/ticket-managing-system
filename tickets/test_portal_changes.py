@@ -249,8 +249,10 @@ class PortalChangesTests(WorkflowFixture, TestCase):
             self.client.force_login(self.customer)
             page = self.client.get(f"/tickets/{self.ticket.pk}/")
             self.assertContains(page, f'data-priority="{priority}"', count=1)
+            self.assertContains(self.client.get("/"), f'data-priority="{priority}"', count=1)
             self.assertContains(page, '<dt>Priority</dt>', count=1)
         self.ticket.requester_priority = "low"
         self.ticket.save()
         self.client.force_login(self.staff_a)
         self.assertContains(self.client.get(f"/tickets/{self.ticket.pk}/"), 'data-priority="urgent"', count=1)
+        self.assertContains(self.client.get("/"), 'data-priority="urgent"', count=1)
