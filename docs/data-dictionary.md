@@ -47,7 +47,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 | reference | text | No | Human-readable TKT ticket reference. |
 | requester_id | integer | No | Account that owns the request. |
 | created_by_id | integer | No | Account that entered the initial case; may be staff acting on behalf. |
-| company_id | integer | No | Company recorded at submission; later account moves do not rewrite it. |
+| company_id | integer | Yes | Company recorded at submission; null after company deletion. The company-name snapshot is retained. |
 | requester_name_at_submission | text | No | Requester display-name snapshot. |
 | company_name_at_submission | text | No | Company-name snapshot. |
 | subject | text | No | Short issue summary. |

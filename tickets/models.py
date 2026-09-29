@@ -38,7 +38,7 @@ class Ticket(models.Model):
         CLOSED = "closed", "Closed"
     requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="requested_tickets")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_tickets")
-    company = models.ForeignKey("accounts.Company", on_delete=models.PROTECT)
+    company = models.ForeignKey("accounts.Company", null=True, blank=True, on_delete=models.SET_NULL)
     requester_name_at_submission = models.CharField(max_length=301)
     company_name_at_submission = models.CharField(max_length=200)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="owned_tickets")

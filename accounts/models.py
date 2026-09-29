@@ -7,7 +7,7 @@ class Company(models.Model):
         return self.name
 
 class User(AbstractUser):
-    company = models.ForeignKey(Company, null=True, blank=True, on_delete=models.PROTECT)
+    company = models.ForeignKey(Company, null=True, blank=True, on_delete=models.SET_NULL)
     must_change_password = models.BooleanField(default=True)
 
     @property

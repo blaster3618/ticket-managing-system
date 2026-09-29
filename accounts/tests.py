@@ -48,3 +48,35 @@ class AccountAccessTests(TestCase):
         self.support.save()
         self.client.force_login(self.support)
         self.assertEqual(self.client.get("/admin/").status_code, 302)
+
+
+class CompanyDeletionTests(TestCase):
+    def test_admin_deletes_company_without_deleting_accounts_or_cases(self):
+        from django.core.exceptions import ValidationError
+        from tickets.test_workflow import WorkflowFixture
+        from tickets.workflow import create_ticket
+        fixture = WorkflowFixture()
+        fixture.make_fixture()
+        admin_user = get_user_model().objects.create_superuser("company-admin", password="unused", must_change_password=False)
+        self.client.force_login(admin_user)
+        url = f"/admin/accounts/company/{fixture.company.pk}/delete/"
+        confirmation = self.client.get(url)
+        self.assertEqual(confirmation.status_code, 200)
+        self.assertFalse(confirmation.context["perms_lacking"])
+        self.assertFalse(confirmation.context["protected"])
+        response = self.client.post(url, {"post":"yes"})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Company.objects.filter(pk=fixture.company.pk).exists())
+        fixture.customer.refresh_from_db()
+        fixture.ticket.refresh_from_db()
+        self.assertIsNone(fixture.customer.company_id)
+        self.assertTrue(fixture.customer.is_active)
+        self.assertIsNone(fixture.ticket.company_id)
+        self.assertEqual(fixture.ticket.company_name_at_submission, "Workflow company")
+        self.assertEqual(fixture.ticket.requester_id, fixture.customer.pk)
+        self.assertTrue(fixture.ticket.events.exists())
+        self.assertTrue(get_user_model().objects.filter(pk=fixture.staff_a.pk).exists())
+        with self.assertRaises(ValidationError):
+            create_ticket(fixture.customer, fixture.customer, "New case", fixture.component, "Scenario", "", "", None, "normal")
+        self.client.force_login(fixture.staff_a)
+        self.assertEqual(self.client.post(f"/admin/accounts/user/{fixture.customer.pk}/delete/", {"post":"yes"}).status_code, 302)
