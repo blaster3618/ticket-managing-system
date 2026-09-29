@@ -239,3 +239,18 @@ class PortalChangesTests(WorkflowFixture, TestCase):
             else: self.assertNotContains(page, 'data-status-choice="closed"')
             if status in ["resolved", "closed"]: self.assertContains(page, 'data-status-choice="reopen"')
             else: self.assertNotContains(page, 'data-status-choice="reopen"')
+
+    def test_priority_flags_respect_private_override(self):
+        self.ticket.staff_priority_override = "urgent"
+        self.ticket.save()
+        for priority in Ticket.Priority.values:
+            self.ticket.requester_priority = priority
+            self.ticket.save()
+            self.client.force_login(self.customer)
+            page = self.client.get(f"/tickets/{self.ticket.pk}/")
+            self.assertContains(page, f'data-priority="{priority}"', count=1)
+            self.assertContains(page, '<dt>Priority</dt>', count=1)
+        self.ticket.requester_priority = "low"
+        self.ticket.save()
+        self.client.force_login(self.staff_a)
+        self.assertContains(self.client.get(f"/tickets/{self.ticket.pk}/"), 'data-priority="urgent"', count=1)
