@@ -80,3 +80,43 @@ class CompanyDeletionTests(TestCase):
             create_ticket(fixture.customer, fixture.customer, "New case", fixture.component, "Scenario", "", "", None, "normal")
         self.client.force_login(fixture.staff_a)
         self.assertEqual(self.client.post(f"/admin/accounts/user/{fixture.customer.pk}/delete/", {"post":"yes"}).status_code, 302)
+
+
+class UserDeletionTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser("deletion-admin", password="unused", must_change_password=False)
+        self.client.force_login(self.admin)
+
+    def test_unused_account_can_be_deleted_individually_and_in_bulk(self):
+        for bulk in [False, True]:
+            user = get_user_model().objects.create_user(f"unused-{bulk}")
+            if bulk:
+                response = self.client.post("/admin/accounts/user/", {"action":"delete_selected", "_selected_action":[user.pk], "post":"yes"})
+            else:
+                url = f"/admin/accounts/user/{user.pk}/delete/"
+                self.assertFalse(self.client.get(url).context["perms_lacking"])
+                response = self.client.post(url, {"post":"yes"})
+            self.assertEqual(response.status_code, 302)
+            self.assertFalse(get_user_model().objects.filter(pk=user.pk).exists())
+
+    def test_account_with_ticket_history_is_preserved_with_guidance(self):
+        from tickets.test_workflow import WorkflowFixture
+        fixture = WorkflowFixture(); fixture.make_fixture()
+        url = f"/admin/accounts/user/{fixture.customer.pk}/delete/"
+        response = self.client.post(url, {"post":"yes"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Clear Active")
+        self.assertFalse(response.context["perms_lacking"])
+        self.assertTrue(response.context["protected"])
+        self.assertTrue(get_user_model().objects.filter(pk=fixture.customer.pk).exists())
+        fixture.ticket.refresh_from_db()
+        self.assertEqual(fixture.ticket.requester_id, fixture.customer.pk)
+
+    def test_admin_cannot_delete_own_account_including_bulk(self):
+        self.assertEqual(self.client.post(f"/admin/accounts/user/{self.admin.pk}/delete/", {"post":"yes"}).status_code, 403)
+        selection = {"action":"delete_selected", "_selected_action":[self.admin.pk]}
+        response = self.client.post("/admin/accounts/user/", selection)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "your signed-in account")
+        self.assertEqual(self.client.post("/admin/accounts/user/", {**selection, "post":"yes"}).status_code, 403)
+        self.assertTrue(get_user_model().objects.filter(pk=self.admin.pk).exists())

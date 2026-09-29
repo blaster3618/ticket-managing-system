@@ -12,7 +12,7 @@ Production application: Django 5.2 LTS, Python 3.12, PostgreSQL 14+ and server-r
 
 ## Accounts and recovery
 
-Provision initial passwords through your existing secure channel. For recovery, verify identity outside the portal, set a new password in Administration, and enable **Must change password**. Disable accounts instead of deleting them to retain history. Company membership does not grant access to another person's tickets.
+Provision initial passwords through your existing secure channel. For recovery, verify identity outside the portal, set a new password in Administration, and enable **Must change password**. Administrators can permanently delete unused accounts. Accounts referenced by ticket or audit history must be disabled instead; deletion is blocked with guidance. Your signed-in account cannot be deleted. Company membership does not grant access to another person's tickets.
 
 ## Verification
 

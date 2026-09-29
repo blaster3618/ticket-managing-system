@@ -23,7 +23,15 @@ class PortalUserAdmin(UserAdmin):
         super().save_model(request, obj, form, change)
 
     def has_delete_permission(self, request, obj=None):
-        return False
+        return request.user.is_active and request.user.is_superuser and (obj is None or obj.pk != request.user.pk)
+
+    def get_deleted_objects(self, objs, request):
+        deleted, counts, lacking, protected = super().get_deleted_objects(objs, request)
+        if any(obj.pk == request.user.pk for obj in objs):
+            lacking.add("your signed-in account")
+        if protected:
+            protected.insert(0, "Ticket and audit history must be preserved. Clear Active on the user profile to disable this account and release its active cases.")
+        return deleted, counts, lacking, protected
 
 @admin.register(Company)
 class CompanyAdmin(admin.ModelAdmin):
