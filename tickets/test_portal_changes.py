@@ -80,3 +80,17 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         self.assertContains(page,'id="public-composer"')
         self.assertNotContains(page,'id="internal-composer"')
         self.assertNotContains(page,"Confidential investigation")
+
+    def test_settings_are_on_role_scoped_page_not_sidebar(self):
+        for user in [self.staff_a,self.customer]:
+            self.client.force_login(user)
+            home=self.client.get("/")
+            self.assertContains(home,'class="settings-link"')
+            self.assertNotContains(home,'>Components Configuration</a>')
+            self.assertNotContains(home,'>Change password</a>')
+            page=self.client.get("/settings/")
+            self.assertEqual(page.status_code,200)
+            self.assertContains(page,"Change password")
+            if user==self.staff_a:self.assertContains(page,"Components Configuration")
+            else:self.assertNotContains(page,"Components Configuration")
+            self.assertNotContains(page,'<h2>Administration</h2>')

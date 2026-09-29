@@ -12,3 +12,5 @@ urlpatterns += [path("tickets/<int:ticket_id>/attachments/",views.attachment_upl
 urlpatterns += [path("reports/",views.reports,name="reports"),path("reports/<str:dataset>.csv",views.report_download,name="report_download")]
 
 urlpatterns += [path("settings/components/<int:component_id>/remove/",views.component_remove,name="component_remove")]
+
+urlpatterns += [path("settings/",views.portal_settings,name="portal_settings")]

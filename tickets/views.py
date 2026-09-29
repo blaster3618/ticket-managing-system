@@ -234,3 +234,7 @@ def component_remove(request,component_id):
         return render(request,"tickets/component_remove_error.html",{"error":" ".join(error.messages)},status=409)
     messages.success(request,"Component removed from new tickets. Existing tickets keep their history.")
     return redirect("component_settings")
+
+@login_required
+def portal_settings(request):
+    return render(request,"tickets/settings_home.html")
