@@ -17,11 +17,13 @@ def create_ticket(actor, requester, subject, component, scenario, expected_resul
         raise ValidationError({"requester": "Select an active requester."})
     if not requester.company_id or not requester.get_full_name().strip():
         raise ValidationError("Ask an administrator to configure the requester's name and company. Your draft has been kept.")
-    component = Component.objects.select_for_update().get(pk=component.pk)
+    component = Component.objects.select_for_update().filter(pk=component.pk).first()
+    if component is None: raise ValidationError({"component": "This functional module was deleted. Choose another."})
     errors = {}
     if not component.active: errors["component"] = "This functional module is no longer active. Choose another."
     if category is not None:
-        category = Category.objects.select_for_update().get(pk=category.pk)
+        category = Category.objects.select_for_update().filter(pk=category.pk).first()
+        if category is None: raise ValidationError({"category": "This category was deleted. Choose another."})
         if not category.active: errors["category"] = "Choose an active category."
     if errors: raise ValidationError(errors)
     now = timezone.now()
@@ -106,18 +108,20 @@ def claim_ticket(actor, ticket_id):
 def update_ticket(actor, ticket_id, expected_version, component, category=None):
     actor, _ = _lock_staff(actor)
     ticket = _locked_ticket(ticket_id, expected_version)
-    component = Component.objects.select_for_update().get(pk=component.pk)
+    component = Component.objects.select_for_update().filter(pk=component.pk).first()
+    if component is None: raise ValidationError({"component": "This functional module was deleted. Choose another."})
     # Existing inactive classifications may remain while the other field is corrected.
     if not component.active and ticket.component_id != component.pk:
         raise ValidationError({"component": "Choose an active functional module."})
-    before = {"category_id": ticket.category_id, "category_name": str(ticket.category or "Uncategorised"), "component_id": ticket.component_id, "component_name": ticket.component.name}
+    before = {"category_id": ticket.category_id, "category_name": ticket.category_label, "component_id": ticket.component_id, "component_name": ticket.component_label}
     if category is not None:
-        category = Category.objects.select_for_update().get(pk=category.pk)
+        category = Category.objects.select_for_update().filter(pk=category.pk).first()
+        if category is None: raise ValidationError({"category": "This category was deleted. Choose another."})
         if not category.active and ticket.category_id != category.pk:
             raise ValidationError({"category": "Choose an active category."})
         ticket.category = category
     ticket.component = component
-    return _record_change(ticket, actor, "classification_changed", before, {"category_id": ticket.category_id, "category_name": str(ticket.category or "Uncategorised"), "component_id": component.pk, "component_name": component.name}, public=True)
+    return _record_change(ticket, actor, "classification_changed", before, {"category_id": ticket.category_id, "category_name": ticket.category_label, "component_id": component.pk, "component_name": component.name}, public=True)
 
 
 @transaction.atomic
@@ -297,3 +301,17 @@ def save_category(actor, category_id=None, name=None, active=True):
     ConfigurationEvent.objects.create(category=category, actor=actor, before=before,
                                       after={"name": category.name, "active": category.active})
     return category
+
+
+@transaction.atomic
+def delete_choice(actor, choice_id, *, category=False):
+    actor = User.objects.get(pk=actor.pk)
+    if not is_support(actor): raise PermissionDenied
+    model, field = (Category, "category") if category else (Component, "component")
+    list(Ticket.objects.select_for_update().filter(**{field+"_id": choice_id}).order_by("pk"))
+    choice = model.objects.select_for_update().get(pk=choice_id)
+    # Preserve the label on cases, while deleting the configured choice itself.
+    Ticket.objects.filter(**{field: choice}).update(**{"deleted_"+field+"_name": choice.name})
+    ConfigurationEvent.objects.create(actor=actor, **{field: choice},
+        before={"id":choice.pk, "name":choice.name, "active":choice.active}, after={"deleted":True})
+    choice.delete()

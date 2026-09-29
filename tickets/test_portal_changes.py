@@ -26,12 +26,14 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         self.client.force_login(self.staff_a)
         self.assertEqual(self.client.get(url).status_code,405)
         self.assertEqual(self.client.post(url).status_code,302)
-        component.refresh_from_db();self.assertFalse(component.active)
-        self.ticket.refresh_from_db();self.assertEqual(self.ticket.component_id,component.pk)
-        self.assertTrue(component.configurationevent_set.exists())
+        self.assertFalse(Component.objects.filter(pk=component.pk).exists())
+        self.ticket.refresh_from_db();self.assertIsNone(self.ticket.component_id)
+        self.assertEqual(self.ticket.component_label,"Payments")
+        from .models import ConfigurationEvent
+        self.assertTrue(ConfigurationEvent.objects.filter(after={"deleted":True}).exists())
         fallback=Component.objects.get(is_fallback=True)
-        self.assertEqual(self.client.post(f"/settings/components/{fallback.pk}/remove/").status_code,409)
-        fallback.refresh_from_db();self.assertTrue(fallback.active)
+        self.assertEqual(self.client.post(f"/settings/components/{fallback.pk}/remove/").status_code,302)
+        self.assertFalse(Component.objects.filter(pk=fallback.pk).exists())
 
     def test_admin_role_selector_creates_exact_three_roles(self):
         from django.contrib import admin
@@ -176,13 +178,14 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         self.assertTrue(duplicate.context["form"].errors)
         self.assertEqual(self.client.get(url+"remove/").status_code, 405)
         self.assertEqual(self.client.post(url+"remove/").status_code, 302)
-        category.refresh_from_db(); self.ticket.refresh_from_db()
-        self.assertFalse(category.active)
-        self.assertEqual(self.ticket.category_id, category.pk)
-        self.assertEqual(ConfigurationEvent.objects.filter(category=category).count(), 3)
+        self.ticket.refresh_from_db()
+        self.assertFalse(Category.objects.filter(pk=category.pk).exists())
+        self.assertIsNone(self.ticket.category_id)
+        self.assertEqual(self.ticket.category_label, "Training requests")
+        self.assertEqual(ConfigurationEvent.objects.filter(category=None).count(), 3)
         form = self.client.get("/tickets/new/").context["form"]
         self.assertNotIn(category, form.fields["category"].queryset)
-        self.assertEqual(self.client.post(url, {"name":"Training requests", "active":"on"}).status_code, 302)
+        self.assertEqual(self.client.post(url, {"name":"Training requests", "active":"on"}).status_code, 404)
         self.assertNotContains(self.client.get("/settings/components/"), 'name="sort_order"')
         self.client.force_login(self.customer)
         self.assertEqual(self.client.post(url+"remove/").status_code, 403)
@@ -193,3 +196,18 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         self.assertContains(page, '<details class="metadata-section case-details"><summary>Case details</summary>')
         self.assertContains(page, '<details class="case-events"><summary>Case events</summary>')
         self.assertNotContains(self.client.get("/"), "One team. Every request accounted for.")
+
+    def test_dialog_case_pages_allow_only_same_origin_frames(self):
+        self.client.force_login(self.staff_a)
+        page = self.client.get(f"/tickets/{self.ticket.pk}/")
+        self.assertEqual(page["X-Frame-Options"], "SAMEORIGIN")
+        self.assertEqual(self.client.get("/settings/")["X-Frame-Options"], "DENY")
+        self.assertContains(self.client.get("/"), "data-case-link")
+
+    def test_configured_choices_sort_alphabetically_ignoring_case(self):
+        from .models import Category
+        for model in (Category, Component):
+            model.objects.create(name="zeta test")
+            model.objects.create(name="Alpha test")
+            names = list(model.objects.values_list("name", flat=True))
+            self.assertEqual(names, sorted(names, key=str.lower))

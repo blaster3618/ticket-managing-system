@@ -1,18 +1,18 @@
-## Classification update — schema v3
+## Classification update — schema v4
 
-Category and Functional Module are independent. New portal tickets require both; older unclassified cases retain null category IDs. `category_id` joins the `categories` export (`id`, `name`, `active`). The stable `component_id` and `components` export names refer to Functional Modules. Staff can add, rename, and retire categories and modules in Settings without deleting case history.
+Category and Functional Module are independent. New portal tickets require both; older unclassified cases retain null category IDs. `category_id` joins the `categories` export (`id`, `name`, `active`). The stable `component_id` and `components` export names refer to Functional Modules. Staff can add, rename, and permanently delete categories and modules in Settings without deleting case history.
 
 Starting module choices follow [SAP Business One Main Menu modules](https://help.sap.com/doc/saphelpiis_hc_b1_image_repository_consultant_training_basic_b1_90_tb1000_01_02_pdf/9.0/en-US/B1_90_TB1000_01_02.pdf) and are editable for your installation.
 
-# Support reporting data dictionary — schema v3
+# Support reporting data dictionary — schema v4
 
 All datasets require an active Support/admin account plus `tickets.export_reports`. Administrator status grants this permission through Django. These exports contain internal information and must not be shared with requesters. No passwords, tokens, file bytes or private storage keys are exported.
 
-Schema v3 restores the independent category column and categories dataset. Existing category and component IDs are unchanged. Update downstream imports to accept the additional column.
+Schema v4 restores the independent category column and categories dataset. Existing category and component IDs are unchanged. Update downstream imports to accept the additional column.
 
 ## Import and relationships
 
-CSV is UTF-8 with BOM, all cells quoted, comma delimited and CRLF record terminators. Embedded newlines and quotes are retained. `schema_version` is `3` in every row. Empty cells represent null/absent optional values. Booleans are `true`/`false`. Dates use YYYY-MM-DD; timestamps use ISO 8601 UTC with `+00:00`; durations are numeric calendar seconds. Preserve IDs as integers/text, never floating-point scientific notation.
+CSV is UTF-8 with BOM, all cells quoted, comma delimited and CRLF record terminators. Embedded newlines and quotes are retained. `schema_version` is `4` in every row. Empty cells represent null/absent optional values. Booleans are `true`/`false`. Dates use YYYY-MM-DD; timestamps use ISO 8601 UTC with `+00:00`; durations are numeric calendar seconds. Preserve IDs as integers/text, never floating-point scientific notation.
 
 Leading `=`, `+`, `-`, `@` (including after whitespace), or a leading tab/newline/carriage return is neutralized by prefixing an apostrophe. This applies only to text cells. Do not strip that protection before opening exports in a spreadsheet.
 
@@ -42,7 +42,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
-| schema_version | text | No | Export schema version, currently 3. |
+| schema_version | text | No | Export schema version, currently 4. |
 | id | integer | Yes | Stable primary key for this dataset. |
 | reference | text | No | Human-readable TKT ticket reference. |
 | requester_id | integer | No | Account that owns the request. |
@@ -52,7 +52,9 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 | company_name_at_submission | text | No | Company-name snapshot. |
 | subject | text | No | Short issue summary. |
 | category_id | integer | Yes | Independent category lookup; blank on older unclassified cases. |
-| component_id | integer | No | Affected Functional Module lookup. |
+| component_id | integer | Yes | Functional Module lookup; null when the choice is deleted. |
+| category_label | text | No | Current category name, or its preserved name after deletion. |
+| component_label | text | No | Current module name, or its preserved name after deletion. |
 | scenario | text | No | Context and reproduction steps. |
 | expected_result | text | Yes | Intended behavior; optional. |
 | actual_result | text | Yes | Observed behavior/error; optional. |
@@ -81,7 +83,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
-| schema_version | text | No | Export schema version, currently 3. |
+| schema_version | text | No | Export schema version, currently 4. |
 | id | integer | Yes | Stable primary key for this dataset. |
 | ticket_id | integer | No | Parent ticket join key. |
 | author_id | integer | No | Message author account. |
@@ -93,7 +95,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
-| schema_version | text | No | Export schema version, currently 3. |
+| schema_version | text | No | Export schema version, currently 4. |
 | id | integer | Yes | Stable primary key for this dataset. |
 | ticket_id | integer | No | Parent ticket join key. |
 | actor_id | integer | No | Account responsible for the recorded action. |
@@ -108,7 +110,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
-| schema_version | text | No | Export schema version, currently 3. |
+| schema_version | text | No | Export schema version, currently 4. |
 | id | integer | Yes | Stable primary key for this dataset. |
 | ticket_id | integer | No | Parent ticket join key. |
 | message_id | integer | Yes | Parent message; blank means initial/public ticket attachment. |
@@ -123,7 +125,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
-| schema_version | text | No | Export schema version, currently 3. |
+| schema_version | text | No | Export schema version, currently 4. |
 | id | integer | Yes | Stable primary key for this dataset. |
 | name | text | No | Current lookup label. |
 
@@ -131,10 +133,10 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
-| schema_version | text | No | Export schema version, currently 3. |
+| schema_version | text | No | Export schema version, currently 4. |
 | id | integer | Yes | Stable primary key for this dataset. |
 | name | text | No | Current lookup label. |
-| sort_order | integer | No | Component display order; lower comes first. |
+| sort_order | integer | No | Legacy field; choices are now alphabetical. |
 | active | boolean | No | Whether the choice can be selected for new cases. |
 | is_fallback | boolean | No | Whether the component is a General/Not sure fallback. |
 
@@ -164,6 +166,8 @@ FROM tickets_ticket t;
 
 Later BI connections should use a dedicated read-only role on curated views, with audit and retention policies. Do not give analytical tools the application account or unrestricted authentication tables.
 
-The portal displays `component` as **Functional Module**, with editable SAP Business One starting choices. Schema v3 keeps `component_id` and `components.csv` unchanged for existing analysis integrations.
+The portal displays `component` as **Functional Module**, with editable SAP Business One starting choices. Schema v4 keeps `component_id` and `components.csv` unchanged for existing analysis integrations.
 
 The legacy `components.sort_order` export field is retained for compatibility; module choices now display alphabetically and Settings no longer edits this field. Configuration events reference either a category or a functional module.
+
+Permanent deletion clears the category/module foreign key on existing tickets and configuration events. Ticket labels preserve the deleted name; configuration audit payloads retain names and IDs. Deleted choices are absent from lookup exports and cannot be selected on new tickets. Schema v4 adds category_label and component_label for analysis of these cases.

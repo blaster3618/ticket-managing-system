@@ -6,6 +6,7 @@ from .attachments import upload_attachment, visible_attachments, retry_attachmen
 from django.core.paginator import Paginator
 from django.db.models import Q, Count
 from django.views.decorators.http import require_POST
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.shortcuts import get_object_or_404, redirect, render
 from accounts.models import User
 from accounts.permissions import is_support
@@ -68,6 +69,7 @@ def add_form_errors(form, error):
     for field, errors in error.error_dict.items():
         for item in errors: form.add_error(field if field in form.fields else None, item)
 
+@xframe_options_sameorigin
 def detail_response(request, ticket, bound_forms=None, action_error=None, status=200):
     events = ticket.events.select_related("actor")
     support = is_support(request.user)
@@ -243,10 +245,11 @@ def report_download(request,dataset):
 def component_remove(request,component_id):
     if not is_support(request.user):raise PermissionDenied
     get_object_or_404(Component,pk=component_id)
-    try:save_component(request.user,component_id,active=False)
+    from .workflow import delete_choice
+    try:delete_choice(request.user,component_id)
     except ValidationError as error:
         return render(request,"tickets/component_remove_error.html",{"error":" ".join(error.messages)},status=409)
-    messages.success(request,"Functional module removed from new tickets. Existing tickets keep their history.")
+    messages.success(request,"Functional module permanently deleted. Existing case labels are preserved.")
     return redirect("component_settings")
 
 @login_required
@@ -276,6 +279,7 @@ def category_remove(request, category_id):
     from .workflow import save_category
     if not is_support(request.user): raise PermissionDenied
     get_object_or_404(Category, pk=category_id)
-    save_category(request.user, category_id, active=False)
-    messages.success(request, "Category removed from new tickets. Existing tickets keep their history.")
+    from .workflow import delete_choice
+    delete_choice(request.user, category_id, category=True)
+    messages.success(request, "Category permanently deleted. Existing case labels are preserved.")
     return redirect("category_settings")

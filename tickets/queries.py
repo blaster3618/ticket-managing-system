@@ -43,8 +43,8 @@ def filtered_tickets(user,filters):
     if support:fields.update(company="company_order",owner="owner_order",age="created_at",response="unanswered_since")
     if key in fields:
         if key=="subject":tickets=tickets.annotate(subject_order=Lower("subject"))
-        elif key=="category":tickets=tickets.annotate(category_order=Lower("category__name"))
-        elif key=="component":tickets=tickets.annotate(component_order=Lower("component__name"))
+        elif key=="category":tickets=tickets.annotate(category_order=Lower(Coalesce("category__name","deleted_category_name")))
+        elif key=="component":tickets=tickets.annotate(component_order=Lower(Coalesce("component__name","deleted_component_name")))
         elif key=="company":tickets=tickets.annotate(company_order=Lower("company_name_at_submission"))
         elif key=="owner":
             from django.db.models.functions import Concat, NullIf, Trim

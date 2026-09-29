@@ -8,7 +8,7 @@ class Category(models.Model):
     name = models.CharField(max_length=100, unique=True)
     active = models.BooleanField(default=True)
     class Meta:
-        ordering = ["name"]
+        ordering = [Lower("name")]
     def __str__(self):
         return self.name
 
@@ -18,7 +18,7 @@ class Component(models.Model):
     active = models.BooleanField(default=True)
     is_fallback = models.BooleanField(default=False, editable=False)
     class Meta:
-        ordering = ["name"]
+        ordering = [Lower("name")]
         constraints = [models.UniqueConstraint(Lower("name"), name="component_name_case_insensitive")]
     def __str__(self):
         return self.name
@@ -43,8 +43,10 @@ class Ticket(models.Model):
     company_name_at_submission = models.CharField(max_length=200)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="owned_tickets")
     subject = models.CharField(max_length=200)
-    category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.PROTECT) # Older cases may have no category.
-    component = models.ForeignKey(Component, on_delete=models.PROTECT)
+    category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.SET_NULL) # Older cases may have no category.
+    component = models.ForeignKey(Component, null=True, blank=True, on_delete=models.SET_NULL)
+    deleted_category_name = models.CharField(max_length=100, blank=True)
+    deleted_component_name = models.CharField(max_length=100, blank=True)
     scenario = models.TextField(validators=[MaxLengthValidator(10000)])
     expected_result = models.TextField(blank=True, validators=[MaxLengthValidator(10000)])
     actual_result = models.TextField(blank=True, validators=[MaxLengthValidator(10000)])
@@ -67,6 +69,12 @@ class Ticket(models.Model):
     class Meta:
         ordering = ["-public_updated_at", "-id"]
         permissions = [("export_reports", "Can export support reporting datasets")]
+    @property
+    def category_label(self):
+        return str(self.category or self.deleted_category_name or "Uncategorised")
+    @property
+    def component_label(self):
+        return str(self.component or self.deleted_component_name or "Not specified")
     @property
     def age_hours(self):
         return max(0,(timezone.now()-self.created_at).total_seconds()/3600)
@@ -129,8 +137,8 @@ class TicketEvent(models.Model):
         return "Case updated."
 
 class ConfigurationEvent(models.Model):
-    component = models.ForeignKey(Component, null=True, blank=True, on_delete=models.PROTECT)
-    category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.PROTECT)
+    component = models.ForeignKey(Component, null=True, blank=True, on_delete=models.SET_NULL)
+    category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.SET_NULL)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     before = models.JSONField(default=dict)
     after = models.JSONField(default=dict)
