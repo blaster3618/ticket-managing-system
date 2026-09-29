@@ -1,4 +1,16 @@
 (() => {
+  const quick = document.querySelector('.case-quick-actions');
+  if (quick) {
+    quick.hidden = false;
+    quick.addEventListener('click', event => {
+      const button = event.target.closest('[data-status-choice]');
+      if (!button) return;
+      const controls = document.querySelector('.status-controls');
+      controls.open = true;
+      controls.querySelector('select').value = button.dataset.statusChoice;
+      controls.querySelector('textarea').focus();
+    });
+  }
   const composer = document.getElementById('case-composer');
   if (!composer) return;
   const tabs = [...composer.querySelectorAll('[role=tab]')];

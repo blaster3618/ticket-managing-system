@@ -71,7 +71,7 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         add_message(self.staff_a,self.ticket.pk,"Confidential investigation","internal")
         self.client.force_login(self.staff_a)
         page=self.client.get(f"/tickets/{self.ticket.pk}/")
-        self.assertContains(page,'class="case"')
+        self.assertContains(page,'class="case ')
         self.assertContains(page,'id="internal-composer"')
         self.assertContains(page,'aria-label="Collapse sidebar"')
         self.assertContains(page,"Confidential investigation")
@@ -193,7 +193,7 @@ class PortalChangesTests(WorkflowFixture, TestCase):
     def test_case_details_and_events_start_collapsed(self):
         self.client.force_login(self.staff_a)
         page = self.client.get(f"/tickets/{self.ticket.pk}/")
-        self.assertContains(page, '<details class="metadata-section case-details"><summary>Case details</summary>')
+        self.assertContains(page, '<details class="metadata-section case-details"><summary>More details</summary>')
         self.assertContains(page, '<details class="case-events"><summary>Case events</summary>')
         self.assertNotContains(self.client.get("/"), "One team. Every request accounted for.")
 
@@ -211,3 +211,19 @@ class PortalChangesTests(WorkflowFixture, TestCase):
             model.objects.create(name="Alpha test")
             names = list(model.objects.values_list("name", flat=True))
             self.assertEqual(names, sorted(names, key=str.lower))
+
+    def test_role_specific_case_details_have_no_duplicate_labels(self):
+        for user in [self.staff_a, self.customer]:
+            self.client.force_login(user)
+            page = self.client.get(f"/tickets/{self.ticket.pk}/")
+            for label in ["Category", "Functional Module", "Priority", "Company"]:
+                self.assertContains(page, f"<dt>{label}</dt>", count=1)
+            if user == self.customer:
+                self.assertContains(page, "Your ticket")
+                self.assertContains(page, "Next step")
+                self.assertContains(page, "Reply to support")
+                self.assertNotContains(page, "Manage case")
+                self.assertNotContains(page, "Internal priority")
+            else:
+                self.assertContains(page, "Mark resolved")
+                self.assertContains(page, "Set waiting")
