@@ -3,6 +3,8 @@
     document.documentElement.classList.add('case-embedded');
     const host = window.frameElement.closest('dialog');
     const creating = !!document.querySelector('.ticket-create');
+    const newTab = document.querySelector('.new-tab-link');
+    if (newTab) newTab.hidden = false;
     host.classList.toggle('ticket-create-dialog', creating);
     host.setAttribute('aria-label', creating ? 'Create a ticket' : 'Support case');
     window.frameElement.title = creating ? 'Create a ticket' : 'Case conversation and details';

@@ -1,6 +1,8 @@
 (() => {
   const fontPreference = document.getElementById('id_font_family');
   fontPreference?.addEventListener('change', () => { document.body.dataset.font = fontPreference.value || 'system'; });
+  const sizePreference = document.getElementById('id_font_size');
+  sizePreference?.addEventListener('change', () => { document.documentElement.dataset.textSize = sizePreference.value || '16'; });
   const fonts = ['Arial', 'Verdana', 'Georgia', 'Tahoma', 'Times New Roman', 'Segoe UI'];
   const sizes = {'1':'8pt', '2':'10pt', '3':'12pt', '4':'14pt', '5':'18pt', '6':'24pt', '7':'36pt'};
   const allowed = new Set(['P','DIV','BR','B','STRONG','I','EM','U','UL','OL','LI','SPAN','FONT']);

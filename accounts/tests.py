@@ -131,12 +131,14 @@ class ProfileSettingsTests(TestCase):
 
     def test_profile_updates_only_own_allowed_fields_and_keeps_ticket_snapshot(self):
         old_name = self.ticket.requester_name_at_submission
-        response = self.client.post("/settings/profile/", {"first_name":"Updated", "last_name":"Name", "email":"new@example.com", "phone":"+60 12 3456789", "position":"Analyst", "department":"Finance", "time_zone":"Asia/Tokyo", "font_family":"georgia", "is_superuser":"1", "is_staff":"1", "role":"admin", "username":"forged", "company":"", "id":self.other.pk})
+        response = self.client.post("/settings/profile/", {"first_name":"Updated", "last_name":"Name", "email":"new@example.com", "phone":"+60 12 3456789", "position":"Analyst", "department":"Finance", "time_zone":"Asia/Tokyo", "font_family":"georgia", "font_size":"20", "is_superuser":"1", "is_staff":"1", "role":"admin", "username":"forged", "company":"", "id":self.other.pk})
         self.assertEqual(response.status_code, 302)
         self.user.refresh_from_db(); self.other.refresh_from_db(); self.ticket.refresh_from_db()
         self.assertEqual(self.user.get_full_name(), "Updated Name")
         self.assertEqual(self.user.time_zone, "Asia/Tokyo")
         self.assertEqual(self.user.phone, "+60 12 3456789")
+        self.assertEqual(self.user.font_size, 20)
+        self.assertContains(self.client.get("/"), 'data-text-size="20"')
         self.assertEqual(self.user.font_family, "georgia")
         self.assertContains(self.client.get("/"), 'data-font="georgia"')
         self.assertEqual(self.user.position, "Analyst")
@@ -171,3 +173,11 @@ class ProfileSettingsTests(TestCase):
         self.user.refresh_from_db(); self.other.refresh_from_db()
         self.assertEqual(self.user.first_name, "Requester")
         self.assertEqual(self.other.font_family, "system")
+
+    def test_text_size_only_accepts_supported_sizes(self):
+        for size in ["0", "15", "999", "large"]:
+            response = self.client.post("/settings/profile/", {"first_name":"Wrong", "time_zone":"Asia/Kuala_Lumpur", "font_size":size})
+            self.assertIn("font_size", response.context["form"].errors)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.font_size, 16)
+        self.assertEqual(self.user.first_name, "Requester")
