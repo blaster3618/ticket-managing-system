@@ -85,3 +85,13 @@ h1,h2,h3{text-wrap:balance}.page-header h1{margin-bottom:0}.card{border-radius:1
 .sidebar nav[aria-label=Main] a:hover{background:#f2f5fa}
 .sidebar nav[aria-label=Main] a[aria-current=page]:hover{background:#e5edff}
 @media(max-width:760px){.case-table td{padding:13px 12px}.case-table .case-subject{min-width:210px}.sidebar nav[aria-label=Main] a{min-height:44px}.nav-symbol{width:28px;height:28px}}
+
+/* Compact message rhythm; keep expanded attachment forms and text readable. */
+.case .conversation>.message{margin-bottom:16px}
+.case .message-content>.prewrap{margin:6px 0;line-height:1.6}
+.case .message-content>details{margin:4px 0 0;padding:0;border:0}
+.case .message-content>details>summary{margin:0;min-height:28px;padding:4px 0;line-height:20px}
+.case .message.internal{padding:12px}
+.case .message-content>details[open]{padding-bottom:8px}
+.case .conversation>.composer{margin-top:20px}
+@media(max-width:760px){.case .message-content>details>summary{min-height:44px;padding:12px 0}}
