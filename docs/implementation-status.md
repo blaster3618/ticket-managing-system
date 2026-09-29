@@ -1,6 +1,6 @@
-# Implementation status — stages 1–3
+# Implementation status — stages 1–5
 
-Completed 2026-09-28 on branch `codex/support-stages-1-3`. Stages 4–7 are not implemented.
+Stages 1–3 completed on `codex/support-stages-1-3`; stages 4–5 implemented on `codex/support-stages-4-5`. Stages 6–7 are not implemented.
 
 ## Delivery
 
@@ -9,14 +9,20 @@ Completed 2026-09-28 on branch `codex/support-stages-1-3`. Stages 4–7 are not 
 | 1 | Provisioned accounts, company profiles, sign-in, mandatory first password change, administrator restrictions and Variant A shell | Six account tests and real customer/support sign-in in Edge |
 | 2 | Structured ticket submission, scoped lists/detail/search, staff submission on behalf, three description tabs, component settings and audit records | Nine creation/settings tests; browser checks for submission, keyboard tabs, retained text, 390px layout and JavaScript-disabled operation |
 | 3 | Atomic claims, collaborative classification, private priority, owner/admin handover, deactivation release and readable history | Workflow/privacy/rollback/admin tests and real PostgreSQL concurrency checks; browser flow with two staff accounts and one requester |
+| 4 | Public/internal conversations, private scanned files, waiting, resolution, closure, explicit reopen and duplicate handling | Lifecycle, privacy, concurrency, scanner/storage failure tests; full Edge lifecycle and real ClamAV clean scan |
+| 5 | Response queues, shared filters, permission-controlled structured CSV datasets and dictionary | Export grain, authorization, formulas and metrics tests; Edge queues/downloads and pandas import/joins |
 
 ## Final verification
 
-- `python manage.py test --noinput`: 31 tests passed on PostgreSQL 17.11.
+- `python manage.py test --noinput`: 51 tests passed on PostgreSQL 17.11.
 - `python manage.py check`: no issues.
 - `python manage.py makemigrations --check --dry-run`: no migration drift.
 - `node prototype/check.cjs`: both existing prototype suites passed. These do not validate deferred production functionality.
 - Real Edge workflow: staff A claims, staff B changes classification/private priority, A hands over to B, requester sees only public data.
+
+- Edge stage 4 flow verified private note/file denial, public replies, waiting, handover, resolution, thank-you without reopening, confirmation and explicit reopening.
+- Edge stage 5 checked all queues, filtered downloads and 390px layout.
+- pandas 3.0.1 imported one ticket, three messages and two scanned attachments; stable-key joins, quoted Unicode/multiline content, and 600/1,800-second response/resolution metrics passed.
 
 ## Independent review and fixes
 
@@ -30,11 +36,12 @@ No review findings remain deferred within stages 1–3.
 ## Execution decisions and boundaries
 
 - Used PowerShell/Python bookkeeping in the isolated worktree instead of Bash task helpers, which expect Task headings. The plan checklist and this committed record preserve the evidence; automatic helper completion gates were not used.
-- Attachment upload and conversation controls remain in stage 4. Current pages state that these are unavailable; this build is not ready for production launch.
+- Private attachments use synchronous ClamAV scanning with a 60-second timeout per file. Five files/50 MiB per initial ticket or message, 10 MiB each. Failed scans retain slots for retry; rejected/storage-failed uploads allow replacement. Size host timeouts for scanning latency.
 - An existing inactive category/component may be retained while staff changes the other classification. Selecting another inactive choice is rejected. Retired labels need explicit replacement when that is desired.
 - Account deactivation releases active ownership. Removing only the Support group is a separate administrative action; reassign those cases explicitly. Completed cases retain historical owners.
 - Component settings serialize writes to protect uniqueness and the fallback. They do not have ticket-style stale-form detection; the most recent submitted settings overwrite earlier values.
-- Full lifecycle/response tracking, advanced queue views, reporting, launch protections, recovery and mail retain their planned later stages. None is implicitly accepted by the stage 1–3 tests.
+- CSV selection is frozen per download, not across independent requests. Concurrent changes can require re-export; this limitation is documented on the reporting screen and in the dictionary.
+- Launch protections, complete backup/restore acceptance and mail remain in stages 6–7. Local checks do not establish production readiness.
 
 ## Local preview
 

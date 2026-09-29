@@ -10,7 +10,7 @@
 
 **Spec:** [Proposed flow and design](../specs/2026-09-27-support-portal-design.md).
 
-**Status:** Updated on 2026-09-28 with the user's selected Variant A and expanded ticket, priority, component, reporting, and later-mail requirements. Stages 1–3 are implemented and verified on PostgreSQL; stages 4–7 remain unimplemented. A throwaway prototype remains as a design reference. Proposed defaults in the spec remain reviewable.
+**Status:** Updated on 2026-09-28 with the user's selected Variant A and expanded ticket, priority, component, reporting, and later-mail requirements. Stages 1–5 are implemented and verified on PostgreSQL; stages 6–7 remain unimplemented. A throwaway prototype remains as a design reference. Proposed defaults in the spec remain reviewable.
 
 ## Seven-stage delivery order
 
@@ -221,4 +221,4 @@ Incoming email creating a brand-new ticket, shared-mailbox variants not selected
 
 A signed-in customer or employee uses Variant A to submit the expanded form, with automatic identity/time, structured description tabs, component, selected priority, optional issue date, and attachments. They can follow, reply to, confirm, and reopen their case. Support can configure components, submit on behalf, triage with private priority overrides, claim, collaborate, hand over, wait, resolve, and close. Each action remains traceable; requester-facing data never exposes another person's case, internal notes/files, or private priority changes. Authorised reporting exports preserve typed fields, stable relationships, and documented metrics. The pilot runs with tested database/file recovery and production protections. Google/Outlook mail is independently accepted after the portal release.
 
-The Django application now implements stages 1–3; the throwaway prototype is unchanged. Production launch still requires stages 4–6. Proposed defaults to review are the issue-date meaning, description-field requirements, priority labels, attachment types/limits, company provisioning, completion rules, and response targets. Host and mailbox selection are deployment decisions; low-priority email work does not block the portal.
+The Django application now implements stages 1–5; the throwaway prototype is unchanged. Production launch still requires stage 6. Proposed defaults to review are the issue-date meaning, description-field requirements, priority labels, attachment types/limits, company provisioning, completion rules, and response targets. Host and mailbox selection are deployment decisions; low-priority email work does not block the portal.
