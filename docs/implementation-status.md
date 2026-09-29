@@ -14,7 +14,7 @@ Stages 1–3 completed on `codex/support-stages-1-3`; stages 4–5 implemented o
 
 ## Final verification
 
-- `python manage.py test --noinput`: 51 tests passed on PostgreSQL 17.11.
+- `python manage.py test --noinput`: 52 tests passed on PostgreSQL 17.11.
 - `python manage.py check`: no issues.
 - `python manage.py makemigrations --check --dry-run`: no migration drift.
 - `node prototype/check.cjs`: both existing prototype suites passed. These do not validate deferred production functionality.
@@ -32,6 +32,8 @@ A fresh reviewer inspected the full branch against stages 1–3. Both Important 
 2. Activity history exposed machine names and raw IDs instead of explaining changes. It now displays human-readable summaries, stores owner/classification labels alongside stable IDs, and retains those labels after later renames. The handover-history regression failed before the fix and passed afterward; public history is also checked.
 
 No review findings remain deferred within stages 1–3.
+
+A fresh stage 4–5 review found one Important issue: reopening could race with account deactivation, retaining an inactive owner. A two-connection PostgreSQL regression reproduced the invalid In progress state before the fix. Reopening now locks the actor and observed owner in stable order before the ticket, rejects a concurrently changed owner, and clears inactive ownership. The regression passes. No further Important findings were identified; review was static, supplemented by the implementer’s tests and browser checks. No stage 4–5 findings are deferred.
 
 ## Execution decisions and boundaries
 

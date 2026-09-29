@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 from django.core.exceptions import ValidationError, PermissionDenied
-from django.db import close_old_connections, connections
+from django.db import close_old_connections, connections, transaction
 from django.test import TestCase, TransactionTestCase
 from accounts.models import User
 from .models import Ticket, Message
@@ -116,3 +116,26 @@ class ConcurrentMessageTests(WorkflowFixture,TransactionTestCase):
             finally:connections.close_all()
         with ThreadPoolExecutor(max_workers=2) as pool:list(pool.map(post,[self.staff_a.pk,self.staff_b.pk]))
         self.assertEqual(self.ticket.messages.count(),2)
+
+    def test_reopen_waits_for_owner_deactivation(self):
+        from accounts.workflow import set_user_active
+        admin=User.objects.create_superuser("admin",password="unused")
+        ticket=workflow.claim_ticket(self.staff_a,self.ticket.pk)
+        ticket=workflow.transition_ticket(self.staff_a,ticket.pk,ticket.version,"resolved","Fixed")
+        started=Event()
+        def reopen():
+            close_old_connections()
+            try:
+                started.set()
+                return workflow.transition_ticket(self.customer,ticket.pk,ticket.version,"reopen","Returned").pk
+            finally:connections.close_all()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                set_user_active(admin,self.staff_a.pk,False)
+                future=pool.submit(reopen)
+                self.assertTrue(started.wait(timeout=5))
+                with self.assertRaises(TimeoutError):future.result(timeout=1)
+            future.result(timeout=10)
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.status,"new")
+        self.assertIsNone(ticket.owner_id)

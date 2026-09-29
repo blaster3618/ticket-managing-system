@@ -168,9 +168,14 @@ def release_owned_cases(actor, owner):
 COMPLETED = {Ticket.Status.RESOLVED, Ticket.Status.CLOSED}
 
 
-def _case_actor(actor, ticket_id):
-    actor = User.objects.select_for_update().get(pk=actor.pk)
+def _case_actor(actor, ticket_id, lock_owner=False):
+    owner_id = Ticket.objects.values_list("owner_id", flat=True).get(pk=ticket_id) if lock_owner else None
+    # Reopening must serialize owner validation with deactivation, before case locks.
+    users = {user.pk: user for user in User.objects.select_for_update().filter(pk__in={actor.pk, owner_id} - {None}).order_by("pk")}
+    actor = users[actor.pk]
     ticket = _locked_ticket(ticket_id)
+    if lock_owner and ticket.owner_id != owner_id:
+        raise ValidationError("The owner changed. Reload the case before reopening it.")
     if not actor.is_active or (not is_support(actor) and ticket.requester_id != actor.pk):
         raise PermissionDenied
     return actor, ticket
@@ -212,7 +217,7 @@ def add_message(actor, ticket_id, body, visibility):
 
 @transaction.atomic
 def transition_ticket(actor, ticket_id, expected_version, target_status, reason):
-    actor, ticket = _case_actor(actor, ticket_id)
+    actor, ticket = _case_actor(actor, ticket_id, lock_owner=target_status == "reopen")
     if ticket.version != expected_version: raise ValidationError("This case changed. Review the latest state before submitting again; your text is kept.")
     support = is_support(actor)
     previous = ticket.status
