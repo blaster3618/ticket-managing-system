@@ -194,14 +194,15 @@ def _case_actor(actor, ticket_id, lock_owner=False):
     return actor, ticket
 
 
-def _append_message(actor, ticket, body, visibility):
-    body = body.strip()
+def _append_message(actor, ticket, body, visibility, body_format="plain"):
+    from .rich_text import clean_description
+    body = clean_description(body, body_format, required=True)
     if not body or len(body) > 10000 or visibility not in {"public", "internal"}:
         raise ValidationError("Enter a message of 1–10,000 characters with a valid audience.")
     support = is_support(actor)
     if visibility == "internal" and not support: raise PermissionDenied
     now = timezone.now()
-    message = Message.objects.create(ticket=ticket, author=actor, body=body, visibility=visibility, created_at=now)
+    message = Message.objects.create(ticket=ticket, author=actor, body=body, body_format=body_format, visibility=visibility, created_at=now)
     ticket.internal_updated_at = now
     ticket.version += 1
     if visibility == "public":
@@ -223,9 +224,9 @@ def _append_message(actor, ticket, body, visibility):
 
 
 @transaction.atomic
-def add_message(actor, ticket_id, body, visibility):
+def add_message(actor, ticket_id, body, visibility, body_format="plain"):
     actor, ticket = _case_actor(actor, ticket_id)
-    return _append_message(actor, ticket, body, visibility)
+    return _append_message(actor, ticket, body, visibility, body_format)
 
 
 @transaction.atomic

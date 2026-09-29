@@ -11,9 +11,9 @@ class TicketForm(forms.Form):
     component = forms.ModelChoiceField(label="Functional Module", queryset=Component.objects.none(), help_text="SAP Business One area affected")
     issue_date = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}), help_text="When did the issue occur? Optional.")
     requester_priority = forms.ChoiceField(label="Priority", choices=Ticket.Priority.choices, initial=Ticket.Priority.NORMAL)
-    scenario = forms.CharField(max_length=10000, widget=forms.Textarea(attrs={"rows":4}), help_text="Describe the situation and steps leading to the issue.")
-    expected_result = forms.CharField(max_length=10000, required=False, widget=forms.Textarea(attrs={"rows":4}), help_text="What did you expect to happen? Optional for general enquiries.")
-    actual_result = forms.CharField(max_length=10000, required=False, widget=forms.Textarea(attrs={"rows":4}), help_text="What happened instead? Include any error message.")
+    scenario = forms.CharField(max_length=10000, widget=forms.Textarea(attrs={"rows":4, "data-rich-editor":"issue_format"}), help_text="Describe the situation and steps leading to the issue.")
+    expected_result = forms.CharField(max_length=10000, required=False, widget=forms.Textarea(attrs={"rows":4, "data-rich-editor":"issue_format"}), help_text="What did you expect to happen? Optional for general enquiries.")
+    actual_result = forms.CharField(max_length=10000, required=False, widget=forms.Textarea(attrs={"rows":4, "data-rich-editor":"issue_format"}), help_text="What happened instead? Include any error message.")
 
     def __init__(self, *args, actor, **kwargs):
         super().__init__(*args, **kwargs)
@@ -74,8 +74,18 @@ class HandoverForm(VersionedForm):
 
 
 class MessageForm(forms.Form):
-    body = forms.CharField(label="Message", max_length=10000, widget=forms.Textarea(attrs={"rows":4, "placeholder":"Write a message…"}))
+    body_format = forms.ChoiceField(choices=[("plain", "Plain text"), ("html", "Formatted")], required=False, initial="plain", widget=forms.HiddenInput)
+    body = forms.CharField(label="Message", max_length=10000, widget=forms.Textarea(attrs={"rows":4, "placeholder":"Write a message…", "data-rich-editor":"body_format"}))
     visibility = forms.ChoiceField(choices=[("public","Public reply"),("internal","Internal note")], widget=forms.HiddenInput)
+
+    def clean(self):
+        from .rich_text import clean_description
+        data = super().clean()
+        data["body_format"] = data.get("body_format") or "plain"
+        if "body" in data:
+            try: data["body"] = clean_description(data["body"], data["body_format"], required=True)
+            except forms.ValidationError as error: self.add_error("body", error)
+        return data
 
 class TransitionForm(VersionedForm):
     target_status = forms.ChoiceField(label="Action", choices=[])

@@ -12,6 +12,7 @@ class User(AbstractUser):
     position = models.CharField(max_length=100, blank=True)
     department = models.CharField(max_length=100, blank=True)
     time_zone = models.CharField(max_length=100, default="Asia/Kuala_Lumpur")
+    font_family = models.CharField(max_length=20, default="system", choices=[("system", "System default"), ("segoe", "Segoe UI"), ("arial", "Arial"), ("verdana", "Verdana"), ("georgia", "Georgia")])
     must_change_password = models.BooleanField(default=True)
 
     @property

@@ -1,10 +1,10 @@
 {% extends 'base.html' %}{% load static %}
-{% block content %}<div class="ticket-create"><header class="page-header"><div><h1>Create a ticket</h1></div><a href="{% url 'home' %}">Back to tickets</a></header>
+{% block content %}<div class="ticket-create"><header class="page-header"><div><h1>Create a ticket</h1></div><div class="create-header-actions"><a class="new-tab-link" href="{% url 'ticket_create' %}" target="_blank" rel="noopener">Open in new tab ↗</a><a class="back-to-tickets" href="{% url 'home' %}">Back to tickets</a></div></header>
 <section class="card narrow">
 <form method="post" enctype="multipart/form-data" id="ticket-form">{% csrf_token %}{{ form.non_field_errors }}{{ form.issue_format }}
 {% if support %}<div class="field">{{ form.requester.label_tag }}{{ form.requester }}{{ form.requester.errors }}</div>{{ requester_details|json_script:"requester-details" }}{% endif %}
-<div class="identity" aria-live="polite"><dl><dt>Requester</dt><dd id="requester-name">{{ selected_requester.get_full_name|default:'Choose a customer' }}</dd><dt>Company</dt><dd id="requester-company">{{ selected_requester.company|default:'Company not configured' }}</dd><dt>Submission time</dt><dd>Recorded when you submit</dd></dl></div>
-<div class="field">{{ form.subject.label_tag }}{{ form.subject }}{{ form.subject.errors }}</div>
+<div class="identity" aria-live="polite"><dl><dt>Requester</dt><dd id="requester-name">{{ selected_requester.get_full_name|default:'Choose a customer' }}</dd><dt>Company</dt><dd id="requester-company">{{ selected_requester.company|default:'Company not configured' }}</dd></dl></div>
+<div class="field subject-field">{{ form.subject.label_tag }}{{ form.subject }}{{ form.subject.errors }}</div>
 <div class="grid"><div class="field">{{ form.category.label_tag }}{{ form.category }}{{ form.category.errors }}</div>
 <div class="field">{{ form.component.label_tag }}{{ form.component }}<span class="helptext">{{ form.component.help_text }}</span>{{ form.component.errors }}</div></div>
 <div class="grid"><div class="field">{{ form.issue_date.label_tag }}{{ form.issue_date }}<span class="helptext">{{ form.issue_date.help_text }}</span>{{ form.issue_date.errors }}</div><div class="field">{{ form.requester_priority.label_tag }}{{ form.requester_priority }}{{ form.requester_priority.errors }}</div></div>

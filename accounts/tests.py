@@ -131,12 +131,14 @@ class ProfileSettingsTests(TestCase):
 
     def test_profile_updates_only_own_allowed_fields_and_keeps_ticket_snapshot(self):
         old_name = self.ticket.requester_name_at_submission
-        response = self.client.post("/settings/profile/", {"first_name":"Updated", "last_name":"Name", "email":"new@example.com", "phone":"+60 12 3456789", "position":"Analyst", "department":"Finance", "time_zone":"Asia/Tokyo", "is_superuser":"1", "is_staff":"1", "role":"admin", "username":"forged", "company":"", "id":self.other.pk})
+        response = self.client.post("/settings/profile/", {"first_name":"Updated", "last_name":"Name", "email":"new@example.com", "phone":"+60 12 3456789", "position":"Analyst", "department":"Finance", "time_zone":"Asia/Tokyo", "font_family":"georgia", "is_superuser":"1", "is_staff":"1", "role":"admin", "username":"forged", "company":"", "id":self.other.pk})
         self.assertEqual(response.status_code, 302)
         self.user.refresh_from_db(); self.other.refresh_from_db(); self.ticket.refresh_from_db()
         self.assertEqual(self.user.get_full_name(), "Updated Name")
         self.assertEqual(self.user.time_zone, "Asia/Tokyo")
         self.assertEqual(self.user.phone, "+60 12 3456789")
+        self.assertEqual(self.user.font_family, "georgia")
+        self.assertContains(self.client.get("/"), 'data-font="georgia"')
         self.assertEqual(self.user.position, "Analyst")
         self.assertEqual(self.user.department, "Finance")
         self.assertFalse(self.user.is_superuser)
@@ -162,3 +164,10 @@ class ProfileSettingsTests(TestCase):
         self.assertContains(self.client.get("/"), "01 Sep 2026, 08:00")
         self.client.logout()
         self.assertEqual(self.client.get("/settings/profile/").status_code, 302)
+
+    def test_font_choices_are_validated_without_changing_other_accounts(self):
+        response = self.client.post("/settings/profile/", {"first_name":"Wrong", "time_zone":"Asia/Kuala_Lumpur", "font_family":"url(evil)"})
+        self.assertIn("font_family", response.context["form"].errors)
+        self.user.refresh_from_db(); self.other.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Requester")
+        self.assertEqual(self.other.font_family, "system")

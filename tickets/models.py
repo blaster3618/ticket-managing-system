@@ -91,6 +91,7 @@ class Ticket(models.Model):
 class Message(models.Model):
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="messages")
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    body_format = models.CharField(max_length=5, choices=[("plain", "Plain text"), ("html", "Formatted")], default="plain")
     body = models.TextField(validators=[MaxLengthValidator(10000)])
     visibility = models.CharField(max_length=10, choices=[("public", "Public"), ("internal", "Internal")])
     created_at = models.DateTimeField(default=timezone.now, editable=False)

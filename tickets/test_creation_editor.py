@@ -68,3 +68,42 @@ class CreationEditorTests(WorkflowFixture, TestCase):
         self.assertEqual(str(issue_description("<b>literal</b>\nNext", "plain")), "&lt;b&gt;literal&lt;/b&gt;<br>Next")
         for value in ["<p>" + "x" * 10000 + "</p>", "&" * 3000]:
             with self.assertRaises(ValidationError): clean_description(value, "html")
+
+    def test_typography_is_allowlisted_and_survives_storage(self):
+        source = '<p align="center"><font face="Arial" size="4" color="#123456">Styled</font><span style="background-color:rgb(255, 240, 0);position:fixed;background-image:url(https://evil);font-size:999px" onclick="alert(1)"> highlight</span></p>'
+        cleaned = clean_description(source, "html")
+        self.assertIn('text-align:center', cleaned)
+        self.assertIn('font-family:Arial', cleaned)
+        self.assertIn('font-size:14pt', cleaned)
+        self.assertIn('color:#123456', cleaned)
+        self.assertIn('background-color:rgb(255, 240, 0)', cleaned)
+        for unsafe in ['onclick', 'position', 'url(', '999px']: self.assertNotIn(unsafe, cleaned)
+        self.assertEqual(clean_description(cleaned, "html"), cleaned)
+        self.assertEqual(self.client.post("/tickets/new/", {**self.data, "scenario":source, "issue_format":"html"}).status_code, 302)
+        self.assertEqual(Ticket.objects.latest("pk").scenario, cleaned)
+
+    def test_formatted_messages_keep_audience_checks_validation_and_plain_exports(self):
+        from .workflow import add_message
+        from .models import Message
+        url = f"/tickets/{self.ticket.pk}/messages/"
+        html = '<p style="text-align:right"><strong>Public reply</strong><span style="color:#123456"> details</span></p>'
+        for actor in [self.staff_a, self.customer]:
+            self.client.force_login(actor)
+            self.assertEqual(self.client.post(url, {"body":html, "body_format":"html", "visibility":"public"}).status_code,302)
+            message = Message.objects.latest("pk")
+            self.assertEqual(message.body_format, "html")
+            self.assertEqual(message.body, html)
+            self.assertContains(self.client.get(f"/tickets/{self.ticket.pk}/"), html)
+        self.assertEqual(self.client.post(url, {"body":html, "body_format":"html", "visibility":"internal"}).status_code,403)
+        private = add_message(self.staff_a, self.ticket.pk, '<p><u>Private formatted note</u></p>', 'internal', body_format='html')
+        self.assertNotContains(self.client.get(f"/tickets/{self.ticket.pk}/"), 'Private formatted note')
+        response = self.client.post(url, {"body":"<p><br></p>", "body_format":"html", "visibility":"public"})
+        self.assertEqual(response.status_code,400)
+        self.assertIn('body',response.context['reply_form'].errors)
+        with self.assertRaises(ValidationError): add_message(self.customer,self.ticket.pk,'<p><br></p>','public',body_format='html')
+        self.client.force_login(self.staff_a)
+        self.assertContains(self.client.get(f"/tickets/{self.ticket.pk}/"), '<u>Private formatted note</u>')
+        self.staff_a.user_permissions.add(Permission.objects.get(codename="export_reports"))
+        response=self.client.get('/reports/messages.csv')
+        rows=list(csv.DictReader(io.StringIO(b''.join(response.streaming_content).decode('utf-8-sig'))))
+        self.assertEqual(next(row['body'] for row in rows if row['id']==str(private.pk)), 'Private formatted note')
