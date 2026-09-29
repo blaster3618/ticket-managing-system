@@ -103,3 +103,31 @@ class TransitionForm(VersionedForm):
 class DuplicateForm(VersionedForm):
     original_id = forms.IntegerField(label="Original case number (numeric part)",min_value=1)
     reason = forms.CharField(label="Public closing explanation",max_length=10000,widget=forms.Textarea(attrs={"rows":3}))
+
+
+class UploadPolicyForm(VersionedForm):
+    from .upload_policies import TYPES
+    allowed_types = forms.MultipleChoiceField(label="Allowed file types", choices=TYPES, widget=forms.CheckboxSelectMultiple)
+    max_file_mb = forms.IntegerField(label="Maximum file size (MiB)", min_value=1, max_value=100)
+    max_files = forms.IntegerField(label="Files per submission / message", min_value=1, max_value=20)
+    max_batch_mb = forms.IntegerField(label="Total per submission / message (MiB)", min_value=1, max_value=500)
+    max_case_mb = forms.IntegerField(label="Total storage per case (MiB)", min_value=0, max_value=10240, help_text="0 means no case quota. Existing files are kept.")
+
+    def clean(self):
+        data = super().clean()
+        file_size = data.get("max_file_mb", 0)
+        if data.get("max_batch_mb", file_size) < file_size:
+            self.add_error("max_batch_mb", "The submission limit must be at least the per-file limit.")
+        if data.get("max_case_mb", 0) and data["max_case_mb"] < file_size:
+            self.add_error("max_case_mb", "The case quota must be at least the per-file limit.")
+        return data
+
+
+class CaseUploadPolicyForm(UploadPolicyForm):
+    reason = forms.CharField(label="Internal reason", max_length=500, required=False, widget=forms.Textarea(attrs={"rows":2}))
+
+    def clean(self):
+        data = super().clean()
+        if self.data.get("policy_action") != "reset" and not data.get("reason"):
+            self.add_error("reason", "Record why this case needs different upload limits.")
+        return data

@@ -47,6 +47,7 @@ class Ticket(models.Model):
     component = models.ForeignKey(Component, null=True, blank=True, on_delete=models.SET_NULL)
     deleted_category_name = models.CharField(max_length=100, blank=True)
     deleted_component_name = models.CharField(max_length=100, blank=True)
+    upload_policy_override = models.JSONField(default=dict, blank=True)
     issue_format = models.CharField(max_length=5, choices=[("plain", "Plain text"), ("html", "Formatted")], default="plain")
     scenario = models.TextField(validators=[MaxLengthValidator(10000)])
     expected_result = models.TextField(blank=True, validators=[MaxLengthValidator(10000)])
@@ -136,6 +137,8 @@ class TicketEvent(models.Model):
             return f"Internal priority: {old} → {new}."
         if self.kind == "classification_changed":
             return (f"Category: {before.get('category_name', 'Uncategorised')} → {after.get('category_name', 'Uncategorised')}. " if "category_id" in after else "") + f"Functional Module: {before.get('component_name', 'previous choice')} → {after.get('component_name', 'updated choice')}."
+        if self.kind == "upload_policy_changed":
+            return "Default upload limits restored." if self.after.get("uses_defaults") else "Case upload limits updated."
         return "Case updated."
 
 class ConfigurationEvent(models.Model):
@@ -167,3 +170,16 @@ class ExportEvent(models.Model):
     filters = models.JSONField(default=dict)
     ticket_count = models.PositiveIntegerField()
     created_at = models.DateTimeField(default=timezone.now,editable=False)
+
+
+def default_upload_types():
+    return ["png", "jpeg", "pdf", "txt"]
+
+
+class UploadPolicy(models.Model):
+    max_file_mb = models.PositiveIntegerField(default=10)
+    max_files = models.PositiveIntegerField(default=5)
+    max_batch_mb = models.PositiveIntegerField(default=50)
+    max_case_mb = models.PositiveIntegerField(default=0)
+    allowed_types = models.JSONField(default=default_upload_types)
+    version = models.PositiveIntegerField(default=1)

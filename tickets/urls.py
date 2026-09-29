@@ -20,3 +20,5 @@ urlpatterns += [path("settings/categories/", views.category_settings, name="cate
                 path("settings/categories/<int:category_id>/remove/", views.category_remove, name="category_remove")]
 
 urlpatterns += [path("attachments/<int:attachment_id>/preview/", views.attachment_preview, name="attachment_preview")]
+
+urlpatterns += [path("settings/uploads/", views.upload_policy_settings, name="upload_policy_settings"), path("tickets/<int:ticket_id>/upload-policy/", views.upload_policy_settings, name="case_upload_policy")]

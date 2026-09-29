@@ -1,5 +1,5 @@
 {% extends 'base.html' %}{% load static %}
-{% block content %}<div class="ticket-create"><header class="page-header"><div><h1>Create a ticket</h1></div><div class="create-header-actions"><a class="new-tab-link" hidden href="{% url 'ticket_create' %}" target="_blank" rel="noopener">Open in new tab ↗</a><a class="back-to-tickets" href="{% url 'home' %}">Back to tickets</a></div></header>
+{% block content %}<div class="ticket-create"><header class="page-header"><div><h1>Create a ticket</h1></div><div class="create-header-actions"><a class="button secondary new-tab-link" hidden href="{% url 'ticket_create' %}" target="_blank" rel="noopener">Open in new tab {% include "nav_icon.html" with name="external" %}</a><a class="back-to-tickets" href="{% url 'home' %}">Back to tickets</a></div></header>
 <section class="card narrow">
 <form method="post" enctype="multipart/form-data" id="ticket-form">{% csrf_token %}{{ form.non_field_errors }}{{ form.issue_format }}
 <section class="create-details"><h2>Ticket details</h2>{% if support %}<div class="field">{{ form.requester.label_tag }}{{ form.requester }}{{ form.requester.errors }}</div>{{ requester_details|json_script:"requester-details" }}{% endif %}

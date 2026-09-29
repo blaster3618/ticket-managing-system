@@ -12,6 +12,7 @@ from accounts.models import User
 from accounts.permissions import is_support
 from .forms import ComponentForm, TicketForm, ClassificationForm, PriorityOverrideForm, HandoverForm, MessageForm, TransitionForm, DuplicateForm
 from .models import Category, Component, Ticket
+from .upload_policies import effective_policy, MIB
 from .permissions import visible_messages, visible_tickets
 from .workflow import create_ticket, save_component, claim_ticket, update_ticket, set_priority_override, reassign_ticket, add_message, transition_ticket, close_duplicate
 
@@ -67,7 +68,7 @@ def ticket_create(request):
             messages.success(request, f"{ticket.reference} saved. Your support team can now review it.")
             save_uploads(request,ticket.pk,None)
             return redirect("ticket_detail", ticket_id=ticket.pk)
-    return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "requester_details": {str(user.pk): {"name": user.get_full_name() or user.username, "company": str(user.company or "Company not configured")} for user in customers}})
+    return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "upload_policy":effective_policy(), "requester_details": {str(user.pk): {"name": user.get_full_name() or user.username, "company": str(user.company or "Company not configured")} for user in customers}})
 
 def add_form_errors(form, error):
     for field, errors in error.error_dict.items():
@@ -77,7 +78,7 @@ def add_form_errors(form, error):
 def detail_response(request, ticket, bound_forms=None, action_error=None, status=200):
     events = ticket.events.select_related("actor")
     support = is_support(request.user)
-    context = {"ticket": ticket, "conversation": visible_messages(request.user, ticket), "events": events if support else events.filter(visibility="public"), "action_error": action_error, "attachments":visible_attachments(request.user).filter(ticket=ticket)}
+    context = {"ticket": ticket, "conversation": visible_messages(request.user, ticket), "events": events if support else events.filter(visibility="public"), "action_error": action_error, "attachments":visible_attachments(request.user).filter(ticket=ticket), "upload_policy":effective_policy(ticket)}
     context.update({"reply_form": MessageForm(initial={"visibility":"public"}, auto_id="reply_%s"), "note_form": MessageForm(initial={"visibility":"internal"},auto_id="note_%s"), "transition_form": TransitionForm(ticket=ticket,support=support,initial={"expected_version":ticket.version}), "duplicate_form": DuplicateForm(initial={"expected_version":ticket.version})})
     context.update(bound_forms or {})
     if support:
@@ -189,8 +190,9 @@ def ticket_duplicate(request,ticket_id):
 
 def save_uploads(request,ticket_id,message_id):
     files=request.FILES.getlist("files")
-    if len(files)>5 or sum(item.size for item in files)>50*1024*1024:
-        messages.error(request,"Your ticket/message is saved. Upload at most five files and 50 MiB; no files from this batch were uploaded.")
+    policy = effective_policy(get_object_or_404(visible_tickets(request.user), pk=ticket_id))
+    if len(files)>policy["max_files"] or sum(item.size for item in files)>policy["max_batch_mb"]*MIB:
+        messages.error(request,f'Your ticket/message is saved. Upload at most {policy["max_files"]} files and {policy["max_batch_mb"]} MiB; no files from this batch were uploaded.')
         return
     for uploaded in files:
         try:
@@ -293,3 +295,26 @@ def category_remove(request, category_id):
 @xframe_options_sameorigin
 def attachment_preview(request, attachment_id):
     return download_attachment(request.user, attachment_id, preview=True)
+
+
+@login_required
+@xframe_options_sameorigin
+def upload_policy_settings(request, ticket_id=None):
+    from .forms import UploadPolicyForm, CaseUploadPolicyForm
+    from .upload_policies import default_policy, policy_values, save_policy
+    if not is_support(request.user) or (ticket_id is None and not request.user.is_superuser): raise PermissionDenied
+    ticket = get_object_or_404(Ticket, pk=ticket_id) if ticket_id else None
+    policy = default_policy()
+    initial = {**(effective_policy(ticket) if ticket else policy_values(policy)), "expected_version":ticket.version if ticket else policy.version}
+    form = (CaseUploadPolicyForm if ticket else UploadPolicyForm)(request.POST if request.method == "POST" else None, initial=initial)
+    status = 200
+    if request.method == "POST" and form.is_valid():
+        try: save_policy(request.user, request.POST, ticket_id, reset=request.POST.get("policy_action") == "reset")
+        except ValidationError as error:
+            if hasattr(error, "error_dict"): add_form_errors(form, error)
+            else: form.add_error(None, error)
+            status = 409
+        else:
+            messages.success(request, "Default upload policy restored for this case." if ticket and request.POST.get("policy_action") == "reset" else "Upload policy saved.")
+            return redirect("case_upload_policy", ticket_id=ticket.pk) if ticket else redirect("upload_policy_settings")
+    return render(request, "tickets/upload_policy.html", {"form":form, "ticket":ticket, "case_override":bool(ticket and ticket.upload_policy_override)}, status=status)

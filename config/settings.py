@@ -37,4 +37,4 @@ PRIVATE_ATTACHMENT_ROOT = Path(os.environ.get("PRIVATE_ATTACHMENT_ROOT", BASE_DI
 CLAMSCAN_PATH = os.environ.get("CLAMSCAN_PATH", "clamscan")
 CLAMAV_DATABASE = os.environ.get("CLAMAV_DATABASE", "")
 ATTACHMENT_SCAN_TIMEOUT = 60
-DATA_UPLOAD_MAX_NUMBER_FILES = 5
+DATA_UPLOAD_MAX_NUMBER_FILES = 20  # Absolute parser ceiling; policy limits are enforced per case.
