@@ -131,12 +131,14 @@ def retry_attachment(actor,attachment_id):
     return _finish_scan(item)
 
 
-def download_attachment(actor,attachment_id):
+def download_attachment(actor,attachment_id, *, preview=False):
     item=visible_attachments(actor).filter(pk=attachment_id,scan_status="approved").first()
     if not item:raise Http404
     try:source=private_path(item.storage_key).open("rb")
     except OSError:raise Http404
-    response=FileResponse(source,as_attachment=True,filename=item.original_filename,content_type=item.content_type)
+    response=FileResponse(source,as_attachment=not preview,filename=item.original_filename,content_type=item.content_type)
     response["X-Content-Type-Options"]="nosniff"
     response["Cache-Control"]="private, no-store"
+    if preview:
+        response["Content-Security-Policy"]="sandbox; default-src 'none'; frame-ancestors 'self'"
     return response

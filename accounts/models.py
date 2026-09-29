@@ -8,6 +8,10 @@ class Company(models.Model):
 
 class User(AbstractUser):
     company = models.ForeignKey(Company, null=True, blank=True, on_delete=models.SET_NULL)
+    phone = models.CharField(max_length=50, blank=True)
+    position = models.CharField(max_length=100, blank=True)
+    department = models.CharField(max_length=100, blank=True)
+    time_zone = models.CharField(max_length=100, default="Asia/Kuala_Lumpur")
     must_change_password = models.BooleanField(default=True)
 
     @property

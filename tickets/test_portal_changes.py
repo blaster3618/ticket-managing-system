@@ -201,6 +201,7 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         self.client.force_login(self.staff_a)
         page = self.client.get(f"/tickets/{self.ticket.pk}/")
         self.assertEqual(page["X-Frame-Options"], "SAMEORIGIN")
+        self.assertEqual(self.client.get("/tickets/new/")["X-Frame-Options"], "SAMEORIGIN")
         self.assertEqual(self.client.get("/settings/")["X-Frame-Options"], "DENY")
         self.assertContains(self.client.get("/"), "data-case-link")
 

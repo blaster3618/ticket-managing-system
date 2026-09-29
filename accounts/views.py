@@ -21,3 +21,17 @@ def support_home(request):
         raise PermissionDenied
     from tickets.views import ticket_list
     return ticket_list(request)
+
+
+@login_required
+def profile_settings(request):
+    from django.contrib import messages
+    from django.shortcuts import redirect
+    from .forms import ProfileForm
+    from .models import User
+    form = ProfileForm(request.POST or None, instance=request.user)
+    if request.method == "POST" and form.is_valid():
+        User.objects.filter(pk=request.user.pk).update(**form.cleaned_data)
+        messages.success(request, "Profile saved.")
+        return redirect("profile_settings")
+    return render(request, "accounts/profile.html", {"form":form})

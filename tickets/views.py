@@ -45,6 +45,7 @@ def ticket_list(request):
     return render(request,"tickets/list.html",{"metrics":metrics,"page_obj":page,"query":filters["q"],"sort":filters["sort"],"queue":filters["queue"] or "all","categories":Category.objects.all(),"category_filter":filters["category"],"components":Component.objects.all(),"priorities":Ticket.Priority.choices,"component_filter":filters["component"],"priority_filter":filters["priority"],"advanced_filters":advanced,"advanced_count":advanced_count,"has_filters":bool(filters["q"] or filters["category"] or filters["component"] or filters["priority"] or advanced_count),"clear_query":clear_params.urlencode(),"table_headers":headers,"pagination_query":params.urlencode()})
 
 @login_required
+@xframe_options_sameorigin
 def ticket_create(request):
     support = is_support(request.user)
     selected = request.POST.get("requester") if request.method == "POST" else request.GET.get("requester", str(request.user.pk))
@@ -283,3 +284,9 @@ def category_remove(request, category_id):
     delete_choice(request.user, category_id, category=True)
     messages.success(request, "Category permanently deleted. Existing case labels are preserved.")
     return redirect("category_settings")
+
+
+@login_required
+@xframe_options_sameorigin
+def attachment_preview(request, attachment_id):
+    return download_attachment(request.user, attachment_id, preview=True)

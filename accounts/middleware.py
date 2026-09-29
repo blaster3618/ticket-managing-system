@@ -11,3 +11,17 @@ class InitialPasswordChangeMiddleware:
             if request.path not in allowed:
                 return redirect("password_change")
         return self.get_response(request)
+
+
+class UserTimeZoneMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        from django.utils import timezone
+        name = request.user.time_zone if request.user.is_authenticated else "Asia/Kuala_Lumpur"
+        try: zone = ZoneInfo(name)
+        except (ZoneInfoNotFoundError, ValueError): zone = ZoneInfo("Asia/Kuala_Lumpur")
+        with timezone.override(zone):
+            return self.get_response(request)

@@ -25,6 +25,7 @@ class AttachmentTests(WorkflowFixture,TestCase):
         item=self.ticket.attachments.get()
         self.assertEqual(item.scan_status,"scan_failed")
         self.assertEqual(self.client.get(f"/attachments/{item.pk}/download/").status_code,404)
+        self.assertEqual(self.client.get(f"/attachments/{item.pk}/preview/").status_code,404)
 
     def test_allowed_files_private_download_and_internal_parent(self):
         from .attachments import upload_attachment
@@ -44,9 +45,17 @@ class AttachmentTests(WorkflowFixture,TestCase):
                 self.assertIn("attachment;",response["Content-Disposition"])
                 self.assertEqual(response["X-Content-Type-Options"],"nosniff")
                 self.assertEqual(b"".join(response.streaming_content),data)
+                preview=self.client.get(f"/attachments/{item.pk}/preview/")
+                self.assertEqual(preview.status_code,200)
+                self.assertIn("inline;",preview["Content-Disposition"])
+                self.assertIn("sandbox",preview["Content-Security-Policy"])
+                self.assertEqual(preview["X-Frame-Options"],"SAMEORIGIN")
+                self.assertEqual(preview["Cache-Control"],"private, no-store")
+                self.assertEqual(b"".join(preview.streaming_content),data)
             message=workflow.add_message(self.staff_a,self.ticket.pk,"Secret","internal")
             item=upload_attachment(self.staff_a,self.ticket.pk,message.pk,SimpleUploadedFile("secret.txt",b"secret",content_type="text/plain"))
         self.assertEqual(self.client.get(f"/attachments/{item.pk}/download/").status_code,404)
+        self.assertEqual(self.client.get(f"/attachments/{item.pk}/preview/").status_code,404)
         self.assertNotContains(self.client.get(f"/tickets/{self.ticket.pk}/"),"secret.txt")
         with self.assertRaises(PermissionDenied):upload_attachment(self.customer,self.ticket.pk,message.pk,SimpleUploadedFile("x.txt",b"x",content_type="text/plain"))
 
@@ -82,6 +91,7 @@ class AttachmentTests(WorkflowFixture,TestCase):
         outsider=User.objects.create_user("other",first_name="Other",company=self.company,must_change_password=False)
         self.client.force_login(outsider)
         self.assertEqual(self.client.get(f"/attachments/{item.pk}/download/").status_code,404)
+        self.assertEqual(self.client.get(f"/attachments/{item.pk}/preview/").status_code,404)
         self.assertEqual(self.client.post(f"/attachments/{item.pk}/retry/").status_code,404)
         self.assertEqual(self.client.get("/attachments/999999/download/").status_code,404)
 

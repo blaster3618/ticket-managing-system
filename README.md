@@ -14,6 +14,8 @@ Production application: Django 5.2 LTS, Python 3.12, PostgreSQL 14+ and server-r
 
 Provision initial passwords through your existing secure channel. For recovery, verify identity outside the portal, set a new password in Administration, and enable **Must change password**. Administrators can permanently delete unused accounts. Accounts referenced by ticket or audit history must be disabled instead; deletion is blocked with guidance. Your signed-in account cannot be deleted. Company membership does not grant access to another person's tickets.
 
+Customers, Staff and Admin can edit their own name, email, phone, position and department in **Settings → Profile**. Each account can choose its display time zone, defaulting to **Asia/Kuala_Lumpur**. Ticket identity snapshots remain historical and exports remain in UTC.
+
 ## Verification
 
 `python manage.py test accounts tickets`. The PostgreSQL test user needs permission to create a test database; production users should not have that permission. Run `python manage.py check` and `python manage.py makemigrations --check --dry-run`.
@@ -25,13 +27,13 @@ Provision initial passwords through your existing secure channel. For recovery, 
 - Atomic claiming, shared classification edits, private priority overrides, owner/admin handover and audited release of active cases when an owner is deactivated in Administration.
 - Requesters see only their own cases. Staff-only priority and handover information never appears in customer pages or public update timestamps.
 
-Use the **Collapse sidebar** icon beside the logo and the **Expand sidebar** icon in the top bar to expand the workspace; the choice is remembered in your browser. **Settings → Functional Modules** lets Admin and Staff add, modify or remove SAP Business One functional modules. Remove permanently deletes a configured choice; existing cases retain its last label. Category and Functional Module are independent choices on new tickets, case updates, and filters. Reporting schema v4 includes classification IDs and labels, including labels of deleted choices. Click a table header to sort; only the active column shows an arrow.
+Use the **Collapse sidebar** icon beside the logo and the **Expand sidebar** icon in the top bar to expand the workspace; the choice is remembered in your browser. The sidebar animates unless reduced motion is enabled. **Settings → Functional Modules** lets Admin and Staff add, modify or remove SAP Business One functional modules. Remove permanently deletes a configured choice; existing cases retain its last label. Category and Functional Module are independent choices on new tickets, case updates, and filters. Reporting schema v4 includes classification IDs and labels, including labels of deleted choices. Click a table header to sort; only the active column shows an arrow.
 
 Use **Claim case** to take responsibility, **Classification** to help any teammate's case, and **Handover** to transfer your case with an internal note. Only the owner or an administrator can transfer ownership. On stale forms, copy any retained draft, reload to review current state, and submit again deliberately. Staff can sort the queue by effective priority; customers retain their submitted priority and public ordering.
 
 Administrator deactivation must use Administration or `accounts.workflow.set_user_active`; direct SQL/bulk updates bypass audited workflow. Completed-case ownership remains historical. Ordinary accounts cannot access account administration, even with `is_staff` set.
 
-Public replies, internal notes, private scanned attachments, waiting/resolution/closure/reopen actions, response queues and permission-controlled CSV reporting are implemented. See [operations](docs/operations.md) for scanner setup and [data dictionary](docs/data-dictionary.md) for export schemas and metrics. Email remains stage 7.
+Public replies, internal notes, private scanned attachments, waiting/resolution/closure/reopen actions, response queues and permission-controlled CSV reporting are implemented. See [operations](docs/operations.md) for scanner setup and [data dictionary](docs/data-dictionary.md) for export schemas and metrics. Approved image, PDF and text attachments can be previewed from either case dialog, with the same access checks as downloads. New tickets open in a compact dialog while retaining the structured fields and requester selection. Email remains stage 7.
 
 ## Deployment boundary
 

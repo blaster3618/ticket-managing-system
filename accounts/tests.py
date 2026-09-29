@@ -120,3 +120,45 @@ class UserDeletionTests(TestCase):
         self.assertContains(response, "your signed-in account")
         self.assertEqual(self.client.post("/admin/accounts/user/", {**selection, "post":"yes"}).status_code, 403)
         self.assertTrue(get_user_model().objects.filter(pk=self.admin.pk).exists())
+
+
+class ProfileSettingsTests(TestCase):
+    def setUp(self):
+        from tickets.test_workflow import WorkflowFixture
+        fixture = WorkflowFixture(); fixture.make_fixture()
+        self.user, self.ticket, self.other = fixture.customer, fixture.ticket, fixture.staff_a
+        self.client.force_login(self.user)
+
+    def test_profile_updates_only_own_allowed_fields_and_keeps_ticket_snapshot(self):
+        old_name = self.ticket.requester_name_at_submission
+        response = self.client.post("/settings/profile/", {"first_name":"Updated", "last_name":"Name", "email":"new@example.com", "phone":"+60 12 3456789", "position":"Analyst", "department":"Finance", "time_zone":"Asia/Tokyo", "is_superuser":"1", "is_staff":"1", "role":"admin", "username":"forged", "company":"", "id":self.other.pk})
+        self.assertEqual(response.status_code, 302)
+        self.user.refresh_from_db(); self.other.refresh_from_db(); self.ticket.refresh_from_db()
+        self.assertEqual(self.user.get_full_name(), "Updated Name")
+        self.assertEqual(self.user.time_zone, "Asia/Tokyo")
+        self.assertEqual(self.user.phone, "+60 12 3456789")
+        self.assertEqual(self.user.position, "Analyst")
+        self.assertEqual(self.user.department, "Finance")
+        self.assertFalse(self.user.is_superuser)
+        self.assertFalse(self.user.is_staff)
+        self.assertEqual(self.user.username, "requester")
+        self.assertIsNotNone(self.user.company_id)
+        self.assertEqual(self.other.first_name, "Staff A")
+        self.assertEqual(self.ticket.requester_name_at_submission, old_name)
+
+    def test_invalid_timezone_keeps_profile_and_valid_timezone_changes_display(self):
+        from datetime import datetime, timezone
+        self.assertEqual(self.user.time_zone, "Asia/Kuala_Lumpur")
+        response = self.client.post("/settings/profile/", {"first_name":"Forged", "time_zone":"Unknown/Zone"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("time_zone", response.context["form"].errors)
+        self.user.refresh_from_db(); self.assertEqual(self.user.first_name, "Requester")
+        self.ticket.public_updated_at = datetime(2026,9,1,tzinfo=timezone.utc)
+        self.ticket.save()
+        self.assertContains(self.client.get("/"), "01 Sep 2026, 08:00")
+        self.user.time_zone = "Asia/Tokyo"; self.user.save()
+        self.assertContains(self.client.get("/"), "01 Sep 2026, 09:00")
+        self.client.force_login(self.other)
+        self.assertContains(self.client.get("/"), "01 Sep 2026, 08:00")
+        self.client.logout()
+        self.assertEqual(self.client.get("/settings/profile/").status_code, 302)

@@ -30,3 +30,17 @@ class PortalUserCreationForm(PortalRoleMixin,AdminUserCreationForm):
     role=forms.ChoiceField(choices=ROLE_CHOICES)
     class Meta(AdminUserCreationForm.Meta):
         model=User
+
+
+class ProfileForm(forms.ModelForm):
+    first_name = forms.CharField(max_length=150, label="First name")
+    class Meta:
+        model = User
+        fields = ["first_name", "last_name", "email", "phone", "position", "department", "time_zone"]
+        labels = {"phone":"Phone number", "position":"Position / job title", "time_zone":"Time zone"}
+        widgets = {"phone":forms.TextInput(attrs={"type":"tel", "autocomplete":"tel"})}
+
+    def __init__(self, *args, **kwargs):
+        from zoneinfo import available_timezones
+        super().__init__(*args, **kwargs)
+        self.fields["time_zone"] = forms.ChoiceField(label="Time zone", choices=[(zone, zone.replace("_", " ")) for zone in sorted(available_timezones())], help_text="Dates and times in the portal use this zone. Exports remain in UTC.")
