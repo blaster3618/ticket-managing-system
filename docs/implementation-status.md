@@ -58,3 +58,9 @@ The live portal now follows the selected Variant A sidebar, top bar, summary and
 Admin account management presents exactly Admin (superuser), Staff and Customer. Existing superusers and Support group members retain access; other accounts are Customers. Components Configuration supports add, modify, removal from future selection and reactivation, with audited changes and protected ticket history/fallback.
 
 Verification: all 55 PostgreSQL tests pass, with clean system and migration checks. Regression tests cover one-field forms, removal permissions/history and the three-role admin forms. Edge checked both customer/staff layouts, persistent keyboard sidebar toggle, add/modify/remove, customer denial, 390px width and navigation without JavaScript.
+
+### Conversation and navigation refinement
+
+Case detail now follows the prototype `.case` layout: conversation with author avatars, highlighted internal notes, a public/internal composer with keyboard tabs, and a case metadata/actions column. Drafts remain in separate forms when switching audiences; without JavaScript both permitted composers remain usable. Customers never receive the internal composer or private messages.
+
+The sidebar places the collapse icon beside the logo and uses an expand icon when hidden. Workspace links are All cases, My cases, Unassigned, Needs Response, Waiting and Completed; configuration/account links sit under Settings. Edge checks passed for both roles, focus transfer, remembered sidebar state, keyboard audience tabs, retained drafts, customer privacy and 390px overflow. Django regression coverage includes the role-specific case panel and exact staff navigation.

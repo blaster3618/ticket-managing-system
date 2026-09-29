@@ -1,22 +1,25 @@
 (() => {
-  const button = document.getElementById('sidebar-toggle');
+  const buttons = [...document.querySelectorAll('[data-sidebar-toggle]')];
   const sidebar = document.getElementById('portal-sidebar');
   const shell = document.getElementById('portal-shell');
-  if (!button || !sidebar || !shell) return;
+  if (!buttons.length || !sidebar || !shell) return;
   const key = 'support-sidebar-hidden';
-  function setHidden(hidden) {
+  function setHidden(hidden, moveFocus = false) {
     sidebar.hidden = hidden;
     shell.classList.toggle('sidebar-hidden', hidden);
-    button.setAttribute('aria-expanded', String(!hidden));
-    button.querySelector('span').textContent = hidden ? 'Show sidebar' : 'Hide sidebar';
+    for (const button of buttons) {
+      const restore = button.classList.contains('sidebar-restore');
+      button.hidden = restore ? !hidden : hidden;
+      button.setAttribute('aria-expanded', String(!hidden));
+      if (moveFocus && !button.hidden) button.focus();
+    }
   }
   let hidden = matchMedia('(max-width: 640px)').matches;
   try { const saved = localStorage.getItem(key); if (saved !== null) hidden = saved === 'true'; } catch (_) {}
   setHidden(hidden);
-  button.hidden = false;
-  button.addEventListener('click', () => {
+  for (const button of buttons) button.addEventListener('click', () => {
     const next = !sidebar.hidden;
-    setHidden(next);
+    setHidden(next, true);
     try { localStorage.setItem(key, String(next)); } catch (_) {}
   });
 })();

@@ -63,3 +63,20 @@ class PortalChangesTests(WorkflowFixture, TestCase):
             self.assertTrue(form.is_valid(),form.errors)
             self.staff_a=form.save()
             self.assertEqual(self.staff_a.role,role)
+
+    def test_case_composer_and_workspace_navigation_respect_role(self):
+        from .workflow import add_message
+        add_message(self.staff_a,self.ticket.pk,"Confidential investigation","internal")
+        self.client.force_login(self.staff_a)
+        page=self.client.get(f"/tickets/{self.ticket.pk}/")
+        self.assertContains(page,'class="case"')
+        self.assertContains(page,'id="internal-composer"')
+        self.assertContains(page,'aria-label="Collapse sidebar"')
+        self.assertContains(page,"Confidential investigation")
+        self.assertEqual([label for _,label in page.context["navigation_queues"]],
+                         ["All cases","My cases","Unassigned","Needs Response","Waiting","Completed"])
+        self.client.force_login(self.customer)
+        page=self.client.get(f"/tickets/{self.ticket.pk}/")
+        self.assertContains(page,'id="public-composer"')
+        self.assertNotContains(page,'id="internal-composer"')
+        self.assertNotContains(page,"Confidential investigation")
