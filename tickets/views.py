@@ -86,8 +86,11 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
     context.update({"reply_form": MessageForm(initial={"visibility":"public"}, auto_id="reply_%s"), "note_form": MessageForm(initial={"visibility":"internal"},auto_id="note_%s"), "transition_form": TransitionForm(ticket=ticket,support=support,initial={"expected_version":ticket.version}), "duplicate_form": DuplicateForm(initial={"expected_version":ticket.version})})
     context.update(bound_forms or {})
     if support:
+        from .forms import CaseUploadPolicyForm
         initial = {"expected_version": ticket.version}
         context.update({
+            "upload_policy_form": CaseUploadPolicyForm(initial={**context["upload_policy"], **initial}, auto_id="policy_%s"),
+            "case_override": bool(ticket.upload_policy_override),
             "classification_form": ClassificationForm(ticket=ticket, initial={**initial, "category":ticket.category_id, "component":ticket.component_id}),
             "priority_form": PriorityOverrideForm(initial={**initial, "priority_or_none":ticket.staff_priority_override}),
             "handover_form": HandoverForm(initial=initial),
@@ -316,7 +319,8 @@ def upload_policy_settings(request, ticket_id=None):
     ticket = get_object_or_404(Ticket, pk=ticket_id) if ticket_id else None
     policy = default_policy()
     initial = {**(effective_policy(ticket) if ticket else policy_values(policy)), "expected_version":ticket.version if ticket else policy.version}
-    form = (CaseUploadPolicyForm if ticket else UploadPolicyForm)(request.POST if request.method == "POST" else None, initial=initial)
+    inline = ticket is not None and request.method == "POST" and request.POST.get("return_to_case") == "1"
+    form = (CaseUploadPolicyForm if ticket else UploadPolicyForm)(request.POST if request.method == "POST" else None, initial=initial, auto_id="policy_%s" if inline else "id_%s")
     status = 200
     if request.method == "POST" and form.is_valid():
         try: save_policy(request.user, request.POST, ticket_id, reset=request.POST.get("policy_action") == "reset")
@@ -326,5 +330,7 @@ def upload_policy_settings(request, ticket_id=None):
             status = 409
         else:
             messages.success(request, "Default upload policy restored for this case." if ticket and request.POST.get("policy_action") == "reset" else "Upload policy saved.")
+            if inline: return redirect("ticket_detail", ticket_id=ticket.pk)
             return redirect("case_upload_policy", ticket_id=ticket.pk) if ticket else redirect("upload_policy_settings")
+    if inline: return detail_response(request, ticket, {"upload_policy_form":form}, status=status)
     return render(request, "tickets/upload_policy.html", {"form":form, "ticket":ticket, "case_override":bool(ticket and ticket.upload_policy_override)}, status=status)

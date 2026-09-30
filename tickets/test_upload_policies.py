@@ -106,3 +106,21 @@ class UploadPolicyTests(WorkflowFixture, TestCase):
         before=self.ticket.attachments.count()
         self.client.post(f'/tickets/{self.ticket.pk}/attachments/',{'files':[self.file() for _ in range(7)]})
         self.assertEqual(self.ticket.attachments.count(),before)
+
+    def test_inline_policy_keeps_conversation_and_validation_draft(self):
+        self.client.force_login(self.staff_a)
+        case_url = f'/tickets/{self.ticket.pk}/'
+        page = self.client.get(case_url)
+        self.assertContains(page, '<summary>Upload &amp; Storage Policies</summary>')
+        self.assertContains(page, 'name="return_to_case" value="1"')
+        invalid = self.data(return_to_case='1', max_files=7, reason='')
+        page = self.client.post(self.case_url, invalid)
+        self.assertContains(page, '<details class="case-upload-policy" open>')
+        self.assertContains(page, 'Conversation')
+        self.assertEqual(page.context['upload_policy_form']['max_files'].value(), '7')
+        valid = self.data(return_to_case='1', max_files=7)
+        self.assertRedirects(self.client.post(self.case_url, valid), case_url)
+        stale = self.client.post(self.case_url, valid)
+        self.assertEqual(stale.status_code, 409)
+        self.assertContains(stale, '<details class="case-upload-policy" open>', status_code=409)
+        self.assertRedirects(self.client.post(self.case_url, self.data(return_to_case='1', policy_action='reset', reason='')), case_url)
