@@ -4,7 +4,7 @@ document.querySelectorAll('.upload-picker').forEach(picker => {
   const target = parent.matches('details') && parent.querySelectorAll('form').length === 1 ? parent : form;
   const isFileDrag = event => [...(event.dataTransfer?.types || [])].includes('Files');
   const reveal = () => { const details = picker.closest('details'); if (details) details.open = true; };
-  const sizeLabel = size => size >= 1000000 ? `${(size/1000000).toFixed(2)} MB` : `${(size/1000).toFixed(1)} KB`;
+  const sizeLabel = size => size >= 1000000 ? `${(size/1000000).toFixed(2)} MB` : size >= 1000 ? `${(size/1000).toFixed(1)} KB` : `${size} B`;
   const render = () => {
     list.replaceChildren();
     picker.querySelector('.upload-progress').hidden = !input.files.length;
@@ -15,11 +15,19 @@ document.querySelectorAll('.upload-picker').forEach(picker => {
       row.append(document.createTextNode(`${file.name} · ${sizeLabel(file.size)} · Ready to upload `));
       remove.type='button'; remove.className='secondary'; remove.textContent='Remove';
       remove.setAttribute('aria-label',`Remove ${file.name}`);
-      remove.addEventListener('click',()=>{const next=new DataTransfer();[...input.files].forEach((f,i)=>{if(i!==index)next.items.add(f);});input.files=next.files;render();});
+      remove.addEventListener('click',()=>{const next=new DataTransfer();[...input.files].forEach((f,i)=>{if(i!==index)next.items.add(f);});input.files=next.files;input.dispatchEvent(new Event('change', {bubbles:true}));});
       row.append(remove);list.append(row);
     });
   };
-  input.addEventListener('change',render);
+  input.addEventListener('change', () => {
+    const files = [...input.files], allowed = input.accept.split(',');
+    const error = files.length > Number(picker.dataset.maxFiles) ? 'Too many files. Remove some before uploading.' :
+      files.reduce((sum, file) => sum + file.size, 0) > Number(picker.dataset.maxBatchMb)*1000000 ? 'The selected files exceed the batch limit.' :
+      files.some(file => !file.size || file.size > Number(picker.dataset.maxFileMb)*1000000) ? 'A file is empty or exceeds the per-file size limit.' :
+      files.some(file => !allowed.some(ext => file.name.toLowerCase().endsWith(ext))) ? 'A selected file type is not allowed.' : '';
+    input.setCustomValidity(error); render();
+    if (error) picker.querySelector('.upload-status').textContent = error;
+  });
   for (const name of ['dragenter','dragover']) target.addEventListener(name, event => {
     if (!isFileDrag(event) || form.dataset.uploading) return;
     event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; reveal(); picker.classList.add('drag-over');
@@ -48,6 +56,8 @@ document.addEventListener('submit', event => {
   form.dataset.uploading = 'true'; form.setAttribute('aria-busy','true');
   const controls = [...form.querySelectorAll('button,input[type=file]')].filter(e => !e.disabled);
   controls.forEach(e => e.disabled = true);
+  const editors = [...form.querySelectorAll('.rich-editor[contenteditable=true]')];
+  editors.forEach(editor => editor.contentEditable='false');
   const show = (message, value) => pickers.forEach(picker => {
     const details = picker.closest('details'); if(details) details.open = true;
     picker.querySelector('.upload-progress').hidden = false;
@@ -57,6 +67,7 @@ document.addEventListener('submit', event => {
   });
   const restore = message => {
     delete form.dataset.uploading; form.removeAttribute('aria-busy'); controls.forEach(e => e.disabled = false);
+    if (!form.dataset.filesOnly) editors.forEach(editor => editor.contentEditable='true');
     show(message,0);
   };
   const xhr = new XMLHttpRequest();
@@ -64,10 +75,36 @@ document.addEventListener('submit', event => {
   xhr.upload.addEventListener('progress', event => {
     if (event.lengthComputable) { const percent = Math.round(event.loaded/event.total*100); show(percent === 100 ? 'Uploaded. Scanning and saving…' : `Uploading ${percent}%`,percent); }
   });
+  xhr.timeout = 300000;
+  xhr.addEventListener('timeout', () => restore('Upload timed out. Check the case before retrying; your text is kept.'));
   xhr.upload.addEventListener('load', () => show('Uploaded. Scanning and saving…',null));
   xhr.addEventListener('load', () => {
     if (xhr.status === 200 && xhr.getResponseHeader('Content-Type')?.includes('application/json')) {
-      try { const target = new URL(JSON.parse(xhr.responseText).redirect, location.href); if(target.origin !== location.origin) throw new Error(); location.assign(target.href); return; } catch (_) { /* Keep the draft if the response is unexpected. */ }
+      try {
+        const result = JSON.parse(xhr.responseText), target = new URL(result.redirect, location.href);
+        if(target.origin !== location.origin) throw new Error();
+        if (result.upload_errors?.length) {
+          const retry = new URL(result.retry_url, location.href);
+          if (retry.origin !== location.origin) throw new Error();
+          form.action = retry.href; form.dataset.filesOnly = 'true';
+          let parent = form.querySelector('[name=message_id]');
+          if (!parent) { parent = document.createElement('input'); parent.type='hidden'; parent.name='message_id'; form.append(parent); }
+          parent.value = result.message_id || '';
+          pickers.forEach(picker => {
+            const input = picker.querySelector('input[type=file]'), remaining = new DataTransfer();
+            [...input.files].forEach((file,index) => { if (result.failed_indexes.includes(index)) remaining.items.add(file); });
+            input.files=remaining.files; input.dispatchEvent(new Event('change', {bubbles:true}));
+          });
+          form.querySelectorAll('.rich-editor').forEach(editor => editor.contentEditable='false');
+          if (event.submitter) event.submitter.textContent = 'Retry failed files';
+          restore('Case/message saved. Retry only the remaining files. ' + [...new Set(result.upload_errors)].join(' '));
+          let link = form.querySelector('.upload-saved-link');
+          if (!link) { link = document.createElement('a'); link.className='upload-saved-link'; link.textContent='View saved case'; form.append(link); }
+          link.href=target.href;
+          return;
+        }
+        location.assign(target.href); return;
+      } catch (_) { /* Keep the draft if the response is unexpected. */ }
     }
     const page = new DOMParser().parseFromString(xhr.responseText,'text/html');
     const errors = [...page.querySelectorAll('.errorlist')].map(e=>e.textContent.trim()).join(' ');

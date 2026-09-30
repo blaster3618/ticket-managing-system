@@ -11,6 +11,8 @@ FILTER_KEYS = ["q","queue","status","category","component","company","owner","pr
 def filtered_tickets(user,filters):
     tickets=visible_tickets(user)
     support=is_support(user)
+    if support or (filters.get("queue") or "all") != "all":
+        tickets = tickets.filter(archived_at__isnull=not (support and filters.get("queue") == "archived"))
     query=filters.get("q","").strip()[:200]
     if query:
         match=Q(subject__icontains=query) | Q(requester_name_at_submission__icontains=query)

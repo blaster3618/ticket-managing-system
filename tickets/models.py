@@ -41,6 +41,7 @@ class Ticket(models.Model):
     company = models.ForeignKey("accounts.Company", null=True, blank=True, on_delete=models.SET_NULL)
     requester_name_at_submission = models.CharField(max_length=301)
     company_name_at_submission = models.CharField(max_length=200)
+    archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="owned_tickets")
     subject = models.CharField(max_length=200)
     category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.SET_NULL) # Older cases may have no category.
@@ -126,6 +127,10 @@ class TicketEvent(models.Model):
     @property
     def summary(self):
         before, after = self.before, self.after
+        if self.kind == "archived":
+            return "Case archived; conversation and files retained."
+        if self.kind == "restored":
+            return "Case restored to the workspace."
         if self.kind == "created":
             return "Ticket submitted."
         if self.kind == "claimed":

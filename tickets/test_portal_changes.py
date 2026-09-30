@@ -76,7 +76,7 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         self.assertContains(page,'aria-label="Collapse sidebar"')
         self.assertContains(page,"Confidential investigation")
         self.assertEqual([label for _,label in page.context["navigation_queues"]],
-                         ["All cases","My cases","Unassigned","Needs Response","Waiting","Completed"])
+                         ["All cases","My cases","Unassigned","Needs Response","Waiting","Completed","Archived"])
         self.client.force_login(self.customer)
         page=self.client.get(f"/tickets/{self.ticket.pk}/")
         self.assertContains(page,'id="public-composer"')

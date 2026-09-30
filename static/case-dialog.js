@@ -2,6 +2,7 @@
   if (window.frameElement?.hasAttribute('data-case-frame')) {
     document.documentElement.classList.add('case-embedded');
     const host = window.frameElement.closest('dialog');
+    if (document.querySelector('.queue-page')) { window.addEventListener('load', () => host.close()); return; }
     const creating = !!document.querySelector('.ticket-create');
     const newTab = document.querySelector('.new-tab-link');
     if (newTab) newTab.hidden = false;

@@ -1,8 +1,8 @@
 from .permissions import is_support
 
 def portal_role(request):
-    navigation = [("all","All cases"),("mine","My cases"),("unassigned","Unassigned"),("needs_response","Needs Response"),("waiting","Waiting"),("completed","Completed")] if is_support(request.user) else [("all","My tickets"),("active","Active"),("completed","Completed")]
-    captions = {"all":"Browse all support requests" if is_support(request.user) else "Browse your submitted requests", "mine":"Cases assigned to you", "active":"Track requests still in progress", "unassigned":"Cases waiting for an owner", "needs_response":"Requests awaiting a support reply", "waiting":"Cases waiting for more information", "completed":"Review resolved and closed cases"}
+    navigation = [("all","All cases"),("mine","My cases"),("unassigned","Unassigned"),("needs_response","Needs Response"),("waiting","Waiting"),("completed","Completed"),("archived","Archived")] if is_support(request.user) else [("all","My tickets"),("active","Active"),("completed","Completed")]
+    captions = {"archived":"Read or restore archived cases","all":"Browse all support requests" if is_support(request.user) else "Browse your submitted requests", "mine":"Cases assigned to you", "active":"Track requests still in progress", "unassigned":"Cases waiting for an owner", "needs_response":"Requests awaiting a support reply", "waiting":"Cases waiting for more information", "completed":"Review resolved and closed cases"}
     navigation_items = [{"value":value,"label":label,"caption":captions[value]} for value,label in navigation]
     route = request.resolver_match.url_name if request.resolver_match else ""
     settings_routes = {"upload_policy_settings","profile_settings","portal_settings", "component_settings", "component_edit", "component_remove", "category_settings", "category_edit", "category_remove", "reports", "password_change"}

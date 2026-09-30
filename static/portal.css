@@ -185,3 +185,25 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 .priority-guide>span{display:grid;grid-template-columns:4.5em minmax(0,1fr);gap:8px}
 .upload-progress progress::-webkit-progress-bar{background:#e7edf6;border-radius:10px}
 .upload-progress progress::-webkit-progress-value{background:var(--primary);border-radius:10px}
+
+/* Attachments share a compact layout in replies, notes, and case files. */
+.composer-attachments{padding:10px 14px;border-top:1px solid var(--line)}
+.composer-attachments .upload-picker{margin:0}.composer-attachments .upload-dropzone{padding:10px;gap:6px}
+.upload-caption{display:block;font-size:.6875rem;color:#667085;margin:6px 0;line-height:1.5}
+.selected-files{display:grid;gap:6px;margin:8px 0}.selected-files li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;background:#f5f8fc;border-radius:8px;font-size:.75rem}
+.selected-files button{padding:4px 10px;min-height:32px;font-size:.75rem;flex-shrink:0}
+.attachment-card{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0;padding:10px 12px;border:1px solid #e4e7ec;border-radius:9px;background:#fafbfc}
+.attachment-card>div{min-width:0}.attachment-card strong{display:block;font-size:.8125rem;overflow-wrap:anywhere}.attachment-info{display:block;font-size:.6875rem;color:#667085;margin-top:3px}.attachment-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex-shrink:0;font-size:.75rem}.attachment-actions a{min-height:32px;display:flex;align-items:center}.attachment-actions button{min-height:32px;padding:6px 10px;font-size:.75rem}
+.upload-saved-link{display:block;margin:12px 0;font-size:.8125rem}.danger{background:#b42318;color:white}.danger:hover{background:#912018}.retention-actions{border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
+.queue-page .case-table td{padding:9px 12px}.queue-page .case-table .case-subject{min-width:220px}.queue-page .table-card{container-type:inline-size}.queue-page .case-table tbody tr:focus-within{outline:2px solid #b2ccff;outline-offset:-2px}
+@container (max-width:700px){
+ .queue-page .case-table,.queue-page .case-table tbody{display:block;width:100%;white-space:normal}
+ .queue-page .case-table thead{display:block;overflow:auto;background:#f8fafc;border-bottom:1px solid var(--line)}
+ .queue-page .case-table thead tr{display:flex;width:max-content}.queue-page .case-table th{display:block;border:0}.queue-page .table-sort{white-space:nowrap;min-height:44px}
+ .queue-page .case-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;padding:14px;border-bottom:1px solid var(--line)}
+ .queue-page .case-table td,.queue-page .case-table .case-subject,.queue-page .case-table .case-classification,.queue-page .case-table .case-company{display:block;border:0;padding:0;min-width:0;max-width:none;white-space:normal;overflow-wrap:anywhere}
+ .queue-page .case-table td::before{content:attr(data-label);display:block;margin-bottom:4px;font-size:.6875rem;color:#667085}
+ .queue-page .case-table .case-subject{grid-column:1/-1}.queue-page .case-subject::before{display:none!important}.queue-page .case-subject a{min-height:44px}.queue-page .case-table .case-status{white-space:normal}
+ .queue-page .case-table td.empty{grid-column:1/-1}.queue-page .case-table td:last-child{font-size:.75rem}
+}
+@media(max-width:520px){.attachment-card{align-items:flex-start;flex-direction:column;gap:4px}.attachment-actions{gap:16px}.attachment-actions a,.attachment-actions button,.selected-files button{min-height:44px}.case .metadata .case-details dl{grid-template-columns:minmax(70px,.7fr) minmax(0,1.3fr)}}

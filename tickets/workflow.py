@@ -71,8 +71,10 @@ def _lock_staff(actor, *other_user_ids):
     return actor, users
 
 
-def _locked_ticket(ticket_id, expected_version=None):
+def _locked_ticket(ticket_id, expected_version=None, *, allow_archived=False):
     ticket = Ticket.objects.select_for_update().get(pk=ticket_id)
+    if ticket.archived_at and not allow_archived:
+        raise ValidationError("This case is archived and read-only. Ask support to restore it before making changes.")
     if expected_version is not None and ticket.version != expected_version:
         raise ValidationError("This case changed since you opened it. Your input is kept below. Reload the case to review the latest changes before submitting again.")
     return ticket
@@ -320,3 +322,40 @@ def delete_choice(actor, choice_id, *, category=False):
     ConfigurationEvent.objects.create(actor=actor, **{field: choice},
         before={"id":choice.pk, "name":choice.name, "active":choice.active}, after={"deleted":True})
     choice.delete()
+
+
+@transaction.atomic
+def archive_ticket(actor, ticket_id, expected_version, *, restore=False):
+    actor, _ = _lock_staff(actor)
+    ticket = _locked_ticket(ticket_id, expected_version, allow_archived=True)
+    if bool(ticket.archived_at) == (not restore):
+        raise ValidationError("This case is already in the requested archive state.")
+    ticket.archived_at = None if restore else timezone.now()
+    ticket.save(update_fields=["archived_at"])
+    return _record_change(ticket, actor, "restored" if restore else "archived", {}, {"archived": not restore})
+
+
+@transaction.atomic
+def delete_ticket(actor, ticket_id, expected_version, confirmation):
+    actor, _ = _lock_staff(actor)
+    if not actor.is_superuser:
+        raise PermissionDenied
+    ticket = _locked_ticket(ticket_id, expected_version, allow_archived=True)
+    if confirmation.strip() != ticket.reference:
+        raise ValidationError("Enter the exact case reference to confirm permanent deletion.")
+    from .attachments import private_path
+    paths = [private_path(key) for key in ticket.attachments.values_list("storage_key", flat=True)]
+    # Keep related duplicate cases and their recorded history when their original is removed.
+    Ticket.objects.filter(duplicate_of=ticket).update(duplicate_of=None)
+    ticket.attachments.all().delete()
+    ticket.messages.all().delete()
+    ticket.events.all().delete()
+    ticket.delete()
+    def remove_files():
+        import logging
+        for path in paths:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                logging.getLogger(__name__).exception("Private attachment cleanup failed; cleanup_attachments will retry")
+    transaction.on_commit(remove_files)
