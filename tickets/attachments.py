@@ -125,7 +125,9 @@ def _finish_scan(item):
     path=private_path(item.storage_key)
     status=scan_file(path)
     try:
-        Attachment.objects.filter(pk=item.pk,scan_status="pending").update(scan_status=status)
+        updated = Attachment.objects.filter(pk=item.pk,scan_status="pending").update(scan_status=status)
+        if not updated:
+            path.unlink(missing_ok=True)
     except Exception:
         path.unlink(missing_ok=True)
         raise
@@ -165,6 +167,7 @@ def upload_attachment(actor,ticket_id,message_id_or_none,uploaded_file):
 def retry_attachment(actor,attachment_id):
     item=visible_attachments(actor).filter(pk=attachment_id).first()
     if not item:raise Http404
+    if item.ticket.archived_at:raise ValidationError("Restore the archived case before retrying its files.")
     if not private_path(item.storage_key).is_file():raise ValidationError("File data is unavailable. Select and upload the file again.")
     if not Attachment.objects.filter(pk=item.pk,scan_status="scan_failed").update(scan_status="pending"):
         raise ValidationError("Only unavailable scans may be retried.")

@@ -57,11 +57,28 @@ class Command(BaseCommand):
             ('Customer payment is assigned to the wrong invoice', 'Banking', 'Billing', 'high', 200, 'handover', 'An incoming payment was linked to a different open invoice.', 'The payment should settle the correct customer invoice.'),
             ('Inventory valuation report export is blank', 'Reports', 'Technical', 'high', 300, 'reopened', 'Exporting the inventory valuation report produces a blank spreadsheet.', 'The exported file should contain the displayed report rows.'),
         ]
+        evidence = [
+            ("SO draft 10428 / customer C200018", "Open Sales - A/R > Sales Order, select item A1000, quantity 12, warehouse 01, then Add. Error: G/L account missing in account determination.", "Finance cannot confirm the customer's delivery scheduled for tomorrow."),
+            ("Item RM-204 / warehouse 02", "Inventory Status shows 128 units; Inventory Posting List shows 120. Difference started after goods receipt 300145, dated yesterday.", "Warehouse staff need the correct available quantity before picking."),
+            ("Purchase order 24018 / approval template Purchasing > MYR 10,000", "The purchasing manager approved at 09:10, but the originator still sees Pending. No second approval request is received.", "A production material order worth MYR 18,400 cannot be released."),
+            ("A/R invoice 510032 / layout INV_MY_A4", "Open invoice preview, choose INV_MY_A4, then Export PDF. The address prints correctly but the header logo is blank on two workstations.", "Accounting needs to send the invoice to the customer today."),
+            ("Bank statement 2026-09 / entries TRX-8841, TRX-8842, TRX-8847", "Import the statement and open External Bank Reconciliation. The three receipts remain unmatched although incoming payments exist.", "Month-end bank reconciliation is blocked for MYR 6,750."),
+            ("Delivery 700082 / warehouse printer WH-LASER-02", "Preview opens normally. Selecting Print puts the job in the Windows queue, then the job disappears without a printed page.", "The dispatch team must print delivery notes before the afternoon collection."),
+            ("USD/MYR scheduled exchange-rate import", "The scheduler completed at 06:00 but the exchange-rate table still shows yesterday's date. The import log reports an expired API credential.", "Foreign-currency invoices used yesterday's rate until the job was corrected."),
+            ("Sales Analysis report / new sales coordinator", "The existing user can enter sales orders but opening Sales Analysis shows You are not authorized to access this report.", "The coordinator needs read-only access for weekly sales reporting."),
+            ("Incoming payment 880045 / invoices 510011 and 510019", "A MYR 2,300 payment was allocated to invoice 510011. The remittance advice identifies invoice 510019 for the same business partner.", "Finance needs the allocation corrected without creating a second payment."),
+            ("Inventory Valuation / all warehouses / current month", "Preview contains 246 rows. Export to Excel creates only a header row when All warehouses is selected; warehouse 01 exports correctly.", "The finance team cannot complete the inventory valuation review."),
+        ]
         for i, (subject, module_hint, category_hint, priority, age, mode, scenario, expected) in enumerate(examples):
             customer, owner = customers[i % len(customers)], staff[i % len(staff)]
             module = next((m for m in modules if m.name.startswith(module_hint) and (module_hint != 'Sales' or 'A/R' in m.name)), modules[0])
             category = next((c for c in categories if c.name.startswith(category_hint)), categories[0])
+            reference, steps, impact = evidence[i]
+            scenario = f"{scenario}\n\nReference: {reference}\nSteps to reproduce: {steps}\nBusiness impact: {impact}"
             ticket = at(age, workflow.create_ticket, customer, customer, subject, module, scenario, expected, scenario, None, priority, category=category)
+            ticket.contact_details = {"email": customer.email or "requester@example.test", "phone": customer.phone or "+60 12-000 0101", "position": customer.position or "Business application coordinator", "department": customer.department or "Operations"}
+            ticket.issue_date = (now - timedelta(minutes=age)).date()
+            ticket.save(update_fields=["contact_details", "issue_date"])
             if mode == 'new': continue
             ticket = at(age-5, workflow.claim_ticket, owner, ticket.pk)
             if mode == 'handover':

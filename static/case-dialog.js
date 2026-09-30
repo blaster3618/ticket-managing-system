@@ -2,6 +2,7 @@
   if (window.frameElement?.hasAttribute('data-case-frame')) {
     document.documentElement.classList.add('case-embedded');
     const host = window.frameElement.closest('dialog');
+    if (document.querySelector('.queue-page')) return;
     const creating = !!document.querySelector('.ticket-create');
     const newTab = document.querySelector('.new-tab-link');
     if (newTab) newTab.hidden = false;
@@ -26,7 +27,15 @@
   frame.title = 'Case conversation and details'; frame.setAttribute('data-case-frame', '');
   dialog.append(close, frame); document.body.append(dialog);
   let opener, loads = 0;
-  frame.addEventListener('load', () => { loads++; });
+  frame.addEventListener('load', () => {
+    if (!frame.hasAttribute('src')) return;
+    loads++;
+    // The parent owns navigation completion; child load events can already have fired.
+    if (frame.contentDocument?.querySelector('.queue-page')) {
+      loads = Math.max(loads, 2);
+      dialog.close();
+    }
+  });
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     document.body.classList.remove('case-dialog-open');

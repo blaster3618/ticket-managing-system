@@ -22,3 +22,8 @@ urlpatterns += [path("settings/categories/", views.category_settings, name="cate
 urlpatterns += [path("attachments/<int:attachment_id>/preview/", views.attachment_preview, name="attachment_preview")]
 
 urlpatterns += [path("settings/uploads/", views.upload_policy_settings, name="upload_policy_settings"), path("tickets/<int:ticket_id>/upload-policy/", views.upload_policy_settings, name="case_upload_policy")]
+
+for action in ["archive", "restore", "delete"]:
+    urlpatterns.append(path(f"tickets/<int:ticket_id>/{action}/", views.ticket_retention, {"action": action}, name=f"ticket_{action}"))
+
+urlpatterns += [path("tickets/<int:ticket_id>/details/", views.ticket_details_edit, name="ticket_details_edit")]

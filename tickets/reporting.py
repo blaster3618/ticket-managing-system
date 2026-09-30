@@ -11,7 +11,7 @@ from .models import Ticket,Message,TicketEvent,Attachment,Category,Component,Exp
 from .queries import filtered_tickets,FILTER_KEYS
 
 SCHEMAS = {
-    "tickets": ["id","reference","requester_id","created_by_id","company_id","requester_name_at_submission","company_name_at_submission","subject","category_id","component_id","category_label","component_label","scenario","expected_result","actual_result","issue_date","requester_priority","staff_priority_override","effective_priority","status","owner_id","created_at","public_updated_at","internal_updated_at","first_response_at","last_requester_activity_at","last_staff_response_at","unanswered_since","resolved_at","closed_at","resolved_by_id","duplicate_of_id","first_response_seconds","latest_resolution_seconds","reopen_count"],
+    "tickets": ["id","reference","requester_id","created_by_id","company_id","requester_name_at_submission","company_name_at_submission","subject","category_id","component_id","category_label","component_label","scenario","expected_result","actual_result","issue_date","requester_priority","staff_priority_override","effective_priority","status","owner_id","archived_at","created_at","public_updated_at","internal_updated_at","first_response_at","last_requester_activity_at","last_staff_response_at","unanswered_since","resolved_at","closed_at","resolved_by_id","duplicate_of_id","first_response_seconds","latest_resolution_seconds","reopen_count"],
     "messages": ["id","ticket_id","author_id","body","visibility","created_at"],
     "events": ["id","ticket_id","actor_id","kind","visibility","before","after","reason","created_at"],
     "attachments": ["id","ticket_id","message_id","uploader_id","original_filename","content_type","size","scan_status","created_at"],
@@ -19,7 +19,7 @@ SCHEMAS = {
     "categories": ["id","name","active"],
     "components": ["id","name","sort_order","active","is_fallback"],
 }
-SCHEMA_VERSION="4"
+SCHEMA_VERSION="5"
 
 
 def can_export(user):

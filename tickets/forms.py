@@ -1,7 +1,10 @@
 from django import forms
+from django.utils.safestring import mark_safe
 from accounts.models import User
 from accounts.permissions import is_support
 from .models import Category, Component, Ticket
+
+PRIORITY_GUIDE = mark_safe('<span class="priority-guide"><span><strong>Low:</strong> Minor impact; daily work can continue.</span><span><strong>Normal:</strong> Work is affected, but a workaround is available.</span><span><strong>High:</strong> Key tasks are blocked; business is seriously affected.</span><span><strong>Urgent:</strong> Critical operations have stopped; immediate help is needed.</span></span>')
 
 class TicketForm(forms.Form):
     requester = forms.ModelChoiceField(queryset=User.objects.none())
@@ -12,7 +15,7 @@ class TicketForm(forms.Form):
     category = forms.ModelChoiceField(queryset=Category.objects.filter(active=True))
     component = forms.ModelChoiceField(label="Functional Module", queryset=Component.objects.none(), help_text="SAP Business One area affected")
     issue_date = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}), help_text="When did the issue occur? Optional.")
-    requester_priority = forms.ChoiceField(label="Priority", choices=Ticket.Priority.choices, initial=Ticket.Priority.NORMAL)
+    requester_priority = forms.ChoiceField(label="Priority", choices=Ticket.Priority.choices, initial=Ticket.Priority.NORMAL, help_text=PRIORITY_GUIDE)
     scenario = forms.CharField(max_length=10000, widget=forms.Textarea(attrs={"rows":4, "data-rich-editor":"issue_format"}), help_text="Describe the situation and steps leading to the issue.")
     expected_result = forms.CharField(max_length=10000, required=False, widget=forms.Textarea(attrs={"rows":4, "data-rich-editor":"issue_format"}), help_text="What did you expect to happen? Optional for general enquiries.")
     actual_result = forms.CharField(max_length=10000, required=False, widget=forms.Textarea(attrs={"rows":4, "data-rich-editor":"issue_format"}), help_text="What happened instead? Include any error message.")
@@ -48,7 +51,20 @@ class CategoryForm(forms.ModelForm):
 
 
 class VersionedForm(forms.Form):
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("auto_id", f"{type(self).__name__.lower()}_%s")
+        super().__init__(*args, **kwargs)
+
     expected_version = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+
+class CaseDetailsForm(VersionedForm):
+    requester_name = forms.CharField(label="Requester", max_length=301)
+    company_name = forms.CharField(label="Company", max_length=200)
+    email = forms.EmailField(label="Email", required=False)
+    phone = forms.CharField(label="Contact number", max_length=50, required=False, widget=forms.TextInput(attrs={"type":"tel"}))
+    position = forms.CharField(max_length=100, required=False)
+    department = forms.CharField(max_length=100, required=False)
+    issue_date = forms.DateField(required=False, widget=forms.DateInput(attrs={"type":"date"}))
 
 class ClassificationForm(VersionedForm):
     category = forms.ModelChoiceField(queryset=Category.objects.filter(active=True))
@@ -60,7 +76,7 @@ class ClassificationForm(VersionedForm):
         self.fields["component"].queryset = Component.objects.filter(Q(active=True) | Q(pk=ticket.component_id))
 
 class PriorityOverrideForm(VersionedForm):
-    priority_or_none = forms.ChoiceField(label="Internal priority", required=False, choices=[("", "Use requester priority")] + list(Ticket.Priority.choices))
+    priority_or_none = forms.ChoiceField(label="Internal priority", required=False, choices=[("", "Use requester priority")] + list(Ticket.Priority.choices), help_text=PRIORITY_GUIDE)
     reason = forms.CharField(label="Internal reason", max_length=10000, widget=forms.Textarea(attrs={"rows":3}))
     def clean_priority_or_none(self):
         return self.cleaned_data["priority_or_none"] or None

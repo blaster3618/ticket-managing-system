@@ -76,7 +76,7 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         self.assertContains(page,'aria-label="Collapse sidebar"')
         self.assertContains(page,"Confidential investigation")
         self.assertEqual([label for _,label in page.context["navigation_queues"]],
-                         ["All cases","My cases","Unassigned","Needs Response","Waiting","Completed"])
+                         ["All cases","My cases","Unassigned","Needs Response","Waiting","Completed","Archived"])
         self.client.force_login(self.customer)
         page=self.client.get(f"/tickets/{self.ticket.pk}/")
         self.assertContains(page,'id="public-composer"')
@@ -276,3 +276,36 @@ class PortalChangesTests(WorkflowFixture, TestCase):
                 self.assertNotIn('Support contact', panel)
             else:
                 self.assertIn('Staff A', panel)
+
+    def test_requester_contact_details_visible_to_customer_and_support(self):
+        self.customer.email = "requester@example.test"
+        self.customer.phone = "+60123456789"
+        self.customer.save(update_fields=["email", "phone"])
+        for actor in [self.customer, self.staff_a]:
+            self.client.force_login(actor)
+            response = self.client.get(f"/tickets/{self.ticket.pk}/")
+            self.assertContains(response, 'href="mailto:requester@example.test"')
+            self.assertContains(response, 'href="tel:+60123456789"')
+            self.assertContains(response, '<summary>More details</summary>')
+            response = self.client.get("/tickets/new/")
+            self.assertContains(response, 'id="id_requester_priority_helptext"')
+            self.assertContains(response, 'Critical operations have stopped')
+
+    def test_case_action_dialogs_preserve_invalid_form_and_customer_scope(self):
+        from .workflow import claim_ticket
+        claim_ticket(self.staff_a, self.ticket.pk)
+        self.ticket.refresh_from_db()
+        self.client.force_login(self.staff_a)
+        page = self.client.get(f"/tickets/{self.ticket.pk}/")
+        import re
+        ids = re.findall(r' id="([^"]+)"', page.content.decode())
+        self.assertEqual(len(ids), len(set(ids)))
+        for action in ["policy", "classification", "priority", "handover", "status", "duplicate"]:
+            self.assertContains(page, f'data-case-action="{action}"')
+        page = self.client.post(f"/tickets/{self.ticket.pk}/priority/", {"expected_version": self.ticket.version, "priority_or_none": "high", "reason": ""})
+        self.assertContains(page, 'data-case-action="priority" open', status_code=409)
+        self.assertContains(page, 'value="high" selected', status_code=409)
+        self.client.force_login(self.customer)
+        page = self.client.get(f"/tickets/{self.ticket.pk}/")
+        for action in ["policy", "classification", "priority", "handover", "duplicate"]:
+            self.assertNotContains(page, f'data-case-action="{action}"')

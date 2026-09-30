@@ -12,7 +12,7 @@ Schema v4 restores the independent category column and categories dataset. Exist
 
 ## Import and relationships
 
-CSV is UTF-8 with BOM, all cells quoted, comma delimited and CRLF record terminators. Embedded newlines and quotes are retained. `schema_version` is `4` in every row. Empty cells represent null/absent optional values. Booleans are `true`/`false`. Dates use YYYY-MM-DD; timestamps use ISO 8601 UTC with `+00:00`; durations are numeric calendar seconds. Preserve IDs as integers/text, never floating-point scientific notation.
+CSV is UTF-8 with BOM, all cells quoted, comma delimited and CRLF record terminators. Embedded newlines and quotes are retained. `schema_version` is `5` in every row. Empty cells represent null/absent optional values. Booleans are `true`/`false`. Dates use YYYY-MM-DD; timestamps use ISO 8601 UTC with `+00:00`; durations are numeric calendar seconds. Preserve IDs as integers/text, never floating-point scientific notation.
 
 Leading `=`, `+`, `-`, `@` (including after whitespace), or a leading tab/newline/carriage return is neutralized by prefixing an apostrophe. This applies only to text cells. Do not strip that protection before opening exports in a spreadsheet.
 
@@ -42,7 +42,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
-| schema_version | text | No | Export schema version, currently 4. |
+| schema_version | text | No | Export schema version, currently 5. |
 | id | integer | Yes | Stable primary key for this dataset. |
 | reference | text | No | Human-readable TKT ticket reference. |
 | requester_id | integer | No | Account that owns the request. |
@@ -83,7 +83,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
-| schema_version | text | No | Export schema version, currently 4. |
+| schema_version | text | No | Export schema version, currently 5. |
 | id | integer | Yes | Stable primary key for this dataset. |
 | ticket_id | integer | No | Parent ticket join key. |
 | author_id | integer | No | Message author account. |
@@ -95,7 +95,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
-| schema_version | text | No | Export schema version, currently 4. |
+| schema_version | text | No | Export schema version, currently 5. |
 | id | integer | Yes | Stable primary key for this dataset. |
 | ticket_id | integer | No | Parent ticket join key. |
 | actor_id | integer | No | Account responsible for the recorded action. |
@@ -110,7 +110,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
-| schema_version | text | No | Export schema version, currently 4. |
+| schema_version | text | No | Export schema version, currently 5. |
 | id | integer | Yes | Stable primary key for this dataset. |
 | ticket_id | integer | No | Parent ticket join key. |
 | message_id | integer | Yes | Parent message; blank means initial/public ticket attachment. |
@@ -125,7 +125,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
-| schema_version | text | No | Export schema version, currently 4. |
+| schema_version | text | No | Export schema version, currently 5. |
 | id | integer | Yes | Stable primary key for this dataset. |
 | name | text | No | Current lookup label. |
 
@@ -133,7 +133,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
-| schema_version | text | No | Export schema version, currently 4. |
+| schema_version | text | No | Export schema version, currently 5. |
 | id | integer | Yes | Stable primary key for this dataset. |
 | name | text | No | Current lookup label. |
 | sort_order | integer | No | Legacy field; choices are now alphabetical. |
@@ -177,3 +177,7 @@ Issue descriptions use `Ticket.issue_format` (`plain` for existing cases; `html`
 Upload defaults are stored in `tickets_uploadpolicy` (singleton ID 1): `allowed_types`, `max_file_mb`, `max_files`, `max_batch_mb`, `max_case_mb`, and optimistic-lock `version`. Sizes use decimal MB (1,000,000 bytes); zero case storage means unlimited. `tickets_ticket.upload_policy_override` is an empty JSON object for inherited defaults, or a complete five-field policy snapshot. These settings are not added to CSV exports. Default edits use configuration-event before/after `upload_policy` payloads; case edits use internal `upload_policy_changed` events with before/after values, inheritance flags and a reason.
 
 Requester and company submission labels can be edited when a ticket is created. The `requester_id` and `company_id` remain linked to the selected customer account and its configured company; label edits do not change access or the account. Contact details shown in More details come from the current requester profile.
+
+## Archive records (schema 5)
+
+Ticket exports include `archived_at`, an optional ISO 8601 UTC timestamp. Staff queues and exports exclude archived cases by default; use `queue=archived` to export archived records. Archiving preserves the prior ticket status, ownership, conversation, and files. Restoring clears the timestamp.

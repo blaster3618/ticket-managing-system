@@ -41,6 +41,8 @@ class Ticket(models.Model):
     company = models.ForeignKey("accounts.Company", null=True, blank=True, on_delete=models.SET_NULL)
     requester_name_at_submission = models.CharField(max_length=301)
     company_name_at_submission = models.CharField(max_length=200)
+    contact_details = models.JSONField(default=dict, blank=True)
+    archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="owned_tickets")
     subject = models.CharField(max_length=200)
     category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.SET_NULL) # Older cases may have no category.
@@ -71,6 +73,22 @@ class Ticket(models.Model):
     class Meta:
         ordering = ["-public_updated_at", "-id"]
         permissions = [("export_reports", "Can export support reporting datasets")]
+    @property
+    def contact_email(self):
+        return self.contact_details.get("email", self.requester.email)
+
+    @property
+    def contact_phone(self):
+        return self.contact_details.get("phone", self.requester.phone)
+
+    @property
+    def contact_position(self):
+        return self.contact_details.get("position", self.requester.position)
+
+    @property
+    def contact_department(self):
+        return self.contact_details.get("department", self.requester.department)
+
     @property
     def category_label(self):
         return str(self.category or self.deleted_category_name or "Uncategorised")
@@ -126,6 +144,12 @@ class TicketEvent(models.Model):
     @property
     def summary(self):
         before, after = self.before, self.after
+        if self.kind == "details_updated":
+            return "Case contact details updated."
+        if self.kind == "archived":
+            return "Case archived; conversation and files retained."
+        if self.kind == "restored":
+            return "Case restored to the workspace."
         if self.kind == "created":
             return "Ticket submitted."
         if self.kind == "claimed":

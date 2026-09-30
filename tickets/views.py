@@ -19,12 +19,13 @@ from .permissions import visible_messages, visible_tickets
 from .workflow import create_ticket, save_component, claim_ticket, update_ticket, set_priority_override, reassign_ticket, add_message, transition_ticket, close_duplicate
 
 @login_required
+@xframe_options_sameorigin
 def ticket_list(request):
     from .queries import filtered_tickets,FILTER_KEYS
     filters={key:request.GET.get(key,"") for key in FILTER_KEYS}
     tickets=filtered_tickets(request.user,filters)
     page=Paginator(tickets,25).get_page(request.GET.get("page"))
-    metrics=tickets.aggregate(active=Count("id",filter=~Q(status__in=["resolved","closed"])),needs_response=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(unanswered_since__isnull=False)),unassigned=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(owner__isnull=True)),waiting=Count("id",filter=Q(status="waiting_requester")),completed=Count("id",filter=Q(status__in=["resolved","closed"])))
+    metrics=tickets.filter(archived_at__isnull=True).aggregate(active=Count("id",filter=~Q(status__in=["resolved","closed"])),needs_response=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(unanswered_since__isnull=False)),unassigned=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(owner__isnull=True)),waiting=Count("id",filter=Q(status="waiting_requester")),completed=Count("id",filter=Q(status__in=["resolved","closed"])))
     params=request.GET.copy();params.pop("page",None)
     columns=[("subject","Case / Subject"),("category","Category"),("component","Functional Module")]
     if is_support(request.user):columns += [("company","Company"),("owner","Owner"),("age","Age"),("response","Awaiting response")]
@@ -70,7 +71,7 @@ def ticket_create(request):
             form.add_error(None, error) if not hasattr(error, "error_dict") else add_form_errors(form, error)
         else:
             messages.success(request, f"{ticket.reference} saved. Your support team can now review it.")
-            save_uploads(request,ticket.pk,None)
+            if request.FILES: save_uploads(request,ticket.pk,None)
             return upload_response(request, ticket.pk)
     return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "upload_policy":effective_policy(), "requester_details": {str(user.pk): {"name": user.get_full_name() or user.username, "company": str(user.company or "Company not configured")} for user in customers}})
 
@@ -84,6 +85,18 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
     support = is_support(request.user)
     context = {"ticket": ticket, "conversation": visible_messages(request.user, ticket), "events": events if support else events.filter(visibility="public"), "action_error": action_error, "attachments":visible_attachments(request.user).filter(ticket=ticket), "upload_policy":effective_policy(ticket)}
     context.update({"reply_form": MessageForm(initial={"visibility":"public"}, auto_id="reply_%s"), "note_form": MessageForm(initial={"visibility":"internal"},auto_id="note_%s"), "transition_form": TransitionForm(ticket=ticket,support=support,initial={"expected_version":ticket.version}), "duplicate_form": DuplicateForm(initial={"expected_version":ticket.version})})
+    files = list(context["attachments"])
+    context["conversation"] = list(context["conversation"])
+    by_message = {}
+    for file in files:
+        by_message.setdefault(file.message_id, []).append(file)
+    context["case_attachments"] = by_message.get(None, [])
+    for entry in context["conversation"]:
+        entry.display_attachments = by_message.get(entry.pk, [])
+    from .forms import CaseDetailsForm
+    context["details_form"] = CaseDetailsForm(initial={"expected_version":ticket.version,
+        "requester_name":ticket.requester_name_at_submission, "company_name":ticket.company_name_at_submission,
+        "issue_date":ticket.issue_date, **{field:getattr(ticket, "contact_"+field) for field in ["email","phone","position","department"]}})
     context.update(bound_forms or {})
     if support:
         from .forms import CaseUploadPolicyForm
@@ -95,9 +108,11 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
             "priority_form": PriorityOverrideForm(initial={**initial, "priority_or_none":ticket.staff_priority_override}),
             "handover_form": HandoverForm(initial=initial),
             "can_handover": ticket.owner_id and (ticket.owner_id == request.user.pk or request.user.is_superuser),
-            "active_case": ticket.status not in [Ticket.Status.RESOLVED, Ticket.Status.CLOSED],
+            "active_case": not ticket.archived_at and ticket.status not in [Ticket.Status.RESOLVED, Ticket.Status.CLOSED],
         })
         context.update(bound_forms or {})
+    if ticket.archived_at:
+        context["transition_form"].fields["target_status"].choices = []
     return render(request, "tickets/detail.html", context, status=status)
 
 @login_required
@@ -165,7 +180,7 @@ def message_create(request,ticket_id):
         try: message=add_message(request.user,ticket_id,**form.cleaned_data)
         except ValidationError as error:form.add_error(None,error)
         else:
-            save_uploads(request,ticket_id,message.pk)
+            if request.FILES: save_uploads(request,ticket_id,message.pk)
             return upload_response(request, ticket_id)
     return detail_response(request,ticket,{"note_form" if visibility=="internal" else "reply_form":form},status=400)
 
@@ -197,25 +212,40 @@ def ticket_duplicate(request,ticket_id):
 
 def upload_response(request, ticket_id):
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-        return JsonResponse({"redirect":reverse("ticket_detail", kwargs={"ticket_id":ticket_id})})
+        return JsonResponse({"redirect":reverse("ticket_detail", kwargs={"ticket_id":ticket_id}), **getattr(request, "upload_result", {})})
     return redirect("ticket_detail", ticket_id=ticket_id)
 
 
 def save_uploads(request,ticket_id,message_id):
     files=request.FILES.getlist("files")
-    policy = effective_policy(get_object_or_404(visible_tickets(request.user), pk=ticket_id))
+    ticket = get_object_or_404(visible_tickets(request.user), pk=ticket_id)
+    policy = effective_policy(ticket)
+    result = {"failed_indexes": [], "upload_errors": [], "retry_url": reverse("attachment_upload", kwargs={"ticket_id":ticket_id}), "message_id": message_id}
+    request.upload_result = result
+    def failed(index, text):
+        result["failed_indexes"].append(index)
+        result["upload_errors"].append(text)
+        if request.headers.get("X-Requested-With") != "XMLHttpRequest":
+            messages.error(request, text)
+    limit_error = "This case is archived. Ask support to restore it before uploading." if ticket.archived_at else "No files selected." if not files else ""
     if len(files)>policy["max_files"] or sum(item.size for item in files)>policy["max_batch_mb"]*MB:
-        messages.error(request,f'Your ticket/message is saved. Upload at most {policy["max_files"]} files and {policy["max_batch_mb"]} MB; no files from this batch were uploaded.')
+        limit_error = f'Upload at most {policy["max_files"]} files and {policy["max_batch_mb"]} MB per batch.'
+    if limit_error:
+        for index in range(len(files)): failed(index, limit_error)
+        if not files: result["upload_errors"].append(limit_error)
         return
-    for uploaded in files:
+    for index, uploaded in enumerate(files):
         try:
             item=upload_attachment(request.user,ticket_id,message_id,uploaded)
         except ValidationError as error:
-            messages.error(request,f"{uploaded.name}: {' '.join(error.messages)} Your ticket/message is saved; retry the file here.")
+            failed(index, f"{uploaded.name}: {' '.join(error.messages)}")
         except (OSError,DatabaseError):
-            messages.error(request,f"{uploaded.name}: upload failed. Your ticket/message is saved; select the file again here.")
+            failed(index, f"{uploaded.name}: upload failed. Retry this file.")
         else:
-            messages.info(request,f"{item.original_filename}: {item.get_scan_status_display()}.")
+            if item.scan_status in {"rejected", "storage_failed"}:
+                failed(index, f"{item.original_filename}: {item.get_scan_status_display()}.")
+            else:
+                messages.info(request,f"{item.original_filename}: {item.get_scan_status_display()}.")
 
 @login_required
 @require_POST
@@ -334,3 +364,42 @@ def upload_policy_settings(request, ticket_id=None):
             return redirect("case_upload_policy", ticket_id=ticket.pk) if ticket else redirect("upload_policy_settings")
     if inline: return detail_response(request, ticket, {"upload_policy_form":form}, status=status)
     return render(request, "tickets/upload_policy.html", {"form":form, "ticket":ticket, "case_override":bool(ticket and ticket.upload_policy_override)}, status=status)
+
+
+@login_required
+@require_POST
+def ticket_retention(request, ticket_id, action):
+    if not is_support(request.user) or (action == "delete" and not request.user.is_superuser):
+        raise PermissionDenied
+    ticket = get_object_or_404(visible_tickets(request.user), pk=ticket_id)
+    from .workflow import archive_ticket, delete_ticket
+    try:
+        version = int(request.POST.get("expected_version", ""))
+        if action == "delete":
+            delete_ticket(request.user, ticket_id, version, request.POST.get("confirmation", ""))
+        else:
+            archive_ticket(request.user, ticket_id, version, restore=action == "restore")
+    except (ValueError, ValidationError) as error:
+        message = "Reload this case and try again." if isinstance(error, ValueError) else " ".join(error.messages)
+        return detail_response(request, ticket, action_error=message, status=409)
+    messages.success(request, "Case permanently deleted." if action == "delete" else "Case restored." if action == "restore" else "Case archived.")
+    return redirect("home")
+
+
+@login_required
+@require_POST
+def ticket_details_edit(request, ticket_id):
+    ticket = get_object_or_404(visible_tickets(request.user), pk=ticket_id)
+    from .forms import CaseDetailsForm
+    from .workflow import update_case_details
+    form = CaseDetailsForm(request.POST)
+    if form.is_valid():
+        try:
+            update_case_details(request.user, ticket_id, **form.cleaned_data)
+        except ValidationError as error:
+            if hasattr(error, "error_dict"): add_form_errors(form, error)
+            else: form.add_error(None, error)
+        else:
+            messages.success(request, "Case details updated.")
+            return redirect("ticket_detail", ticket_id=ticket_id)
+    return detail_response(request, ticket, {"details_form":form}, status=409)
