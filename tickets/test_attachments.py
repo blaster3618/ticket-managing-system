@@ -25,6 +25,7 @@ class AttachmentTests(WorkflowFixture,TestCase):
         item=self.ticket.attachments.get()
         self.assertEqual(item.scan_status,"scan_failed")
         self.assertEqual(self.client.get(f"/attachments/{item.pk}/download/").status_code,404)
+        self.assertEqual(self.client.get(f"/attachments/{item.pk}/preview/").status_code,404)
 
     def test_allowed_files_private_download_and_internal_parent(self):
         from .attachments import upload_attachment
@@ -44,9 +45,17 @@ class AttachmentTests(WorkflowFixture,TestCase):
                 self.assertIn("attachment;",response["Content-Disposition"])
                 self.assertEqual(response["X-Content-Type-Options"],"nosniff")
                 self.assertEqual(b"".join(response.streaming_content),data)
+                preview=self.client.get(f"/attachments/{item.pk}/preview/")
+                self.assertEqual(preview.status_code,200)
+                self.assertIn("inline;",preview["Content-Disposition"])
+                self.assertIn("sandbox",preview["Content-Security-Policy"])
+                self.assertEqual(preview["X-Frame-Options"],"SAMEORIGIN")
+                self.assertEqual(preview["Cache-Control"],"private, no-store")
+                self.assertEqual(b"".join(preview.streaming_content),data)
             message=workflow.add_message(self.staff_a,self.ticket.pk,"Secret","internal")
             item=upload_attachment(self.staff_a,self.ticket.pk,message.pk,SimpleUploadedFile("secret.txt",b"secret",content_type="text/plain"))
         self.assertEqual(self.client.get(f"/attachments/{item.pk}/download/").status_code,404)
+        self.assertEqual(self.client.get(f"/attachments/{item.pk}/preview/").status_code,404)
         self.assertNotContains(self.client.get(f"/tickets/{self.ticket.pk}/"),"secret.txt")
         with self.assertRaises(PermissionDenied):upload_attachment(self.customer,self.ticket.pk,message.pk,SimpleUploadedFile("x.txt",b"x",content_type="text/plain"))
 
@@ -82,6 +91,7 @@ class AttachmentTests(WorkflowFixture,TestCase):
         outsider=User.objects.create_user("other",first_name="Other",company=self.company,must_change_password=False)
         self.client.force_login(outsider)
         self.assertEqual(self.client.get(f"/attachments/{item.pk}/download/").status_code,404)
+        self.assertEqual(self.client.get(f"/attachments/{item.pk}/preview/").status_code,404)
         self.assertEqual(self.client.post(f"/attachments/{item.pk}/retry/").status_code,404)
         self.assertEqual(self.client.get("/attachments/999999/download/").status_code,404)
 
@@ -105,5 +115,42 @@ class AttachmentTests(WorkflowFixture,TestCase):
         with override_settings(CLAMAV_DATABASE=""):
             with patch("tickets.attachments.subprocess.run",side_effect=subprocess.TimeoutExpired("clamscan",60)):
                 self.assertEqual(scan_file(Path(self.temp.name)/"file"),"scan_failed")
-            with patch("tickets.attachments.subprocess.run",return_value=subprocess.CompletedProcess([],2)):
+            with patch("tickets.attachments.subprocess.run",return_value=subprocess.CompletedProcess([],2)) as run:
                 self.assertEqual(scan_file(Path(self.temp.name)/"file"),"scan_failed")
+                self.assertIn("--alert-encrypted=yes",run.call_args.args[0])
+                self.assertIn("--alert-exceeds-max=yes",run.call_args.args[0])
+
+    def test_common_formats_mb_boundary_and_safe_preview_fallback(self):
+        import zipfile
+        from .attachments import validate_file, upload_attachment
+        from .upload_policies import effective_policy, MB
+        from PIL import Image
+        files = [("report.csv", b"id,value\n1,42", "text/csv"), ("trace.log", b"Request failed", "text/plain"), ("data.json", b'{"id":1}', "application/json"), ("report.rtf", b"{\\rtf1 sample}", "application/rtf")]
+        for extension, member in [("zip", "trace.log"), ("docx", "word/document.xml"), ("xlsx", "xl/workbook.xml"), ("pptx", "ppt/presentation.xml"), ("odt", "content.xml")]:
+            archive = io.BytesIO()
+            with zipfile.ZipFile(archive, 'w') as output: output.writestr(member, 'sample')
+            files.append((f"sample.{extension}", archive.getvalue(), "application/octet-stream"))
+        for fmt in ["GIF", "WEBP", "BMP", "TIFF"]:
+            output=io.BytesIO(); Image.new("RGB",(2,2)).save(output,format=fmt)
+            files.append((f"image.{fmt.lower()}",output.getvalue(),f"image/{fmt.lower()}"))
+        for name, data, mime in files:
+            with self.subTest(name=name): self.assertEqual(validate_file(SimpleUploadedFile(name,data,content_type=mime))[2],data)
+        policy = {**effective_policy(), "max_file_mb":1}
+        self.assertEqual(len(validate_file(SimpleUploadedFile('limit.txt',b'x'*MB,content_type='text/plain'),policy)[2]),MB)
+        with self.assertRaises(ValidationError):validate_file(SimpleUploadedFile('large.txt',b'x'*(MB+1),content_type='text/plain'),policy)
+        for name, data in [('fake.docx',b'not a zip'),('fake.doc',b'not office'),('bad.mp4',b'not media'),('code.exe',b'MZ')]:
+            with self.assertRaises(ValidationError):validate_file(SimpleUploadedFile(name,data,content_type='application/octet-stream'))
+        with patch('tickets.attachments.scan_file',return_value='approved'):
+            item=upload_attachment(self.customer,self.ticket.pk,None,SimpleUploadedFile('report.csv',b'a,b',content_type='text/csv'))
+        self.client.force_login(self.customer)
+        preview=self.client.get(f'/attachments/{item.pk}/preview/')
+        self.assertIn('attachment;',preview['Content-Disposition']); b''.join(preview.streaming_content)
+
+    def test_ajax_upload_and_reply_return_location_without_consuming_feedback(self):
+        self.client.force_login(self.customer)
+        with patch('tickets.attachments.scan_file',return_value='approved'):
+            for path, data in [(f'/tickets/{self.ticket.pk}/attachments/', {}), (f'/tickets/{self.ticket.pk}/messages/', {'body':'Here are logs','visibility':'public'})]:
+                response=self.client.post(path,{**data,'files':SimpleUploadedFile('diagnostic.log',b'details',content_type='text/plain')},HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.json()['redirect'],f'/tickets/{self.ticket.pk}/')
+                self.assertContains(self.client.get(response.json()['redirect']), 'Ready')

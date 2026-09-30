@@ -16,7 +16,7 @@ class TicketCreationTests(TestCase):
 
     def form_data(self, **changes):
         from .models import Category, Component
-        data = {"subject": "Cannot export report", "category": Category.objects.first().pk, "component": Component.objects.get(is_fallback=True).pk, "scenario": "Open reports, click Export", "expected_result": "A download", "actual_result": "Error 500", "issue_date": "", "requester_priority": "high"}
+        data = {"subject": "Cannot export report", "category": Category.objects.get(name="Technical issue").pk, "component": Component.objects.get(is_fallback=True).pk, "scenario": "Open reports, click Export", "expected_result": "A download", "actual_result": "Error 500", "issue_date": "", "requester_priority": "high"}
         data.update(changes)
         return data
 
@@ -46,7 +46,7 @@ class TicketCreationTests(TestCase):
 
     def test_invalid_fields_keep_draft_and_create_nothing(self):
         from .models import Ticket
-        for changes in [{"subject": " "}, {"scenario": " "}, {"subject": "x"*201}, {"scenario": "x"*10001}, {"expected_result": "x"*10001}, {"actual_result": "x"*10001}, {"issue_date": "not-date"}, {"category": ""}, {"component": ""}, {"requester_priority": "invalid"}]:
+        for changes in [{"subject": " "}, {"scenario": " "}, {"subject": "x"*201}, {"scenario": "x"*10001}, {"expected_result": "x"*10001}, {"actual_result": "x"*10001}, {"issue_date": "not-date"}, {"component": ""}, {"category": ""}, {"requester_priority": "invalid"}]:
             with self.subTest(changes=list(changes)):
                 response = self.client.post("/tickets/new/", self.form_data(**changes))
                 self.assertEqual(response.status_code, 200)
@@ -113,7 +113,7 @@ class TicketCreationTests(TestCase):
         self.assertEqual(ConfigurationEvent.objects.count(), 1)
         self.assertEqual(self.client.post("/settings/components/", {"name":"reporting", "sort_order":6, "active":"on"}).status_code, 200)
         self.client.post("/tickets/new/", self.form_data(requester=self.customer.pk, component=component.pk))
-        self.assertEqual(self.client.post(f"/settings/components/{component.pk}/", {"name":"Reports", "sort_order":2}).status_code, 302)
+        self.assertEqual(self.client.post(f"/settings/components/{component.pk}/", {"name":"Custom Reports", "sort_order":2}).status_code, 302)
         component.refresh_from_db()
         self.assertFalse(component.active)
         self.assertEqual(Ticket.objects.get().component_id, component.pk)
@@ -134,8 +134,26 @@ class TicketCreationTests(TestCase):
         from .workflow import create_ticket
         from .models import Category, Component
         for i in range(27):
-            create_ticket(self.customer, self.customer, f"Report {i}", Category.objects.first(), Component.objects.first(), "Scenario", "", "", None, "normal")
+            create_ticket(self.customer, self.customer, f"Report {i}", Component.objects.first(), "Scenario", "", "", None, "normal")
         response = self.client.get("/")
         self.assertEqual(len(response.context["page_obj"]), 25)
         self.assertEqual(len(self.client.get("/?page=2").context["page_obj"]), 2)
         self.assertEqual(Ticket.objects.count(), 27)
+
+    def test_editable_identity_is_a_ticket_snapshot_not_an_account_change(self):
+        from .models import Ticket
+        response = self.client.post("/tickets/new/", self.form_data(requester_name="On-site contact", company_name="Acme branch", requester=self.peer.pk), HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(response.status_code, 200)
+        ticket = Ticket.objects.get()
+        self.assertEqual(response.json()["redirect"], f"/tickets/{ticket.pk}/")
+        self.assertEqual(ticket.requester_id, self.customer.pk)
+        self.assertEqual(ticket.company_id, self.company.pk)
+        self.assertEqual(ticket.requester_name_at_submission, "On-site contact")
+        self.assertEqual(ticket.company_name_at_submission, "Acme branch")
+        self.customer.refresh_from_db(); self.company.refresh_from_db()
+        self.assertEqual(self.customer.first_name, "Alice"); self.assertEqual(self.company.name, "Acme")
+        self.client.force_login(self.peer)
+        self.assertEqual(self.client.get(f"/tickets/{ticket.pk}/").status_code, 404)
+        self.client.force_login(self.customer)
+        page = self.client.post("/tickets/new/", self.form_data(requester_name="Keep my edit", company_name="Keep company", subject=""))
+        self.assertContains(page, 'value="Keep my edit"'); self.assertContains(page, 'value="Keep company"')

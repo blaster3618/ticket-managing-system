@@ -6,44 +6,53 @@ from accounts.permissions import is_support
 from .models import Category, Component, ConfigurationEvent, Ticket, TicketEvent, Message
 
 @transaction.atomic
-def create_ticket(actor, requester, subject, category, component, scenario, expected_result, actual_result, issue_date, requester_priority):
-    # Stable lock order prevents reciprocal on-behalf submissions from deadlocking
-    # on requester locks and the deferred created_by/requester foreign-key checks.
+def create_ticket(actor, requester, subject, component, scenario, expected_result, actual_result, issue_date, requester_priority, category=None, issue_format="plain", requester_name="", company_name=""):
+    # Lock actor and requester in a stable order for concurrent submissions.
     users = {user.pk: user for user in User.objects.select_for_update().filter(pk__in={actor.pk, requester.pk}).order_by("pk")}
     actor, requester = users[actor.pk], users[requester.pk]
     if not actor.is_active or (actor.pk != requester.pk and not is_support(actor)):
         raise PermissionDenied
-    if not requester.is_active:
-        raise ValidationError({"requester": "Select an active requester."})
+    if not requester.is_active or is_support(requester):
+        raise ValidationError({"requester": "Select an active customer."})
     if not requester.company_id or not requester.get_full_name().strip():
         raise ValidationError("Ask an administrator to configure the requester's name and company. Your draft has been kept.")
-    category = Category.objects.select_for_update().get(pk=category.pk)
-    component = Component.objects.select_for_update().get(pk=component.pk)
+    component = Component.objects.select_for_update().filter(pk=component.pk).first()
+    if component is None: raise ValidationError({"component": "This functional module was deleted. Choose another."})
     errors = {}
-    if not category.active: errors["category"] = "This category is no longer active. Choose another."
-    if not component.active: errors["component"] = "This component is no longer active. Choose another."
+    if not component.active: errors["component"] = "This functional module is no longer active. Choose another."
+    if category is not None:
+        category = Category.objects.select_for_update().filter(pk=category.pk).first()
+        if category is None: raise ValidationError({"category": "This category was deleted. Choose another."})
+        if not category.active: errors["category"] = "Choose an active category."
     if errors: raise ValidationError(errors)
+    from .rich_text import clean_description
+    descriptions = {}
+    for field, value in [("scenario", scenario), ("expected_result", expected_result), ("actual_result", actual_result)]:
+        try: descriptions[field] = clean_description(value, issue_format, required=field == "scenario")
+        except ValidationError as error: raise ValidationError({field: error.messages})
     now = timezone.now()
-    ticket = Ticket(requester=requester, created_by=actor, company=requester.company, requester_name_at_submission=requester.get_full_name().strip(), company_name_at_submission=requester.company.name, subject=subject.strip(), category=category, component=component, scenario=scenario.strip(), expected_result=expected_result.strip(), actual_result=actual_result.strip(), issue_date=issue_date, requester_priority=requester_priority, created_at=now, public_updated_at=now, internal_updated_at=now, unanswered_since=now)
+    ticket = Ticket(requester=requester, created_by=actor, company=requester.company, requester_name_at_submission=requester_name.strip() or requester.get_full_name().strip(), company_name_at_submission=company_name.strip() or requester.company.name, subject=subject.strip(), category=category, component=component, issue_format=issue_format, **descriptions, issue_date=issue_date, requester_priority=requester_priority, created_at=now, public_updated_at=now, internal_updated_at=now, unanswered_since=now)
     ticket.full_clean()
     ticket.save()
-    TicketEvent.objects.create(ticket=ticket, actor=actor, kind="created", visibility="public", after={"status": "new", "category_id": category.pk, "component_id": component.pk, "requester_priority": requester_priority})
+    TicketEvent.objects.create(ticket=ticket, actor=actor, kind="created", visibility="public", after={"status": "new", "category_id": ticket.category_id, "component_id": component.pk, "requester_priority": requester_priority})
     return ticket
 
 @transaction.atomic
-def save_component(actor, component_id_or_none, name, sort_order, active):
+def save_component(actor, component_id_or_none, name=None, sort_order=None, active=True):
     actor = User.objects.get(pk=actor.pk)
     if not is_support(actor): raise PermissionDenied
     # Serialize settings writes on the seeded component rows, including fallback checks.
     components = list(Component.objects.select_for_update().order_by("pk"))
     component = next((item for item in components if item.pk == component_id_or_none), None)
     if component_id_or_none is not None and component is None:
-        raise ValidationError("This component no longer exists.")
+        raise ValidationError("This functional module no longer exists.")
     before = {} if component is None else {"name": component.name, "sort_order": component.sort_order, "active": component.active}
     component = component or Component()
     if component.is_fallback and not active and not any(item.is_fallback and item.active and item.pk != component.pk for item in components):
         raise ValidationError({"active": "Keep the last General / Not sure fallback active."})
-    component.name, component.sort_order, component.active = name.strip(), sort_order, active
+    component.name = name.strip() if name is not None else component.name
+    component.sort_order = sort_order if sort_order is not None else component.sort_order
+    component.active = active
     component.full_clean()
     component.save()
     ConfigurationEvent.objects.create(component=component, actor=actor, before=before, after={"name": component.name, "sort_order": component.sort_order, "active": component.active})
@@ -100,19 +109,23 @@ def claim_ticket(actor, ticket_id):
 
 
 @transaction.atomic
-def update_ticket(actor, ticket_id, expected_version, category, component):
+def update_ticket(actor, ticket_id, expected_version, component, category=None):
     actor, _ = _lock_staff(actor)
     ticket = _locked_ticket(ticket_id, expected_version)
-    category = Category.objects.select_for_update().get(pk=category.pk)
-    component = Component.objects.select_for_update().get(pk=component.pk)
+    component = Component.objects.select_for_update().filter(pk=component.pk).first()
+    if component is None: raise ValidationError({"component": "This functional module was deleted. Choose another."})
     # Existing inactive classifications may remain while the other field is corrected.
-    if not category.active and ticket.category_id != category.pk:
-        raise ValidationError({"category": "Choose an active category."})
     if not component.active and ticket.component_id != component.pk:
-        raise ValidationError({"component": "Choose an active component."})
-    before = {"category_id": ticket.category_id, "component_id": ticket.component_id, "category_name": ticket.category.name, "component_name": ticket.component.name}
-    ticket.category, ticket.component = category, component
-    return _record_change(ticket, actor, "classification_changed", before, {"category_id": category.pk, "component_id": component.pk, "category_name": category.name, "component_name": component.name}, public=True)
+        raise ValidationError({"component": "Choose an active functional module."})
+    before = {"category_id": ticket.category_id, "category_name": ticket.category_label, "component_id": ticket.component_id, "component_name": ticket.component_label}
+    if category is not None:
+        category = Category.objects.select_for_update().filter(pk=category.pk).first()
+        if category is None: raise ValidationError({"category": "This category was deleted. Choose another."})
+        if not category.active and ticket.category_id != category.pk:
+            raise ValidationError({"category": "Choose an active category."})
+        ticket.category = category
+    ticket.component = component
+    return _record_change(ticket, actor, "classification_changed", before, {"category_id": ticket.category_id, "category_name": ticket.category_label, "component_id": component.pk, "component_name": component.name}, public=True)
 
 
 @transaction.atomic
@@ -181,14 +194,15 @@ def _case_actor(actor, ticket_id, lock_owner=False):
     return actor, ticket
 
 
-def _append_message(actor, ticket, body, visibility):
-    body = body.strip()
+def _append_message(actor, ticket, body, visibility, body_format="plain"):
+    from .rich_text import clean_description
+    body = clean_description(body, body_format, required=True)
     if not body or len(body) > 10000 or visibility not in {"public", "internal"}:
         raise ValidationError("Enter a message of 1–10,000 characters with a valid audience.")
     support = is_support(actor)
     if visibility == "internal" and not support: raise PermissionDenied
     now = timezone.now()
-    message = Message.objects.create(ticket=ticket, author=actor, body=body, visibility=visibility, created_at=now)
+    message = Message.objects.create(ticket=ticket, author=actor, body=body, body_format=body_format, visibility=visibility, created_at=now)
     ticket.internal_updated_at = now
     ticket.version += 1
     if visibility == "public":
@@ -210,9 +224,9 @@ def _append_message(actor, ticket, body, visibility):
 
 
 @transaction.atomic
-def add_message(actor, ticket_id, body, visibility):
+def add_message(actor, ticket_id, body, visibility, body_format="plain"):
     actor, ticket = _case_actor(actor, ticket_id)
-    return _append_message(actor, ticket, body, visibility)
+    return _append_message(actor, ticket, body, visibility, body_format)
 
 
 @transaction.atomic
@@ -277,3 +291,32 @@ def close_duplicate(actor, ticket_id, expected_version, original_id, reason):
     TicketEvent.objects.create(ticket=ticket,actor=actor,kind="duplicate_linked",visibility="internal",after={"original_id":original_id},reason=f"Original case: {cases[original_id].reference}")
     TicketEvent.objects.create(ticket=ticket,actor=actor,kind="status_changed",visibility="public",before={"status":previous},after={"status":ticket.status})
     return ticket
+
+
+@transaction.atomic
+def save_category(actor, category_id=None, name=None, active=True):
+    actor = User.objects.get(pk=actor.pk)
+    if not is_support(actor): raise PermissionDenied
+    category = Category.objects.select_for_update().get(pk=category_id) if category_id else Category()
+    before = {"name": category.name, "active": category.active} if category.pk else {}
+    if name is not None: category.name = name.strip()
+    category.active = active
+    category.full_clean()
+    category.save()
+    ConfigurationEvent.objects.create(category=category, actor=actor, before=before,
+                                      after={"name": category.name, "active": category.active})
+    return category
+
+
+@transaction.atomic
+def delete_choice(actor, choice_id, *, category=False):
+    actor = User.objects.get(pk=actor.pk)
+    if not is_support(actor): raise PermissionDenied
+    model, field = (Category, "category") if category else (Component, "component")
+    list(Ticket.objects.select_for_update().filter(**{field+"_id": choice_id}).order_by("pk"))
+    choice = model.objects.select_for_update().get(pk=choice_id)
+    # Preserve the label on cases, while deleting the configured choice itself.
+    Ticket.objects.filter(**{field: choice}).update(**{"deleted_"+field+"_name": choice.name})
+    ConfigurationEvent.objects.create(actor=actor, **{field: choice},
+        before={"id":choice.pk, "name":choice.name, "active":choice.active}, after={"deleted":True})
+    choice.delete()

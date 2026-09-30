@@ -5,37 +5,54 @@ from .models import Category, Component, Ticket
 
 class TicketForm(forms.Form):
     requester = forms.ModelChoiceField(queryset=User.objects.none())
+    issue_format = forms.ChoiceField(choices=[("plain", "Plain text"), ("html", "Formatted")], required=False, initial="plain", widget=forms.HiddenInput)
+    requester_name = forms.CharField(label="Requester", max_length=200, required=False)
+    company_name = forms.CharField(label="Company", max_length=200, required=False)
     subject = forms.CharField(max_length=200)
-    category = forms.ModelChoiceField(queryset=Category.objects.none(), help_text="Type of issue")
-    component = forms.ModelChoiceField(queryset=Component.objects.none(), help_text="Affected product or module")
+    category = forms.ModelChoiceField(queryset=Category.objects.filter(active=True))
+    component = forms.ModelChoiceField(label="Functional Module", queryset=Component.objects.none(), help_text="SAP Business One area affected")
     issue_date = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}), help_text="When did the issue occur? Optional.")
     requester_priority = forms.ChoiceField(label="Priority", choices=Ticket.Priority.choices, initial=Ticket.Priority.NORMAL)
-    scenario = forms.CharField(max_length=10000, widget=forms.Textarea, help_text="Describe the situation and steps leading to the issue.")
-    expected_result = forms.CharField(max_length=10000, required=False, widget=forms.Textarea, help_text="What did you expect to happen? Optional for general enquiries.")
-    actual_result = forms.CharField(max_length=10000, required=False, widget=forms.Textarea, help_text="What happened instead? Include any error message.")
+    scenario = forms.CharField(max_length=10000, widget=forms.Textarea(attrs={"rows":4, "data-rich-editor":"issue_format"}), help_text="Describe the situation and steps leading to the issue.")
+    expected_result = forms.CharField(max_length=10000, required=False, widget=forms.Textarea(attrs={"rows":4, "data-rich-editor":"issue_format"}), help_text="What did you expect to happen? Optional for general enquiries.")
+    actual_result = forms.CharField(max_length=10000, required=False, widget=forms.Textarea(attrs={"rows":4, "data-rich-editor":"issue_format"}), help_text="What happened instead? Include any error message.")
 
     def __init__(self, *args, actor, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["category"].queryset = Category.objects.filter(active=True)
         self.fields["component"].queryset = Component.objects.filter(active=True)
         if is_support(actor):
-            self.fields["requester"].queryset = User.objects.filter(is_active=True).select_related("company").order_by("username")
+            self.fields["requester"].queryset = User.objects.filter(is_active=True, is_superuser=False).exclude(groups__name="Support").select_related("company").order_by("first_name", "last_name", "username")
             self.fields["requester"].label_from_instance = lambda user: f"{user.get_full_name() or user.username} ({user.username}) — {user.company or 'Company missing'}"
         else:
             del self.fields["requester"]
 
+    def clean(self):
+        from .rich_text import clean_description
+        data = super().clean()
+        data["issue_format"] = data.get("issue_format") or "plain"
+        for field in ["scenario", "expected_result", "actual_result"]:
+            if field in data:
+                try: data[field] = clean_description(data[field], data["issue_format"], required=field == "scenario")
+                except forms.ValidationError as error: self.add_error(field, error)
+        return data
+
 class ComponentForm(forms.ModelForm):
     class Meta:
         model = Component
-        fields = ["name", "sort_order", "active"]
+        fields = ["name", "active"]
+
+class CategoryForm(forms.ModelForm):
+    class Meta:
+        model = Category
+        fields = ["name", "active"]
 
 
 class VersionedForm(forms.Form):
     expected_version = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
 
 class ClassificationForm(VersionedForm):
-    category = forms.ModelChoiceField(queryset=Category.objects.none())
-    component = forms.ModelChoiceField(queryset=Component.objects.none())
+    category = forms.ModelChoiceField(queryset=Category.objects.filter(active=True))
+    component = forms.ModelChoiceField(label="Functional Module", queryset=Component.objects.none())
     def __init__(self, *args, ticket, **kwargs):
         from django.db.models import Q
         super().__init__(*args, **kwargs)
@@ -59,8 +76,18 @@ class HandoverForm(VersionedForm):
 
 
 class MessageForm(forms.Form):
-    body = forms.CharField(label="Message", max_length=10000, widget=forms.Textarea(attrs={"rows":4}))
+    body_format = forms.ChoiceField(choices=[("plain", "Plain text"), ("html", "Formatted")], required=False, initial="plain", widget=forms.HiddenInput)
+    body = forms.CharField(label="Message", max_length=10000, widget=forms.Textarea(attrs={"rows":4, "placeholder":"Write a message…", "data-rich-editor":"body_format"}))
     visibility = forms.ChoiceField(choices=[("public","Public reply"),("internal","Internal note")], widget=forms.HiddenInput)
+
+    def clean(self):
+        from .rich_text import clean_description
+        data = super().clean()
+        data["body_format"] = data.get("body_format") or "plain"
+        if "body" in data:
+            try: data["body"] = clean_description(data["body"], data["body_format"], required=True)
+            except forms.ValidationError as error: self.add_error("body", error)
+        return data
 
 class TransitionForm(VersionedForm):
     target_status = forms.ChoiceField(label="Action", choices=[])
@@ -78,3 +105,31 @@ class TransitionForm(VersionedForm):
 class DuplicateForm(VersionedForm):
     original_id = forms.IntegerField(label="Original case number (numeric part)",min_value=1)
     reason = forms.CharField(label="Public closing explanation",max_length=10000,widget=forms.Textarea(attrs={"rows":3}))
+
+
+class UploadPolicyForm(VersionedForm):
+    from .upload_policies import TYPES
+    allowed_types = forms.MultipleChoiceField(label="Allowed file types", choices=TYPES, widget=forms.CheckboxSelectMultiple)
+    max_file_mb = forms.IntegerField(label="Maximum file size (MB)", min_value=1, max_value=100)
+    max_files = forms.IntegerField(label="Files per submission / message", min_value=1, max_value=20)
+    max_batch_mb = forms.IntegerField(label="Total per submission / message (MB)", min_value=1, max_value=500)
+    max_case_mb = forms.IntegerField(label="Total storage per case (MB)", min_value=0, max_value=10240, help_text="0 means no case quota. Existing files are kept.")
+
+    def clean(self):
+        data = super().clean()
+        file_size = data.get("max_file_mb", 0)
+        if data.get("max_batch_mb", file_size) < file_size:
+            self.add_error("max_batch_mb", "The submission limit must be at least the per-file limit.")
+        if data.get("max_case_mb", 0) and data["max_case_mb"] < file_size:
+            self.add_error("max_case_mb", "The case quota must be at least the per-file limit.")
+        return data
+
+
+class CaseUploadPolicyForm(UploadPolicyForm):
+    reason = forms.CharField(label="Internal reason", max_length=500, required=False, widget=forms.Textarea(attrs={"rows":2}))
+
+    def clean(self):
+        data = super().clean()
+        if self.data.get("policy_action") != "reset" and not data.get("reason"):
+            self.add_error("reason", "Record why this case needs different upload limits.")
+        return data

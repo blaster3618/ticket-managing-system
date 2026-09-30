@@ -1,5 +1,7 @@
 # Support portal: proposed flow and design
 
+**2026-09-29 amendment (supersedes older classification/role wording below):** Follow Variant A for the live portal; allow hiding/restoring the sidebar. Use Component as the single classification, with Admin/Staff add, modify and remove controls under Settings → Components Configuration. Removal retires choices and preserves existing records. User roles are exactly Admin (superuser), Staff and Customer. Historical category records remain read-only; CSV schema v2 removes categories.
+
 Status: Updated from user requirements on 2026-09-28. Variant A is selected for support and requester portals. Stages 1–5 are implemented in Django and verified on PostgreSQL. Production launch protections and mail remain in stages 6–7. The throwaway UI prototype remains a design reference. Defaults explicitly labelled as proposals remain reviewable.
 
 ## Purpose and agreed scope

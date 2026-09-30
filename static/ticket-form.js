@@ -1,4 +1,21 @@
 (() => {
+  const form = document.getElementById('ticket-form');
+  const requester = document.getElementById('id_requester');
+  if (requester) {
+    const people = JSON.parse(document.getElementById('requester-details').textContent);
+    const update = () => {
+      const person = people[requester.value];
+      document.getElementById('id_requester_name').value = person?.name || '';
+      document.getElementById('id_company_name').value = person?.company || '';
+    };
+    requester.addEventListener('change', update);
+  }
+  document.querySelectorAll('[data-edit-field]').forEach(button => {
+    const input = document.getElementById(button.dataset.editField);
+    input.readOnly = true; button.hidden = false;
+    button.addEventListener('click', () => { input.readOnly = false; input.focus(); input.select(); });
+    input.addEventListener('blur', () => { input.readOnly = true; });
+  });
   const bar = document.getElementById('description-tabs');
   if (!bar) return;
   const tabs = [...bar.querySelectorAll('[role="tab"]')];
@@ -23,9 +40,13 @@
   bar.hidden = false;
   const errorIndex = panels.findIndex(panel => panel.querySelector('.errorlist'));
   select(errorIndex < 0 ? 0 : errorIndex);
-  if (errorIndex >= 0) panels[errorIndex].querySelector('textarea').focus();
-  document.getElementById('ticket-form').addEventListener('invalid', event => {
+
+  form.addEventListener('invalid', event => {
     const index = panels.findIndex(panel => panel.contains(event.target));
     if (index >= 0) select(index);
   }, true);
+  document.addEventListener('editor-invalid', event => {
+    const index = panels.findIndex(panel => panel.contains(event.target));
+    if (index >= 0) select(index);
+  });
 })();

@@ -8,11 +8,13 @@ Production application: Django 5.2 LTS, Python 3.12, PostgreSQL 14+ and server-r
 2. Create a PostgreSQL database and dedicated user. Set the environment variables listed in `.env.example` in your shell; the app does not automatically load `.env` files. Use a random `DJANGO_SECRET_KEY`. Set `DJANGO_DEBUG=1` only locally.
 3. Run `python manage.py migrate`, then `python manage.py createsuperuser`.
 4. Run `python manage.py runserver 127.0.0.1:8000` and sign in. New accounts must change their initial password before continuing.
-5. In Administration, create companies and user accounts with first/last names and company. Add support members to the `Support` group. `is_staff` alone does not grant support or account administration. Only superusers manage accounts, groups and companies.
+5. In Administration, create companies and user accounts with first/last names and company. Choose exactly one role: Admin (superuser), Staff or Customer. The role selector manages Django superuser status and the internal `Support` group; `is_staff` alone does not grant portal permissions. Only superusers manage accounts, groups and companies.
 
 ## Accounts and recovery
 
-Provision initial passwords through your existing secure channel. For recovery, verify identity outside the portal, set a new password in Administration, and enable **Must change password**. Disable accounts instead of deleting them to retain history. Company membership does not grant access to another person's tickets.
+Provision initial passwords through your existing secure channel. For recovery, verify identity outside the portal, set a new password in Administration, and enable **Must change password**. Administrators can permanently delete unused accounts. Accounts referenced by ticket or audit history must be disabled instead; deletion is blocked with guidance. Your signed-in account cannot be deleted. Company membership does not grant access to another person's tickets.
+
+Customers, Staff and Admin can edit their own name, email, phone, position and department in **Settings → Profile**, including portal font and text-size preferences with an immediate preview. Each account can choose its display time zone, defaulting to **Asia/Kuala_Lumpur**. Ticket identity snapshots remain historical and exports remain in UTC.
 
 ## Verification
 
@@ -21,15 +23,17 @@ Provision initial passwords through your existing secure channel. For recovery, 
 ## Implemented through stage 5
 
 - Signed-in customer and support portals, first-login password change and administrator-only account provisioning.
-- Structured tickets with three description sections, optional issue date, requester priority, identity snapshots and staff-managed component choices.
+- Structured tickets with three description sections, optional issue date, requester priority, identity snapshots and staff-managed functional module choices.
 - Atomic claiming, shared classification edits, private priority overrides, owner/admin handover and audited release of active cases when an owner is deactivated in Administration.
 - Requesters see only their own cases. Staff-only priority and handover information never appears in customer pages or public update timestamps.
+
+Use the **Collapse sidebar** icon beside the logo and the **Expand sidebar** icon in the top bar to switch between the full sidebar and a compact icon rail with hover/focus captions; the choice is remembered in your browser. The sidebar animates unless reduced motion is enabled; short screens allow the navigation to scroll. **Settings → Functional Modules** lets Admin and Staff add, modify or remove SAP Business One functional modules. Remove permanently deletes a configured choice; existing cases retain its last label. Category and Functional Module are independent choices on new tickets, case updates, and filters. Reporting schema v4 includes classification IDs and labels, including labels of deleted choices. Click a table header to sort; only the active column shows an arrow.
 
 Use **Claim case** to take responsibility, **Classification** to help any teammate's case, and **Handover** to transfer your case with an internal note. Only the owner or an administrator can transfer ownership. On stale forms, copy any retained draft, reload to review current state, and submit again deliberately. Staff can sort the queue by effective priority; customers retain their submitted priority and public ordering.
 
 Administrator deactivation must use Administration or `accounts.workflow.set_user_active`; direct SQL/bulk updates bypass audited workflow. Completed-case ownership remains historical. Ordinary accounts cannot access account administration, even with `is_staff` set.
 
-Public replies, internal notes, private scanned attachments, waiting/resolution/closure/reopen actions, response queues and permission-controlled CSV reporting are implemented. See [operations](docs/operations.md) for scanner setup and [data dictionary](docs/data-dictionary.md) for export schemas and metrics. Email remains stage 7.
+Public replies, internal notes, private scanned attachments, waiting/resolution/closure/reopen actions, response queues and permission-controlled CSV reporting are implemented. See [operations](docs/operations.md) for scanner setup and [data dictionary](docs/data-dictionary.md) for export schemas and metrics. Approved image, PDF and text attachments can be previewed from either case dialog, with the same access checks as downloads. New tickets open in a compact dialog while retaining the structured fields and requester selection. Email remains stage 7.
 
 ## Deployment boundary
 
@@ -46,3 +50,21 @@ The first five stages are development functionality, not a production launch. St
 ## Prototype reference
 
 Run `node prototype/serve.cjs` and open `http://127.0.0.1:8765/prototype/?variant=A&role=support`. Run `node prototype/check.cjs` for its workflow checks. Prototype data is temporary and is not connected to the Django application.
+
+Settings has separate Categories and Functional Modules pages for Staff and Admin. Both support add, modify, and permanent removal. Removal preserves case labels and audit history while clearing the deleted lookup reference. Functional Modules are listed alphabetically without a sort-order input. Case details and events are collapsed initially, and the conversation opens in a centered dialog following prototype Variant A, with a compact right panel. Direct case links remain available.
+
+Case dialogs use role-specific panels: Staff see case management; Customers see their next step without internal case ownership. Each metadata field is shown once, with extra dates/company information behind More details. Conversation comes first, followed by the composer and collapsed history/attachments. Shared portal styles use consistent focus, validation, spacing and mobile controls.
+
+Administrators can delete companies without deleting associated user accounts or cases. Company links are cleared; ticket company-name snapshots preserve historical reporting. Reassign affected users to a company before they submit a new ticket.
+
+New ticket requesters must be active Customers. Staff and Admin select a customer; name and company update immediately without reloading the form or clearing the draft. Use **Open in new tab** inside the new-ticket dialog to create a case separately. The standalone page uses separate details and writing columns on wide screens and omits the redundant new-tab link. Narrow screens stack the sections. The Scenario, Expected result and Actual result tabs and the public/internal case composers share bold, italic, underline, lists, alignment, font, size, text/highlight colours, and undo/redo tools. Basic formatting is sanitized before storage and display; older descriptions remain plain text. CSV descriptions and messages remain plain text for analysis.
+
+Admins manage **Settings → Upload & Storage Policies**: allowed file types, per-file size, files per submission/message, total submission size and total case storage. Staff can open the same controls under **Manage case** to save a case-specific exception with an internal reason, or restore admin defaults. Upload forms show the effective limits. Policy changes are audited and never delete existing files. Settings sections include brief captions; coloured sidebar icons have hover/focus descriptions. **Open in new tab** is a button inside the new-ticket dialog.
+
+New-ticket requester and company text can be edited with the pencil buttons; these are ticket-specific labels, while the customer account and company links still determine access. Contact details appear under **More details** in both case panels. Staff ownership stays private; public reply authors remain visible. Attachments support drag-and-drop or file selection, with transfer progress below the upload area followed by a scanning status. The existing picker still works without JavaScript.
+
+Upload policies now use decimal **MB (1,000,000 bytes)** and support common images, PDF, Word/RTF, Excel/CSV, PowerPoint, OpenDocument, text/logs, JSON/XML, ZIP/7z/RAR, and audio/video files. Default policies that still had the original four formats expand to these formats; customized restrictions and case overrides remain. Browser-supported images, PDF and text have previews; other formats offer a download to open in their application.
+
+Queue summary counts use the same queue and filters as the case table. The table and case panel share an hours/minutes awaiting-reply label; internal notes and ownership changes do not clear it, while public support replies do. Claim case uses a compact outlined button beneath the assignment label.
+
+For a local demo reset, back up the database and private attachments, then run `python manage.py reset_demo_cases --confirm-reset` with DEBUG enabled. This replaces case records with ten realistic examples using existing active customer/support accounts; users, companies, roles, categories, functional modules and global policies remain unchanged. Private attachment bytes are not deleted by the reset command. Never use this command against production data.

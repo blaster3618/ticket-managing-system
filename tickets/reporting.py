@@ -11,7 +11,7 @@ from .models import Ticket,Message,TicketEvent,Attachment,Category,Component,Exp
 from .queries import filtered_tickets,FILTER_KEYS
 
 SCHEMAS = {
-    "tickets": ["id","reference","requester_id","created_by_id","company_id","requester_name_at_submission","company_name_at_submission","subject","category_id","component_id","scenario","expected_result","actual_result","issue_date","requester_priority","staff_priority_override","effective_priority","status","owner_id","created_at","public_updated_at","internal_updated_at","first_response_at","last_requester_activity_at","last_staff_response_at","unanswered_since","resolved_at","closed_at","resolved_by_id","duplicate_of_id","first_response_seconds","latest_resolution_seconds","reopen_count"],
+    "tickets": ["id","reference","requester_id","created_by_id","company_id","requester_name_at_submission","company_name_at_submission","subject","category_id","component_id","category_label","component_label","scenario","expected_result","actual_result","issue_date","requester_priority","staff_priority_override","effective_priority","status","owner_id","created_at","public_updated_at","internal_updated_at","first_response_at","last_requester_activity_at","last_staff_response_at","unanswered_since","resolved_at","closed_at","resolved_by_id","duplicate_of_id","first_response_seconds","latest_resolution_seconds","reopen_count"],
     "messages": ["id","ticket_id","author_id","body","visibility","created_at"],
     "events": ["id","ticket_id","actor_id","kind","visibility","before","after","reason","created_at"],
     "attachments": ["id","ticket_id","message_id","uploader_id","original_filename","content_type","size","scan_status","created_at"],
@@ -19,7 +19,7 @@ SCHEMAS = {
     "categories": ["id","name","active"],
     "components": ["id","name","sort_order","active","is_fallback"],
 }
-SCHEMA_VERSION="1"
+SCHEMA_VERSION="4"
 
 
 def can_export(user):
@@ -62,9 +62,16 @@ def export_dataset(actor,dataset_name,filters):
         yield "\ufeff"+writer.writerow(["schema_version"]+columns)
         for record in records.iterator(chunk_size=1000):
             if dataset_name=="tickets":
+                if record.issue_format == "html":
+                    from .rich_text import IssueHTML
+                    for field in ["scenario", "expected_result", "actual_result"]:
+                        setattr(record, field, IssueHTML(getattr(record, field)).plain)
                 record.effective_priority=record.staff_priority_override or record.requester_priority
                 record.first_response_seconds=(record.first_response_at-record.created_at).total_seconds() if record.first_response_at else None
                 record.latest_resolution_seconds=(record.resolved_at-record.created_at).total_seconds() if record.resolved_at and record.status in {"resolved","closed"} else None
+            if dataset_name=="messages" and record.body_format == "html":
+                from .rich_text import IssueHTML
+                record.body = IssueHTML(record.body).plain
             yield writer.writerow([SCHEMA_VERSION]+[safe_cell(getattr(record,column)) for column in columns])
     response=StreamingHttpResponse(rows(),content_type="text/csv; charset=utf-8")
     response["Content-Disposition"]=f'attachment; filename="support-{dataset_name}-v{SCHEMA_VERSION}.csv"'

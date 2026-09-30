@@ -21,7 +21,7 @@ class WorkflowFixture:
         self.staff_b.groups.add(group)
         self.category, _ = Category.objects.get_or_create(name="Technical issue")
         self.component, _ = Component.objects.get_or_create(name="General / Not sure", defaults={"is_fallback":True})
-        self.ticket = workflow.create_ticket(self.customer, self.customer, "Broken export", self.category, self.component, "Export fails", "", "", None, "high")
+        self.ticket = workflow.create_ticket(self.customer, self.customer, "Broken export", self.component, "Export fails", "", "", None, "high")
 
 class OwnershipTests(WorkflowFixture, TestCase):
     def setUp(self):
@@ -43,12 +43,12 @@ class OwnershipTests(WorkflowFixture, TestCase):
     def test_nonowner_can_update_but_stale_edit_is_rejected(self):
         claimed = workflow.claim_ticket(self.staff_a, self.ticket.pk)
         other = Component.objects.create(name="Reporting")
-        updated = workflow.update_ticket(self.staff_b, self.ticket.pk, claimed.version, self.category, other)
+        updated = workflow.update_ticket(self.staff_b, self.ticket.pk, claimed.version, other)
         self.assertEqual(updated.owner, self.staff_a)
         self.assertEqual(updated.component, other)
         count = self.ticket.events.count()
         with self.assertRaises(ValidationError):
-            workflow.update_ticket(self.staff_a, self.ticket.pk, claimed.version, self.category, self.component)
+            workflow.update_ticket(self.staff_a, self.ticket.pk, claimed.version, self.component)
         self.assertEqual(self.ticket.events.count(), count)
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.component, other)
@@ -98,7 +98,7 @@ class OwnershipTests(WorkflowFixture, TestCase):
         self.assertIsNone(cleared.staff_priority_override)
 
     def test_priority_sorting_does_not_reorder_customer_list(self):
-        second = workflow.create_ticket(self.customer, self.customer, "Second", self.category, self.component, "Scenario", "", "", None, "low")
+        second = workflow.create_ticket(self.customer, self.customer, "Second", self.component, "Scenario", "", "", None, "low")
         self.client.force_login(self.customer)
         before = [ticket.pk for ticket in self.client.get("/?sort=priority").context["page_obj"]]
         workflow.set_priority_override(self.staff_a, self.ticket.pk, self.ticket.version, "normal", "Private ranking")
@@ -131,7 +131,7 @@ class OwnershipTests(WorkflowFixture, TestCase):
         admin = User.objects.create_superuser("admin", password="Admin-test-Secret482!", must_change_password=False)
         claimed = workflow.claim_ticket(self.staff_a, self.ticket.pk)
         Ticket.objects.filter(pk=claimed.pk).update(status="waiting_third_party")
-        completed = workflow.create_ticket(self.customer, self.customer, "Completed", self.category, self.component, "Scenario", "", "", None, "normal")
+        completed = workflow.create_ticket(self.customer, self.customer, "Completed", self.component, "Scenario", "", "", None, "normal")
         Ticket.objects.filter(pk=completed.pk).update(status="resolved", owner=self.staff_a)
         set_user_active(admin, self.staff_a.pk, False)
         self.ticket.refresh_from_db(); completed.refresh_from_db(); self.staff_a.refresh_from_db()
@@ -166,13 +166,13 @@ class OwnershipTests(WorkflowFixture, TestCase):
         self.assertNotContains(response, "staff_priority_override")
 
     def test_public_classification_history_retains_original_labels(self):
-        category, _ = Category.objects.get_or_create(name="Billing/payment")
-        workflow.update_ticket(self.staff_a, self.ticket.pk, self.ticket.version, category, self.component)
-        category.name = "Invoices"
-        category.save()
+        component, _ = Component.objects.get_or_create(name="Billing/payment")
+        workflow.update_ticket(self.staff_a, self.ticket.pk, self.ticket.version, component)
+        component.name = "Invoices"
+        component.save()
         self.client.force_login(self.customer)
         response = self.client.get(f"/tickets/{self.ticket.pk}/")
-        self.assertContains(response, "Category: Technical issue → Billing/payment.")
+        self.assertContains(response, "Functional Module: General / Not sure → Billing/payment.")
         self.assertNotContains(response, "category_id")
 
     def test_admin_deactivation_uses_audited_release(self):
@@ -232,7 +232,7 @@ class ConcurrentOwnershipTests(WorkflowFixture, TransactionTestCase):
         self.assertEqual(self.ticket.version, 2)
         self.assertEqual(self.ticket.events.filter(kind="priority_override").count(), 1)
 
-    def test_reciprocal_staff_submissions_do_not_deadlock(self):
+    def test_concurrent_staff_submissions_for_customer_do_not_deadlock(self):
         barrier = Barrier(2)
         def create(actor_id, requester_id):
             close_old_connections()
@@ -241,12 +241,12 @@ class ConcurrentOwnershipTests(WorkflowFixture, TransactionTestCase):
                 requester = User.objects.get(pk=requester_id)
                 for index in range(6):
                     barrier.wait(timeout=10)
-                    workflow.create_ticket(actor, requester, f"Reciprocal {index}", self.category, self.component, "Scenario", "", "", None, "normal")
+                    workflow.create_ticket(actor, requester, f"Concurrent submission {index}", self.component, "Scenario", "", "", None, "normal")
             finally:
                 connections.close_all()
         with ThreadPoolExecutor(max_workers=2) as pool:
-            a = pool.submit(create, self.staff_a.pk, self.staff_b.pk)
-            b = pool.submit(create, self.staff_b.pk, self.staff_a.pk)
+            a = pool.submit(create, self.staff_a.pk, self.customer.pk)
+            b = pool.submit(create, self.staff_b.pk, self.customer.pk)
             failures = []
             for future in [a, b]:
                 try:
@@ -254,4 +254,4 @@ class ConcurrentOwnershipTests(WorkflowFixture, TransactionTestCase):
                 except Exception as error:
                     failures.append(f"{type(error).__name__}: {error}")
             self.assertFalse(failures, "\n".join(failures))
-        self.assertEqual(Ticket.objects.filter(subject__startswith="Reciprocal").count(), 12)
+        self.assertEqual(Ticket.objects.filter(subject__startswith="Concurrent submission").count(), 12)

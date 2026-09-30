@@ -8,7 +8,7 @@ class Category(models.Model):
     name = models.CharField(max_length=100, unique=True)
     active = models.BooleanField(default=True)
     class Meta:
-        ordering = ["name"]
+        ordering = [Lower("name")]
     def __str__(self):
         return self.name
 
@@ -18,7 +18,7 @@ class Component(models.Model):
     active = models.BooleanField(default=True)
     is_fallback = models.BooleanField(default=False, editable=False)
     class Meta:
-        ordering = ["sort_order", "name"]
+        ordering = [Lower("name")]
         constraints = [models.UniqueConstraint(Lower("name"), name="component_name_case_insensitive")]
     def __str__(self):
         return self.name
@@ -38,13 +38,17 @@ class Ticket(models.Model):
         CLOSED = "closed", "Closed"
     requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="requested_tickets")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_tickets")
-    company = models.ForeignKey("accounts.Company", on_delete=models.PROTECT)
+    company = models.ForeignKey("accounts.Company", null=True, blank=True, on_delete=models.SET_NULL)
     requester_name_at_submission = models.CharField(max_length=301)
     company_name_at_submission = models.CharField(max_length=200)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="owned_tickets")
     subject = models.CharField(max_length=200)
-    category = models.ForeignKey(Category, on_delete=models.PROTECT)
-    component = models.ForeignKey(Component, on_delete=models.PROTECT)
+    category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.SET_NULL) # Older cases may have no category.
+    component = models.ForeignKey(Component, null=True, blank=True, on_delete=models.SET_NULL)
+    deleted_category_name = models.CharField(max_length=100, blank=True)
+    deleted_component_name = models.CharField(max_length=100, blank=True)
+    upload_policy_override = models.JSONField(default=dict, blank=True)
+    issue_format = models.CharField(max_length=5, choices=[("plain", "Plain text"), ("html", "Formatted")], default="plain")
     scenario = models.TextField(validators=[MaxLengthValidator(10000)])
     expected_result = models.TextField(blank=True, validators=[MaxLengthValidator(10000)])
     actual_result = models.TextField(blank=True, validators=[MaxLengthValidator(10000)])
@@ -68,11 +72,24 @@ class Ticket(models.Model):
         ordering = ["-public_updated_at", "-id"]
         permissions = [("export_reports", "Can export support reporting datasets")]
     @property
+    def category_label(self):
+        return str(self.category or self.deleted_category_name or "Uncategorised")
+    @property
+    def component_label(self):
+        return str(self.component or self.deleted_component_name or "Not specified")
+    @property
     def age_hours(self):
         return max(0,(timezone.now()-self.created_at).total_seconds()/3600)
     @property
     def response_wait_hours(self):
-        return None if self.unanswered_since is None else max(0,(timezone.now()-self.unanswered_since).total_seconds()/3600)
+        return None if self.unanswered_since is None or self.status in {self.Status.RESOLVED, self.Status.CLOSED} else max(0,(timezone.now()-self.unanswered_since).total_seconds()/3600)
+    @property
+    def response_wait_label(self):
+        hours = self.response_wait_hours
+        if hours is None: return "Up to date"
+        minutes = int(hours * 60)
+        duration = f"{minutes // 60}h {minutes % 60}m" if minutes >= 60 else f"{minutes}m" if minutes else "Under 1m"
+        return f"{duration} awaiting reply"
     @property
     def reference(self):
         return f"TKT-{self.pk:06d}"
@@ -82,6 +99,7 @@ class Ticket(models.Model):
 class Message(models.Model):
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="messages")
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    body_format = models.CharField(max_length=5, choices=[("plain", "Plain text"), ("html", "Formatted")], default="plain")
     body = models.TextField(validators=[MaxLengthValidator(10000)])
     visibility = models.CharField(max_length=10, choices=[("public", "Public"), ("internal", "Internal")])
     created_at = models.DateTimeField(default=timezone.now, editable=False)
@@ -125,11 +143,14 @@ class TicketEvent(models.Model):
             new = labels.get(after.get('staff_priority_override'), 'Use requester priority')
             return f"Internal priority: {old} → {new}."
         if self.kind == "classification_changed":
-            return f"Category: {before.get('category_name', 'previous choice')} → {after.get('category_name', 'updated choice')}. Component: {before.get('component_name', 'previous choice')} → {after.get('component_name', 'updated choice')}."
+            return (f"Category: {before.get('category_name', 'Uncategorised')} → {after.get('category_name', 'Uncategorised')}. " if "category_id" in after else "") + f"Functional Module: {before.get('component_name', 'previous choice')} → {after.get('component_name', 'updated choice')}."
+        if self.kind == "upload_policy_changed":
+            return "Default upload limits restored." if self.after.get("uses_defaults") else "Case upload limits updated."
         return "Case updated."
 
 class ConfigurationEvent(models.Model):
-    component = models.ForeignKey(Component, on_delete=models.PROTECT)
+    component = models.ForeignKey(Component, null=True, blank=True, on_delete=models.SET_NULL)
+    category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.SET_NULL)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     before = models.JSONField(default=dict)
     after = models.JSONField(default=dict)
@@ -156,3 +177,17 @@ class ExportEvent(models.Model):
     filters = models.JSONField(default=dict)
     ticket_count = models.PositiveIntegerField()
     created_at = models.DateTimeField(default=timezone.now,editable=False)
+
+
+def default_upload_types():
+    from .file_types import TYPES
+    return [key for key, _ in TYPES]
+
+
+class UploadPolicy(models.Model):
+    max_file_mb = models.PositiveIntegerField(default=10)
+    max_files = models.PositiveIntegerField(default=5)
+    max_batch_mb = models.PositiveIntegerField(default=50)
+    max_case_mb = models.PositiveIntegerField(default=0)
+    allowed_types = models.JSONField(default=default_upload_types)
+    version = models.PositiveIntegerField(default=1)

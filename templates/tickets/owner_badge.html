@@ -1,0 +1,1 @@
+<span class="contact-person {% if not ticket.owner %}owner-unassigned{% endif %}"><span>{% if ticket.owner %}{{ ticket.owner.get_full_name|default:ticket.owner.username }}{% elif support %}Unassigned{% else %}Awaiting assignment{% endif %}</span></span>

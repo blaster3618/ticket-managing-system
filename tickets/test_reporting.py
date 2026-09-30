@@ -38,7 +38,7 @@ class QueueReportingTests(WorkflowFixture,TestCase):
     def test_needs_response_oldest_first_preserves_wait_through_notes_and_handover(self):
         old=timezone.now()-timedelta(hours=48)
         Ticket.objects.filter(pk=self.ticket.pk).update(unanswered_since=old)
-        newer=workflow.create_ticket(self.customer,self.customer,"Newer",self.category,self.component,"Scenario","","",None,"normal")
+        newer=workflow.create_ticket(self.customer,self.customer,"Newer",self.component,"Scenario","","",None,"normal")
         claimed=workflow.claim_ticket(self.staff_a,self.ticket.pk)
         workflow.add_message(self.customer,claimed.pk,"More information","public")
         workflow.add_message(self.staff_b,claimed.pk,"Private note","internal")
@@ -46,7 +46,7 @@ class QueueReportingTests(WorkflowFixture,TestCase):
         workflow.reassign_ticket(self.staff_a,claimed.pk,claimed.version,self.staff_b,"Follow up")
         self.assertEqual(self.ids("/?queue=needs_response"),[self.ticket.pk,newer.pk])
         self.ticket.refresh_from_db();self.assertEqual(self.ticket.unanswered_since,old)
-        self.assertContains(self.client.get("/?queue=needs_response"),"calendar hours")
+        self.assertContains(self.client.get("/?queue=needs_response"),"awaiting reply")
 
     def test_effective_priority_filters_do_not_leak_to_requester(self):
         workflow.set_priority_override(self.staff_a,self.ticket.pk,1,"low","Private")
@@ -87,7 +87,8 @@ class QueueReportingTests(WorkflowFixture,TestCase):
         self.assertNotIn("storage_key",files[0])
         self.assertEqual(ExportEvent.objects.count(),3)
         self.assertEqual(self.csv_rows("companies")[0]["id"],str(self.company.pk))
-        self.assertEqual(len(self.csv_rows("categories")),1)
+        self.assertIn("category_id",tickets[0])
+        self.assertEqual(tickets[0]["schema_version"],"4")
         self.assertEqual(len(self.csv_rows("components")),1)
 
     def test_metrics_filters_and_reopen_history(self):
@@ -106,3 +107,50 @@ class QueueReportingTests(WorkflowFixture,TestCase):
         self.assertEqual(self.csv_rows("messages","company=999999"),[])
         self.assertEqual(self.csv_rows("tickets","company=999999"),[])
         self.assertEqual(len(self.csv_rows("events")),self.ticket.events.count())
+
+    def test_header_sorting_search_and_filter_preservation(self):
+        other=workflow.create_ticket(self.customer,self.customer,"A first subject",self.component,"Scenario","","",None,"low")
+        self.assertEqual(self.ids("/?sort=subject"),[other.pk,self.ticket.pk])
+        self.assertEqual(self.ids("/?sort=-subject"),[self.ticket.pk,other.pk])
+        self.assertEqual(self.ids("/?queue=needs_response&sort=-subject"),[self.ticket.pk,other.pk])
+        self.assertEqual(set(self.ids("/?q=Requester")),{self.ticket.pk,other.pk})
+        page=self.client.get(f"/?component={self.component.pk}&priority=high&sort=subject&page=2")
+        header=next(item for item in page.context["table_headers"] if item["key"]=="subject")
+        from urllib.parse import parse_qs
+        params=parse_qs(header["query"])
+        self.assertEqual(params["component"],[str(self.component.pk)])
+        self.assertEqual(params["priority"],["high"])
+        self.assertEqual(params["sort"],["-subject"])
+        self.assertNotIn("page",params)
+        self.assertContains(page,'aria-sort="ascending"')
+        self.assertEqual(self.client.get("/?sort=requester__password").status_code,200)
+
+    def test_priority_sort_uses_requester_priority_for_customers(self):
+        other=workflow.create_ticket(self.customer,self.customer,"Another case",self.component,"Scenario","","",None,"normal")
+        workflow.set_priority_override(self.staff_a,self.ticket.pk,1,"low","Private")
+        self.assertEqual(self.ids("/?sort=priority"),[other.pk,self.ticket.pk])
+        self.client.force_login(self.customer)
+        self.assertEqual(self.ids("/?sort=priority"),[self.ticket.pk,other.pk])
+        self.assertEqual(self.ids("/?sort=-priority"),[other.pk,self.ticket.pk])
+
+    def test_summary_uses_same_queue_and_filters_as_table_and_wait_matches_detail(self):
+        from unittest.mock import patch
+        self.ticket = workflow.claim_ticket(self.staff_a, self.ticket.pk)
+        other = workflow.create_ticket(self.customer,self.customer,"Other queue",self.component,"Scenario","","",None,"low")
+        workflow.claim_ticket(self.staff_b,other.pk)
+        mine = self.client.get('/?queue=mine')
+        self.assertEqual(mine.context['metrics']['needs_response'], mine.context['page_obj'].paginator.count)
+        self.assertEqual(mine.context['metrics']['active'],1)
+        filtered = self.client.get('/?q=Other&priority=low')
+        self.assertEqual(filtered.context['metrics']['needs_response'],1)
+        self.assertEqual(self.client.get('/?q=Nothing matches').context['metrics']['needs_response'],0)
+        now = timezone.now()
+        Ticket.objects.filter(pk=self.ticket.pk).update(unanswered_since=now-timedelta(hours=1,minutes=12))
+        with patch('django.utils.timezone.now',return_value=now):
+            self.assertContains(self.client.get('/?queue=mine'),'1h 12m awaiting reply')
+            self.assertContains(self.client.get(f'/tickets/{self.ticket.pk}/'),'1h 12m awaiting reply')
+        workflow.add_message(self.staff_b,self.ticket.pk,'Checking this now','internal')
+        self.assertEqual(self.client.get('/?queue=mine').context['metrics']['needs_response'],1)
+        workflow.add_message(self.staff_b,self.ticket.pk,'Here is the answer','public')
+        self.assertEqual(self.client.get('/?queue=mine').context['metrics']['needs_response'],0)
+        self.assertContains(self.client.get(f'/tickets/{self.ticket.pk}/'),'Up to date')
