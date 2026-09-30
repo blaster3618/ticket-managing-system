@@ -2,9 +2,8 @@
 from .models import UploadPolicy
 
 FIELDS = ("max_file_mb", "max_files", "max_batch_mb", "max_case_mb", "allowed_types")
-TYPES = [("png", "PNG"), ("jpeg", "JPEG"), ("pdf", "PDF"), ("txt", "Plain text")]
-EXTENSIONS = {"png":[".png"], "jpeg":[".jpg", ".jpeg"], "pdf":[".pdf"], "txt":[".txt"]}
-MIB = 1024 * 1024
+from .file_types import TYPES, EXTENSIONS
+MB = 1_000_000
 
 
 def default_policy():

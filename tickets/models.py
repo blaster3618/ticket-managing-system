@@ -173,7 +173,8 @@ class ExportEvent(models.Model):
 
 
 def default_upload_types():
-    return ["png", "jpeg", "pdf", "txt"]
+    from .file_types import TYPES
+    return [key for key, _ in TYPES]
 
 
 class UploadPolicy(models.Model):

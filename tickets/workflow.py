@@ -6,7 +6,7 @@ from accounts.permissions import is_support
 from .models import Category, Component, ConfigurationEvent, Ticket, TicketEvent, Message
 
 @transaction.atomic
-def create_ticket(actor, requester, subject, component, scenario, expected_result, actual_result, issue_date, requester_priority, category=None, issue_format="plain"):
+def create_ticket(actor, requester, subject, component, scenario, expected_result, actual_result, issue_date, requester_priority, category=None, issue_format="plain", requester_name="", company_name=""):
     # Lock actor and requester in a stable order for concurrent submissions.
     users = {user.pk: user for user in User.objects.select_for_update().filter(pk__in={actor.pk, requester.pk}).order_by("pk")}
     actor, requester = users[actor.pk], users[requester.pk]
@@ -31,7 +31,7 @@ def create_ticket(actor, requester, subject, component, scenario, expected_resul
         try: descriptions[field] = clean_description(value, issue_format, required=field == "scenario")
         except ValidationError as error: raise ValidationError({field: error.messages})
     now = timezone.now()
-    ticket = Ticket(requester=requester, created_by=actor, company=requester.company, requester_name_at_submission=requester.get_full_name().strip(), company_name_at_submission=requester.company.name, subject=subject.strip(), category=category, component=component, issue_format=issue_format, **descriptions, issue_date=issue_date, requester_priority=requester_priority, created_at=now, public_updated_at=now, internal_updated_at=now, unanswered_since=now)
+    ticket = Ticket(requester=requester, created_by=actor, company=requester.company, requester_name_at_submission=requester_name.strip() or requester.get_full_name().strip(), company_name_at_submission=company_name.strip() or requester.company.name, subject=subject.strip(), category=category, component=component, issue_format=issue_format, **descriptions, issue_date=issue_date, requester_priority=requester_priority, created_at=now, public_updated_at=now, internal_updated_at=now, unanswered_since=now)
     ticket.full_clean()
     ticket.save()
     TicketEvent.objects.create(ticket=ticket, actor=actor, kind="created", visibility="public", after={"status": "new", "category_id": ticket.category_id, "component_id": component.pk, "requester_priority": requester_priority})

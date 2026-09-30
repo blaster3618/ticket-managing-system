@@ -257,3 +257,22 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         self.client.force_login(self.staff_a)
         self.assertContains(self.client.get(f"/tickets/{self.ticket.pk}/"), 'data-priority="urgent"', count=1)
         self.assertContains(self.client.get("/"), 'data-priority="urgent"', count=1)
+
+    def test_owner_hidden_from_customer_and_contact_fields_under_more_details(self):
+        from .workflow import claim_ticket
+        claim_ticket(self.staff_a, self.ticket.pk)
+        self.customer.email = "requester@example.test"; self.customer.phone = "0123456789"
+        self.customer.position = "Consultant"; self.customer.department = "Operations"; self.customer.save()
+        for actor in [self.customer, self.staff_a]:
+            self.client.force_login(actor)
+            page = self.client.get(f"/tickets/{self.ticket.pk}/")
+            panel = page.content.decode().split('<aside class="metadata">')[1]
+            more = panel.split('<summary>More details</summary>')[1].split('</details>')[0]
+            for value in ['requester@example.test', '0123456789', 'Consultant', 'Operations', '<dt>Requester</dt>']:
+                self.assertIn(value, more)
+            if actor == self.customer:
+                self.assertNotIn('Staff A', panel)
+                self.assertNotIn('Assigned to', panel)
+                self.assertNotIn('Support contact', panel)
+            else:
+                self.assertIn('Staff A', panel)

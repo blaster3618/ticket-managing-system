@@ -6,6 +6,8 @@ from .models import Category, Component, Ticket
 class TicketForm(forms.Form):
     requester = forms.ModelChoiceField(queryset=User.objects.none())
     issue_format = forms.ChoiceField(choices=[("plain", "Plain text"), ("html", "Formatted")], required=False, initial="plain", widget=forms.HiddenInput)
+    requester_name = forms.CharField(label="Requester", max_length=200, required=False)
+    company_name = forms.CharField(label="Company", max_length=200, required=False)
     subject = forms.CharField(max_length=200)
     category = forms.ModelChoiceField(queryset=Category.objects.filter(active=True))
     component = forms.ModelChoiceField(label="Functional Module", queryset=Component.objects.none(), help_text="SAP Business One area affected")
@@ -108,10 +110,10 @@ class DuplicateForm(VersionedForm):
 class UploadPolicyForm(VersionedForm):
     from .upload_policies import TYPES
     allowed_types = forms.MultipleChoiceField(label="Allowed file types", choices=TYPES, widget=forms.CheckboxSelectMultiple)
-    max_file_mb = forms.IntegerField(label="Maximum file size (MiB)", min_value=1, max_value=100)
+    max_file_mb = forms.IntegerField(label="Maximum file size (MB)", min_value=1, max_value=100)
     max_files = forms.IntegerField(label="Files per submission / message", min_value=1, max_value=20)
-    max_batch_mb = forms.IntegerField(label="Total per submission / message (MiB)", min_value=1, max_value=500)
-    max_case_mb = forms.IntegerField(label="Total storage per case (MiB)", min_value=0, max_value=10240, help_text="0 means no case quota. Existing files are kept.")
+    max_batch_mb = forms.IntegerField(label="Total per submission / message (MB)", min_value=1, max_value=500)
+    max_case_mb = forms.IntegerField(label="Total storage per case (MB)", min_value=0, max_value=10240, help_text="0 means no case quota. Existing files are kept.")
 
     def clean(self):
         data = super().clean()

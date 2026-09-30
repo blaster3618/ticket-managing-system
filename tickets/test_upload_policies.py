@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from accounts.models import User
 from .models import Attachment, ConfigurationEvent, UploadPolicy
 from .test_workflow import WorkflowFixture
-from .upload_policies import effective_policy, policy_values, default_policy, save_policy, MIB
+from .upload_policies import effective_policy, policy_values, default_policy, save_policy, MB
 from .attachments import upload_attachment
 from .workflow import add_message
 
@@ -53,7 +53,7 @@ class UploadPolicyTests(WorkflowFixture, TestCase):
         self.assertEqual(self.client.post(self.case_url,data).status_code,409)
         self.client.force_login(self.customer)
         page=self.client.get(f'/tickets/{self.ticket.pk}/')
-        self.assertContains(page,'Up to 6 files, 4 MiB each')
+        self.assertContains(page,'Up to 6 files, 4 MB each')
         self.assertNotContains(page,'Larger diagnostic files')
         self.assertNotContains(page,'Upload &amp; Storage Policies')
         self.client.force_login(self.staff_b)
@@ -75,18 +75,18 @@ class UploadPolicyTests(WorkflowFixture, TestCase):
     def test_effective_limits_cover_type_size_count_batch_and_case_storage(self):
         save_policy(self.staff_a,self.data(max_file_mb=1,max_files=2,max_batch_mb=1,max_case_mb=2,allowed_types=['txt']),self.ticket.pk)
         with patch('tickets.attachments.scan_file',return_value='approved'):
-            with self.assertRaises(ValidationError):upload_attachment(self.customer,self.ticket.pk,None,self.file(MIB+1))
+            with self.assertRaises(ValidationError):upload_attachment(self.customer,self.ticket.pk,None,self.file(MB+1))
             with self.assertRaises(ValidationError):upload_attachment(self.customer,self.ticket.pk,None,SimpleUploadedFile('x.png',b'png',content_type='image/png'))
-            item=upload_attachment(self.customer,self.ticket.pk,None,self.file(MIB))
+            item=upload_attachment(self.customer,self.ticket.pk,None,self.file(MB))
             with self.assertRaises(ValidationError):upload_attachment(self.customer,self.ticket.pk,None,self.file())
             message=add_message(self.staff_a,self.ticket.pk,'Internal','internal')
-            upload_attachment(self.staff_a,self.ticket.pk,message.pk,self.file(MIB))
+            upload_attachment(self.staff_a,self.ticket.pk,message.pk,self.file(MB))
             another=add_message(self.customer,self.ticket.pk,'More','public')
             with self.assertRaises(ValidationError):upload_attachment(self.customer,self.ticket.pk,another.pk,self.file())
             self.assertEqual(self.ticket.attachments.count(),2)
             self.client.force_login(self.customer)
             response=self.client.get(f'/attachments/{item.pk}/download/')
-            self.assertEqual(response.status_code,200);self.assertEqual(len(b"".join(response.streaming_content)),MIB)
+            self.assertEqual(response.status_code,200);self.assertEqual(len(b"".join(response.streaming_content)),MB)
         # Failed or rejected bytes do not consume the quota.
         Attachment.objects.filter(ticket=self.ticket).update(scan_status='rejected')
         with patch('tickets.attachments.scan_file',return_value='scan_failed'):
@@ -98,7 +98,7 @@ class UploadPolicyTests(WorkflowFixture, TestCase):
         save_policy(self.admin,{**self.defaults,'allowed_types':['txt'],'max_file_mb':3})
         self.client.force_login(self.customer)
         page=self.client.get('/tickets/new/')
-        self.assertContains(page,'accept=".txt"');self.assertContains(page,'3 MiB each')
+        self.assertContains(page,'accept=".txt,.log"');self.assertContains(page,'3 MB each')
         save_policy(self.staff_a,self.data(max_files=6),self.ticket.pk)
         with patch('tickets.attachments.scan_file',return_value='approved'):
             response=self.client.post(f'/tickets/{self.ticket.pk}/attachments/',{'files':[self.file() for _ in range(6)]})

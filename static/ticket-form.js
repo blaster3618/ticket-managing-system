@@ -5,11 +5,17 @@
     const people = JSON.parse(document.getElementById('requester-details').textContent);
     const update = () => {
       const person = people[requester.value];
-      document.getElementById('requester-name').textContent = person?.name || 'Choose a customer';
-      document.getElementById('requester-company').textContent = person?.company || 'Company not configured';
+      document.getElementById('id_requester_name').value = person?.name || '';
+      document.getElementById('id_company_name').value = person?.company || '';
     };
-    requester.addEventListener('change', update); update();
+    requester.addEventListener('change', update);
   }
+  document.querySelectorAll('[data-edit-field]').forEach(button => {
+    const input = document.getElementById(button.dataset.editField);
+    input.readOnly = true; button.hidden = false;
+    button.addEventListener('click', () => { input.readOnly = false; input.focus(); input.select(); });
+    input.addEventListener('blur', () => { input.readOnly = true; });
+  });
   const bar = document.getElementById('description-tabs');
   if (!bar) return;
   const tabs = [...bar.querySelectorAll('[role="tab"]')];

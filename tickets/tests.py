@@ -139,3 +139,21 @@ class TicketCreationTests(TestCase):
         self.assertEqual(len(response.context["page_obj"]), 25)
         self.assertEqual(len(self.client.get("/?page=2").context["page_obj"]), 2)
         self.assertEqual(Ticket.objects.count(), 27)
+
+    def test_editable_identity_is_a_ticket_snapshot_not_an_account_change(self):
+        from .models import Ticket
+        response = self.client.post("/tickets/new/", self.form_data(requester_name="On-site contact", company_name="Acme branch", requester=self.peer.pk), HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(response.status_code, 200)
+        ticket = Ticket.objects.get()
+        self.assertEqual(response.json()["redirect"], f"/tickets/{ticket.pk}/")
+        self.assertEqual(ticket.requester_id, self.customer.pk)
+        self.assertEqual(ticket.company_id, self.company.pk)
+        self.assertEqual(ticket.requester_name_at_submission, "On-site contact")
+        self.assertEqual(ticket.company_name_at_submission, "Acme branch")
+        self.customer.refresh_from_db(); self.company.refresh_from_db()
+        self.assertEqual(self.customer.first_name, "Alice"); self.assertEqual(self.company.name, "Acme")
+        self.client.force_login(self.peer)
+        self.assertEqual(self.client.get(f"/tickets/{ticket.pk}/").status_code, 404)
+        self.client.force_login(self.customer)
+        page = self.client.post("/tickets/new/", self.form_data(requester_name="Keep my edit", company_name="Keep company", subject=""))
+        self.assertContains(page, 'value="Keep my edit"'); self.assertContains(page, 'value="Keep company"')

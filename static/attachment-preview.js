@@ -24,12 +24,16 @@
         if (!response.ok || !response.headers.get('content-type')?.startsWith('text/plain')) throw new Error();
         const pre = document.createElement('pre'); pre.textContent = await response.text(); body.replaceChildren(pre);
       } catch (error) { if (error.name !== 'AbortError') body.textContent = 'Preview unavailable. Close and try downloading the file.'; }
-    } else {
+    } else if (['image/png','image/jpeg','image/gif','image/webp','image/bmp','application/pdf'].includes(link.dataset.type)) {
       const media = document.createElement(link.dataset.type.startsWith('image/') ? 'img' : 'iframe');
       if (media.tagName === 'IMG') { media.alt = link.dataset.name; media.addEventListener('error', () => { body.textContent = 'Preview unavailable. Close and try downloading the file.'; }); }
       else media.title = link.dataset.name;
       media.src = link.href; body.replaceChildren(media);
       if (media.tagName === 'IFRAME') { const fallback = document.createElement('a'); fallback.href = link.href; fallback.target = '_blank'; fallback.rel = 'noopener'; fallback.textContent = 'Open PDF in a new tab'; body.append(fallback); }
+    } else {
+      body.textContent = 'Download this file to view it in its application.';
+      const download = document.createElement('a'); download.href = link.dataset.download;
+      download.className = 'button secondary'; download.textContent = 'Download file'; body.append(download);
     }
   });
 })();

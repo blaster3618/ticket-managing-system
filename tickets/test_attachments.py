@@ -115,5 +115,42 @@ class AttachmentTests(WorkflowFixture,TestCase):
         with override_settings(CLAMAV_DATABASE=""):
             with patch("tickets.attachments.subprocess.run",side_effect=subprocess.TimeoutExpired("clamscan",60)):
                 self.assertEqual(scan_file(Path(self.temp.name)/"file"),"scan_failed")
-            with patch("tickets.attachments.subprocess.run",return_value=subprocess.CompletedProcess([],2)):
+            with patch("tickets.attachments.subprocess.run",return_value=subprocess.CompletedProcess([],2)) as run:
                 self.assertEqual(scan_file(Path(self.temp.name)/"file"),"scan_failed")
+                self.assertIn("--alert-encrypted=yes",run.call_args.args[0])
+                self.assertIn("--alert-exceeds-max=yes",run.call_args.args[0])
+
+    def test_common_formats_mb_boundary_and_safe_preview_fallback(self):
+        import zipfile
+        from .attachments import validate_file, upload_attachment
+        from .upload_policies import effective_policy, MB
+        from PIL import Image
+        files = [("report.csv", b"id,value\n1,42", "text/csv"), ("trace.log", b"Request failed", "text/plain"), ("data.json", b'{"id":1}', "application/json"), ("report.rtf", b"{\\rtf1 sample}", "application/rtf")]
+        for extension, member in [("zip", "trace.log"), ("docx", "word/document.xml"), ("xlsx", "xl/workbook.xml"), ("pptx", "ppt/presentation.xml"), ("odt", "content.xml")]:
+            archive = io.BytesIO()
+            with zipfile.ZipFile(archive, 'w') as output: output.writestr(member, 'sample')
+            files.append((f"sample.{extension}", archive.getvalue(), "application/octet-stream"))
+        for fmt in ["GIF", "WEBP", "BMP", "TIFF"]:
+            output=io.BytesIO(); Image.new("RGB",(2,2)).save(output,format=fmt)
+            files.append((f"image.{fmt.lower()}",output.getvalue(),f"image/{fmt.lower()}"))
+        for name, data, mime in files:
+            with self.subTest(name=name): self.assertEqual(validate_file(SimpleUploadedFile(name,data,content_type=mime))[2],data)
+        policy = {**effective_policy(), "max_file_mb":1}
+        self.assertEqual(len(validate_file(SimpleUploadedFile('limit.txt',b'x'*MB,content_type='text/plain'),policy)[2]),MB)
+        with self.assertRaises(ValidationError):validate_file(SimpleUploadedFile('large.txt',b'x'*(MB+1),content_type='text/plain'),policy)
+        for name, data in [('fake.docx',b'not a zip'),('fake.doc',b'not office'),('bad.mp4',b'not media'),('code.exe',b'MZ')]:
+            with self.assertRaises(ValidationError):validate_file(SimpleUploadedFile(name,data,content_type='application/octet-stream'))
+        with patch('tickets.attachments.scan_file',return_value='approved'):
+            item=upload_attachment(self.customer,self.ticket.pk,None,SimpleUploadedFile('report.csv',b'a,b',content_type='text/csv'))
+        self.client.force_login(self.customer)
+        preview=self.client.get(f'/attachments/{item.pk}/preview/')
+        self.assertIn('attachment;',preview['Content-Disposition']); b''.join(preview.streaming_content)
+
+    def test_ajax_upload_and_reply_return_location_without_consuming_feedback(self):
+        self.client.force_login(self.customer)
+        with patch('tickets.attachments.scan_file',return_value='approved'):
+            for path, data in [(f'/tickets/{self.ticket.pk}/attachments/', {}), (f'/tickets/{self.ticket.pk}/messages/', {'body':'Here are logs','visibility':'public'})]:
+                response=self.client.post(path,{**data,'files':SimpleUploadedFile('diagnostic.log',b'details',content_type='text/plain')},HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.json()['redirect'],f'/tickets/{self.ticket.pk}/')
+                self.assertContains(self.client.get(response.json()['redirect']), 'Ready')

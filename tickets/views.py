@@ -8,11 +8,13 @@ from django.db.models import Q, Count
 from django.views.decorators.http import require_POST
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.shortcuts import get_object_or_404, redirect, render
+from django.http import JsonResponse
+from django.urls import reverse
 from accounts.models import User
 from accounts.permissions import is_support
 from .forms import ComponentForm, TicketForm, ClassificationForm, PriorityOverrideForm, HandoverForm, MessageForm, TransitionForm, DuplicateForm
 from .models import Category, Component, Ticket
-from .upload_policies import effective_policy, MIB
+from .upload_policies import effective_policy, MB
 from .permissions import visible_messages, visible_tickets
 from .workflow import create_ticket, save_component, claim_ticket, update_ticket, set_priority_override, reassign_ticket, add_message, transition_ticket, close_duplicate
 
@@ -57,6 +59,8 @@ def ticket_create(request):
         requester = next((user for user in customers if str(user.pk) == selected), None)
         if selected is None and request.method == "GET": requester = next(iter(customers), None)
         form.initial["requester"] = requester
+    if request.method == "GET" and requester:
+        form.initial.update(requester_name=requester.get_full_name(), company_name=str(requester.company or ""))
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data.copy()
         data["requester"] = data.get("requester", request.user)
@@ -67,7 +71,7 @@ def ticket_create(request):
         else:
             messages.success(request, f"{ticket.reference} saved. Your support team can now review it.")
             save_uploads(request,ticket.pk,None)
-            return redirect("ticket_detail", ticket_id=ticket.pk)
+            return upload_response(request, ticket.pk)
     return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "upload_policy":effective_policy(), "requester_details": {str(user.pk): {"name": user.get_full_name() or user.username, "company": str(user.company or "Company not configured")} for user in customers}})
 
 def add_form_errors(form, error):
@@ -159,7 +163,7 @@ def message_create(request,ticket_id):
         except ValidationError as error:form.add_error(None,error)
         else:
             save_uploads(request,ticket_id,message.pk)
-            return redirect("ticket_detail",ticket_id=ticket_id)
+            return upload_response(request, ticket_id)
     return detail_response(request,ticket,{"note_form" if visibility=="internal" else "reply_form":form},status=400)
 
 @login_required
@@ -188,11 +192,17 @@ def ticket_duplicate(request,ticket_id):
 
 
 
+def upload_response(request, ticket_id):
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse({"redirect":reverse("ticket_detail", kwargs={"ticket_id":ticket_id})})
+    return redirect("ticket_detail", ticket_id=ticket_id)
+
+
 def save_uploads(request,ticket_id,message_id):
     files=request.FILES.getlist("files")
     policy = effective_policy(get_object_or_404(visible_tickets(request.user), pk=ticket_id))
-    if len(files)>policy["max_files"] or sum(item.size for item in files)>policy["max_batch_mb"]*MIB:
-        messages.error(request,f'Your ticket/message is saved. Upload at most {policy["max_files"]} files and {policy["max_batch_mb"]} MiB; no files from this batch were uploaded.')
+    if len(files)>policy["max_files"] or sum(item.size for item in files)>policy["max_batch_mb"]*MB:
+        messages.error(request,f'Your ticket/message is saved. Upload at most {policy["max_files"]} files and {policy["max_batch_mb"]} MB; no files from this batch were uploaded.')
         return
     for uploaded in files:
         try:
@@ -215,7 +225,7 @@ def attachment_upload(request,ticket_id):
         if not parent:raise PermissionDenied
         message_id=parent.pk
     save_uploads(request,ticket_id,message_id)
-    return redirect("ticket_detail",ticket_id=ticket_id)
+    return upload_response(request, ticket_id)
 
 @login_required
 def attachment_download(request,attachment_id):
