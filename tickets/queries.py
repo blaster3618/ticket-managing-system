@@ -1,7 +1,7 @@
-from django.db.models import Q, Case, When, Value, IntegerField, F
+from django.db.models import Q, Case, When, Value, IntegerField, F, Exists, OuterRef
 from django.db.models.functions import Coalesce, Lower
 from accounts.permissions import is_support
-from .models import Ticket
+from .models import Ticket, Message
 from .permissions import visible_tickets
 
 QUEUES = [("all","All cases"),("active","All active"),("unassigned","Unassigned"),("mine","My cases"),("needs_response","Needs response"),("waiting","Waiting"),("completed","Completed")]
@@ -15,7 +15,12 @@ def filtered_tickets(user,filters):
         tickets = tickets.filter(archived_at__isnull=not (support and filters.get("queue") == "archived"))
     query=filters.get("q","").strip()[:200]
     if query:
-        match=Q(subject__icontains=query) | Q(requester_name_at_submission__icontains=query)
+        replies = Message.objects.filter(ticket_id=OuterRef("pk"), body__icontains=query)
+        if not support: replies = replies.filter(visibility="public")
+        tickets = tickets.alias(content_match=Exists(replies))
+        match=(Q(subject__icontains=query) | Q(requester_name_at_submission__icontains=query) |
+               Q(company_name_at_submission__icontains=query) | Q(scenario__icontains=query) |
+               Q(expected_result__icontains=query) | Q(actual_result__icontains=query) | Q(content_match=True))
         ref=query.upper().removeprefix("TKT-")
         if ref.isdecimal() and len(ref)<=18:match|=Q(pk=int(ref))
         tickets=tickets.filter(match)

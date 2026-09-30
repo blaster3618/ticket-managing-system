@@ -57,6 +57,15 @@ class VersionedForm(forms.Form):
 
     expected_version = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
 
+class CaseDetailsForm(VersionedForm):
+    requester_name = forms.CharField(label="Requester", max_length=301)
+    company_name = forms.CharField(label="Company", max_length=200)
+    email = forms.EmailField(label="Email", required=False)
+    phone = forms.CharField(label="Contact number", max_length=50, required=False, widget=forms.TextInput(attrs={"type":"tel"}))
+    position = forms.CharField(max_length=100, required=False)
+    department = forms.CharField(max_length=100, required=False)
+    issue_date = forms.DateField(required=False, widget=forms.DateInput(attrs={"type":"date"}))
+
 class ClassificationForm(VersionedForm):
     category = forms.ModelChoiceField(queryset=Category.objects.filter(active=True))
     component = forms.ModelChoiceField(label="Functional Module", queryset=Component.objects.none())

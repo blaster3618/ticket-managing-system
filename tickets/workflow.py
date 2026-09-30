@@ -359,3 +359,25 @@ def delete_ticket(actor, ticket_id, expected_version, confirmation):
             except OSError:
                 logging.getLogger(__name__).exception("Private attachment cleanup failed; cleanup_attachments will retry")
     transaction.on_commit(remove_files)
+
+
+@transaction.atomic
+def update_case_details(actor, ticket_id, **data):
+    actor, ticket = _case_actor(actor, ticket_id)
+    from .forms import CaseDetailsForm
+    form = CaseDetailsForm(data)
+    if not form.is_valid():
+        raise ValidationError(form.errors)
+    values = form.cleaned_data
+    if ticket.version != values.pop("expected_version"):
+        raise ValidationError("This case changed. Reload it before saving; your input is kept.")
+    before = {"requester_name":ticket.requester_name_at_submission, "company_name":ticket.company_name_at_submission,
+              "issue_date":ticket.issue_date.isoformat() if ticket.issue_date else None,
+              **{field:getattr(ticket, "contact_"+field) for field in ["email","phone","position","department"]}}
+    ticket.requester_name_at_submission = values["requester_name"]
+    ticket.company_name_at_submission = values["company_name"]
+    ticket.issue_date = values["issue_date"]
+    ticket.contact_details = {field:values[field] for field in ["email","phone","position","department"]}
+    ticket.save(update_fields=["requester_name_at_submission", "company_name_at_submission", "issue_date", "contact_details"])
+    after = {**values, "issue_date":ticket.issue_date.isoformat() if ticket.issue_date else None}
+    return _record_change(ticket, actor, "details_updated", before, after, public=True)

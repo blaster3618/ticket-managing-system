@@ -207,3 +207,9 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
  .queue-page .case-table td.empty{grid-column:1/-1}.queue-page .case-table td:last-child{font-size:.75rem}
 }
 @media(max-width:520px){.attachment-card{align-items:flex-start;flex-direction:column;gap:4px}.attachment-actions{gap:16px}.attachment-actions a,.attachment-actions button,.selected-files button{min-height:44px}.case .metadata .case-details dl{grid-template-columns:minmax(70px,.7fr) minmax(0,1.3fr)}}
+
+/* Case identity pairs share a row when there is room, and stack on phones. */
+.ticket-create .editable-identity{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 20px;padding:12px 16px}
+.editable-identity>.helptext{grid-column:1/-1;margin:0}.editable-identity .identity-field{min-width:0}.editable-identity .identity-field label{margin-bottom:2px}
+.case-details-form .grid{gap:12px 18px}.case-details-form .field{margin:0}
+@media(max-width:520px){.ticket-create .editable-identity,.case-details-form .grid{grid-template-columns:minmax(0,1fr)}}

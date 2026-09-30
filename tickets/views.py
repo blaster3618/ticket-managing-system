@@ -93,6 +93,10 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
     context["case_attachments"] = by_message.get(None, [])
     for entry in context["conversation"]:
         entry.display_attachments = by_message.get(entry.pk, [])
+    from .forms import CaseDetailsForm
+    context["details_form"] = CaseDetailsForm(initial={"expected_version":ticket.version,
+        "requester_name":ticket.requester_name_at_submission, "company_name":ticket.company_name_at_submission,
+        "issue_date":ticket.issue_date, **{field:getattr(ticket, "contact_"+field) for field in ["email","phone","position","department"]}})
     context.update(bound_forms or {})
     if support:
         from .forms import CaseUploadPolicyForm
@@ -380,3 +384,22 @@ def ticket_retention(request, ticket_id, action):
         return detail_response(request, ticket, action_error=message, status=409)
     messages.success(request, "Case permanently deleted." if action == "delete" else "Case restored." if action == "restore" else "Case archived.")
     return redirect("home")
+
+
+@login_required
+@require_POST
+def ticket_details_edit(request, ticket_id):
+    ticket = get_object_or_404(visible_tickets(request.user), pk=ticket_id)
+    from .forms import CaseDetailsForm
+    from .workflow import update_case_details
+    form = CaseDetailsForm(request.POST)
+    if form.is_valid():
+        try:
+            update_case_details(request.user, ticket_id, **form.cleaned_data)
+        except ValidationError as error:
+            if hasattr(error, "error_dict"): add_form_errors(form, error)
+            else: form.add_error(None, error)
+        else:
+            messages.success(request, "Case details updated.")
+            return redirect("ticket_detail", ticket_id=ticket_id)
+    return detail_response(request, ticket, {"details_form":form}, status=409)
