@@ -90,3 +90,7 @@ Verification: 91 Django tests passed; after a final MIME compatibility change, t
 ## Inline case upload policies — 2026-09-30
 
 Upload & Storage Policies now expands inside the case right panel like classification and internal priority. It reuses the existing policy form, with matching fields/buttons and a collapsible file-type list. Save and Restore return to the conversation; invalid or stale submissions preserve the draft in the expanded panel. Admin defaults retain their separate Settings page. Verified with 22 focused Django tests and browser checks for staff/admin/customer access, keyboard expansion, matching styles, retained validation drafts and 320–1440px modal layouts.
+
+The case-panel policy action now opens a separate native dialog above the conversation. It has its own heading/Close control, responsive two-column fields, keyboard focus trapping and Escape dismissal. Closing/reopening preserves the policy draft; validation errors reopen the box automatically. The existing inline form remains available without JavaScript.
+
+Verification for the separate box: 17 Edge checks passed across Staff/Admin/Customer, including keyboard opening, Escape/focus restoration without closing the parent case, draft retention, validation reopening, direct case pages and 320–1440px layouts. JavaScript syntax and patch checks pass.
