@@ -32,6 +32,16 @@ class PortalUserCreationForm(PortalRoleMixin,AdminUserCreationForm):
         model=User
 
 
+COMMON_TIME_ZONES = [
+    ("Universal", [("UTC", "UTC")]),
+    ("Asia", [("Asia/Kuala_Lumpur", "Kuala Lumpur"), ("Asia/Singapore", "Singapore"), ("Asia/Bangkok", "Bangkok"), ("Asia/Jakarta", "Jakarta"), ("Asia/Manila", "Manila"), ("Asia/Hong_Kong", "Hong Kong"), ("Asia/Shanghai", "Shanghai / Beijing"), ("Asia/Tokyo", "Tokyo"), ("Asia/Seoul", "Seoul"), ("Asia/Kolkata", "New Delhi / Mumbai"), ("Asia/Dubai", "Dubai"), ("Asia/Riyadh", "Riyadh")]),
+    ("Europe", [("Europe/London", "London"), ("Europe/Paris", "Paris"), ("Europe/Berlin", "Berlin"), ("Europe/Madrid", "Madrid"), ("Europe/Rome", "Rome"), ("Europe/Istanbul", "Istanbul"), ("Europe/Moscow", "Moscow")]),
+    ("Africa", [("Africa/Cairo", "Cairo"), ("Africa/Lagos", "Lagos"), ("Africa/Nairobi", "Nairobi"), ("Africa/Johannesburg", "Johannesburg")]),
+    ("North America", [("America/New_York", "New York / Eastern"), ("America/Chicago", "Chicago / Central"), ("America/Denver", "Denver / Mountain"), ("America/Los_Angeles", "Los Angeles / Pacific"), ("America/Toronto", "Toronto"), ("America/Vancouver", "Vancouver"), ("America/Mexico_City", "Mexico City")]),
+    ("South America", [("America/Sao_Paulo", "São Paulo"), ("America/Argentina/Buenos_Aires", "Buenos Aires"), ("America/Bogota", "Bogotá")]),
+    ("Oceania / Pacific", [("Australia/Sydney", "Sydney"), ("Australia/Melbourne", "Melbourne"), ("Australia/Brisbane", "Brisbane"), ("Australia/Perth", "Perth"), ("Pacific/Auckland", "Auckland"), ("Pacific/Honolulu", "Honolulu")]),
+]
+
 class ProfileForm(forms.ModelForm):
     first_name = forms.CharField(max_length=150, label="First name")
     class Meta:
@@ -41,13 +51,23 @@ class ProfileForm(forms.ModelForm):
         widgets = {"phone":forms.TextInput(attrs={"type":"tel", "autocomplete":"tel"})}
 
     def __init__(self, *args, **kwargs):
-        from zoneinfo import available_timezones
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
         super().__init__(*args, **kwargs)
         self.fields["font_size"].required = False
         self.fields["font_size"].help_text = "Scales text across the portal. Preview before saving."
         self.fields["font_family"].required = False
         self.fields["font_family"].help_text = "Applies to your portal and default writing font."
-        self.fields["time_zone"] = forms.ChoiceField(label="Time zone", choices=[(zone, zone.replace("_", " ")) for zone in sorted(available_timezones())], help_text="Dates and times in the portal use this zone. Exports remain in UTC.")
+        choices = list(COMMON_TIME_ZONES)
+        current = self.instance.time_zone or "Asia/Kuala_Lumpur"
+        if current not in {value for _, zones in choices for value, _ in zones}:
+            try:
+                ZoneInfo(current)
+            except (ZoneInfoNotFoundError, ValueError):
+                current = "Asia/Kuala_Lumpur"
+            else:
+                choices.append(("Current saved setting", [(current, current.replace("_", " "))]))
+        self.initial["time_zone"] = current
+        self.fields["time_zone"] = forms.ChoiceField(label="Time zone / region", choices=choices, help_text="Major cities grouped by region. Daylight saving adjusts automatically. Exports remain in UTC.")
 
     def clean_font_family(self):
         return self.cleaned_data["font_family"] or self.instance.font_family or "system"

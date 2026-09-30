@@ -181,3 +181,19 @@ class ProfileSettingsTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.font_size, 16)
         self.assertEqual(self.user.first_name, "Requester")
+
+    def test_timezone_menu_is_curated_and_preserves_only_own_saved_exception(self):
+        from zoneinfo import ZoneInfo
+        from .forms import ProfileForm, COMMON_TIME_ZONES
+        zones = {value for _, cities in COMMON_TIME_ZONES for value, _ in cities}
+        self.assertLess(len(zones), 50)
+        for zone in zones:
+            ZoneInfo(zone)
+        self.assertIn("Asia/Kuala_Lumpur", zones)
+        self.assertNotIn("Asia/Kuching", zones)
+        self.user.time_zone = "Asia/Kuching"
+        form = ProfileForm(instance=self.user)
+        self.assertIn("Asia/Kuching", {value for _, cities in form.fields["time_zone"].choices for value, _ in cities})
+        other = ProfileForm(instance=self.other)
+        self.assertNotIn("Asia/Kuching", {value for _, cities in other.fields["time_zone"].choices for value, _ in cities})
+        self.assertEqual(other.initial["time_zone"], "Asia/Kuala_Lumpur")

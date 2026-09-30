@@ -309,3 +309,37 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         page = self.client.get(f"/tickets/{self.ticket.pk}/")
         for action in ["policy", "classification", "priority", "handover", "duplicate"]:
             self.assertNotContains(page, f'data-case-action="{action}"')
+
+
+class NewTicketContactTests(WorkflowFixture, TestCase):
+    def setUp(self):
+        self.make_fixture()
+
+    def test_create_contact_details_are_case_specific_and_validate_email(self):
+        from datetime import date
+        self.customer.email = "account@example.test"
+        self.customer.phone = "+60 82 123456"
+        self.customer.save()
+        original = (self.customer.get_full_name(), self.customer.email, self.customer.phone)
+        data = {"requester":self.customer.pk, "requester_name":"Case contact", "company_name":"Case company", "email":"case@example.test", "phone":"+60 12 7778888", "position":"Manager", "department":"Finance", "issue_date":"2026-09-29", "subject":"Contact snapshot", "category":self.category.pk, "component":self.component.pk, "requester_priority":"normal", "scenario":"Issue description", "expected_result":"", "actual_result":"", "created_at":"2000-01-01"}
+        for actor in [self.customer, self.staff_a]:
+            self.client.force_login(actor)
+            page = self.client.get("/tickets/new/")
+            self.assertEqual(page.context["form"].initial["email"], self.customer.email)
+            if actor == self.staff_a:
+                self.assertEqual(page.context["requester_details"][str(self.customer.pk)]["phone"], self.customer.phone)
+            count = Ticket.objects.count()
+            bad = self.client.post("/tickets/new/", {**data,"email":"invalid"})
+            self.assertIn("email", bad.context["form"].errors)
+            self.assertEqual(Ticket.objects.count(), count)
+            response = self.client.post("/tickets/new/", data)
+            self.assertEqual(response.status_code, 302)
+            ticket = Ticket.objects.latest("pk")
+            self.assertEqual(ticket.requester_id, self.customer.pk)
+            self.assertEqual(ticket.requester_name_at_submission, "Case contact")
+            self.assertEqual(ticket.company_name_at_submission, "Case company")
+            self.assertEqual(ticket.contact_details, {key:data[key] for key in ["email","phone","position","department"]})
+            self.assertEqual(ticket.issue_date, date(2026,9,29))
+            self.assertNotEqual(ticket.created_at.year, 2000)
+        self.customer.refresh_from_db()
+        self.assertEqual((self.customer.get_full_name(), self.customer.email, self.customer.phone), original)

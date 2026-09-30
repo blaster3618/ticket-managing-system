@@ -61,10 +61,12 @@ def ticket_create(request):
         if selected is None and request.method == "GET": requester = next(iter(customers), None)
         form.initial["requester"] = requester
     if request.method == "GET" and requester:
-        form.initial.update(requester_name=requester.get_full_name(), company_name=str(requester.company or ""))
+        form.initial.update(requester_name=requester.get_full_name(), company_name=str(requester.company or ""), **{field:getattr(requester,field) for field in ["email","phone","position","department"]})
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data.copy()
         data["requester"] = data.get("requester", request.user)
+        for field in ["email","phone","position","department"]:
+            if field not in request.POST: data[field] = None
         try:
             ticket = create_ticket(actor=request.user, **data)
         except ValidationError as error:
@@ -73,7 +75,7 @@ def ticket_create(request):
             messages.success(request, f"{ticket.reference} saved. Your support team can now review it.")
             if request.FILES: save_uploads(request,ticket.pk,None)
             return upload_response(request, ticket.pk)
-    return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "upload_policy":effective_policy(), "requester_details": {str(user.pk): {"name": user.get_full_name() or user.username, "company": str(user.company or "Company not configured")} for user in customers}})
+    return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "upload_policy":effective_policy(), "requester_details": {str(user.pk): {"name": user.get_full_name() or user.username, "company": str(user.company or "Company not configured"), **{field:getattr(user,field) for field in ["email","phone","position","department"]}} for user in customers}})
 
 def add_form_errors(form, error):
     for field, errors in error.error_dict.items():

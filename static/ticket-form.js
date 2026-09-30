@@ -7,15 +7,39 @@
       const person = people[requester.value];
       document.getElementById('id_requester_name').value = person?.name || '';
       document.getElementById('id_company_name').value = person?.company || '';
+      for (const key of ['email','phone','position','department']) document.getElementById('id_'+key).value = person?.[key] || '';
+      updateSummary();
     };
     requester.addEventListener('change', update);
   }
-  document.querySelectorAll('[data-edit-field]').forEach(button => {
-    const input = document.getElementById(button.dataset.editField);
-    input.readOnly = true; button.hidden = false;
-    button.addEventListener('click', () => { input.readOnly = false; input.focus(); input.select(); });
-    input.addEventListener('blur', () => { input.readOnly = true; });
-  });
+  const fields = document.getElementById('create-contact-fields');
+  const inputs = [...fields.querySelectorAll('input')];
+  const summary = document.querySelector('.create-identity-summary');
+  const edit = document.getElementById('edit-create-details');
+  const dialog = document.createElement('dialog');
+  dialog.id='create-details-dialog'; dialog.className='case-policy-dialog'; dialog.setAttribute('aria-labelledby','create-details-title');
+  const header=document.createElement('header'), title=document.createElement('h2');
+  title.id='create-details-title';title.textContent='Requester details';
+  const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='Cancel';
+  header.append(title,cancel);
+  const body=document.createElement('div');body.className='policy-dialog-body';
+  fields.querySelector('h3').hidden=true;body.append(fields);
+  const done=document.createElement('button');done.type='button';done.textContent='Apply details';
+  const actions=document.createElement('div');actions.className='actions';actions.append(done);body.append(actions);
+  dialog.append(header,body);form.append(dialog);summary.hidden=false;
+  let snapshot=[],applied=false;
+  function updateSummary(){
+    summary.querySelectorAll('[data-contact-summary]').forEach(item=>{item.textContent=document.getElementById('id_'+item.dataset.contactSummary).value || 'Not provided';});
+  }
+  const open = () => { if(dialog.open)return; snapshot=inputs.map(input=>input.value);applied=false;dialog.showModal(); };
+  edit.addEventListener('click',open);
+  cancel.addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('close',()=>{if(!applied)inputs.forEach((input,i)=>input.value=snapshot[i]);updateSummary();edit.focus();});
+  done.addEventListener('click',()=>{const invalid=inputs.find(input=>!input.checkValidity());if(invalid){invalid.reportValidity();return;}applied=true;dialog.close();});
+  inputs.forEach(input=>input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();done.click();}}));
+  form.addEventListener('invalid',event=>{if(fields.contains(event.target))open();},true);
+  updateSummary();
+  if(fields.querySelector('.errorlist'))open();
   const bar = document.getElementById('description-tabs');
   if (!bar) return;
   const tabs = [...bar.querySelectorAll('[role="tab"]')];
