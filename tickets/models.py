@@ -82,7 +82,14 @@ class Ticket(models.Model):
         return max(0,(timezone.now()-self.created_at).total_seconds()/3600)
     @property
     def response_wait_hours(self):
-        return None if self.unanswered_since is None else max(0,(timezone.now()-self.unanswered_since).total_seconds()/3600)
+        return None if self.unanswered_since is None or self.status in {self.Status.RESOLVED, self.Status.CLOSED} else max(0,(timezone.now()-self.unanswered_since).total_seconds()/3600)
+    @property
+    def response_wait_label(self):
+        hours = self.response_wait_hours
+        if hours is None: return "Up to date"
+        minutes = int(hours * 60)
+        duration = f"{minutes // 60}h {minutes % 60}m" if minutes >= 60 else f"{minutes}m" if minutes else "Under 1m"
+        return f"{duration} awaiting reply"
     @property
     def reference(self):
         return f"TKT-{self.pk:06d}"

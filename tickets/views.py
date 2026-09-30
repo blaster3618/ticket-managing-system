@@ -24,7 +24,7 @@ def ticket_list(request):
     filters={key:request.GET.get(key,"") for key in FILTER_KEYS}
     tickets=filtered_tickets(request.user,filters)
     page=Paginator(tickets,25).get_page(request.GET.get("page"))
-    metrics=visible_tickets(request.user).aggregate(active=Count("id",filter=~Q(status__in=["resolved","closed"])),needs_response=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(unanswered_since__isnull=False)),unassigned=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(owner__isnull=True)),waiting=Count("id",filter=Q(status="waiting_requester")),completed=Count("id",filter=Q(status__in=["resolved","closed"])))
+    metrics=tickets.aggregate(active=Count("id",filter=~Q(status__in=["resolved","closed"])),needs_response=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(unanswered_since__isnull=False)),unassigned=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(owner__isnull=True)),waiting=Count("id",filter=Q(status="waiting_requester")),completed=Count("id",filter=Q(status__in=["resolved","closed"])))
     params=request.GET.copy();params.pop("page",None)
     columns=[("subject","Case / Subject"),("category","Category"),("component","Functional Module")]
     if is_support(request.user):columns += [("company","Company"),("owner","Owner"),("age","Age"),("response","Awaiting response")]

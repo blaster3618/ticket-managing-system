@@ -94,3 +94,11 @@ Upload & Storage Policies now expands inside the case right panel like classific
 The case-panel policy action now opens a separate native dialog above the conversation. It has its own heading/Close control, responsive two-column fields, keyboard focus trapping and Escape dismissal. Closing/reopening preserves the policy draft; validation errors reopen the box automatically. The existing inline form remains available without JavaScript.
 
 Verification for the separate box: 17 Edge checks passed across Staff/Admin/Customer, including keyboard opening, Escape/focus restoration without closing the parent case, draft retention, validation reopening, direct case pages and 320–1440px layouts. JavaScript syntax and patch checks pass.
+
+## Claim action, response counts and refreshed examples — 2026-09-30
+
+Claim case now matches the reference with a compact white outlined pill beneath Unassigned. A regression reproduced the response-count mismatch (My cases showed a total of 2 beside 1 case): summary metrics were calculated before queue/search filters. Metrics now aggregate the filtered queryset. Table and right panel reuse the same hours/minutes waiting label; closed/resolved cases cannot display a pending wait.
+
+The local database and 13 private files were backed up in ignored `.local/backups/before-case-reset-20260930-102601.*` before replacing six old cases. The ten new SAP B1 examples use the existing customer and two support staff; all four accounts and configuration remain intact. Initial distribution: eight active, five awaiting response, two unassigned, two waiting and two completed. Seeded workflow actions preserve meaningful reply and audit timestamps.
+
+Verification: the count regression failed before the fix, then the full 94-test Django suite passed. The guarded reset test confirms accounts/configuration and workflow states. Edge passed 26 checks of sample data, queue/search count consistency, matching wait labels, customer privacy and the outlined button at 320–1440px. System/migration and patch checks pass.

@@ -46,7 +46,7 @@ class QueueReportingTests(WorkflowFixture,TestCase):
         workflow.reassign_ticket(self.staff_a,claimed.pk,claimed.version,self.staff_b,"Follow up")
         self.assertEqual(self.ids("/?queue=needs_response"),[self.ticket.pk,newer.pk])
         self.ticket.refresh_from_db();self.assertEqual(self.ticket.unanswered_since,old)
-        self.assertContains(self.client.get("/?queue=needs_response"),"calendar hours")
+        self.assertContains(self.client.get("/?queue=needs_response"),"awaiting reply")
 
     def test_effective_priority_filters_do_not_leak_to_requester(self):
         workflow.set_priority_override(self.staff_a,self.ticket.pk,1,"low","Private")
@@ -132,3 +132,25 @@ class QueueReportingTests(WorkflowFixture,TestCase):
         self.client.force_login(self.customer)
         self.assertEqual(self.ids("/?sort=priority"),[self.ticket.pk,other.pk])
         self.assertEqual(self.ids("/?sort=-priority"),[other.pk,self.ticket.pk])
+
+    def test_summary_uses_same_queue_and_filters_as_table_and_wait_matches_detail(self):
+        from unittest.mock import patch
+        self.ticket = workflow.claim_ticket(self.staff_a, self.ticket.pk)
+        other = workflow.create_ticket(self.customer,self.customer,"Other queue",self.component,"Scenario","","",None,"low")
+        workflow.claim_ticket(self.staff_b,other.pk)
+        mine = self.client.get('/?queue=mine')
+        self.assertEqual(mine.context['metrics']['needs_response'], mine.context['page_obj'].paginator.count)
+        self.assertEqual(mine.context['metrics']['active'],1)
+        filtered = self.client.get('/?q=Other&priority=low')
+        self.assertEqual(filtered.context['metrics']['needs_response'],1)
+        self.assertEqual(self.client.get('/?q=Nothing matches').context['metrics']['needs_response'],0)
+        now = timezone.now()
+        Ticket.objects.filter(pk=self.ticket.pk).update(unanswered_since=now-timedelta(hours=1,minutes=12))
+        with patch('django.utils.timezone.now',return_value=now):
+            self.assertContains(self.client.get('/?queue=mine'),'1h 12m awaiting reply')
+            self.assertContains(self.client.get(f'/tickets/{self.ticket.pk}/'),'1h 12m awaiting reply')
+        workflow.add_message(self.staff_b,self.ticket.pk,'Checking this now','internal')
+        self.assertEqual(self.client.get('/?queue=mine').context['metrics']['needs_response'],1)
+        workflow.add_message(self.staff_b,self.ticket.pk,'Here is the answer','public')
+        self.assertEqual(self.client.get('/?queue=mine').context['metrics']['needs_response'],0)
+        self.assertContains(self.client.get(f'/tickets/{self.ticket.pk}/'),'Up to date')
