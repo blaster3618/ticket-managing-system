@@ -7,6 +7,9 @@ document.querySelectorAll('.upload-picker').forEach(picker => {
   const sizeLabel = size => size >= 1000000 ? `${(size/1000000).toFixed(2)} MB` : `${(size/1000).toFixed(1)} KB`;
   const render = () => {
     list.replaceChildren();
+    picker.querySelector('.upload-progress').hidden = !input.files.length;
+    picker.querySelector('progress').value = 0;
+    picker.querySelector('.upload-status').textContent = input.files.length ? 'Ready to upload when you send or submit.' : '';
     [...input.files].forEach((file,index) => {
       const row = document.createElement('li'), remove = document.createElement('button');
       row.append(document.createTextNode(`${file.name} · ${sizeLabel(file.size)} · Ready to upload `));

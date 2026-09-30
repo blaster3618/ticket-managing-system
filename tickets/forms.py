@@ -51,6 +51,10 @@ class CategoryForm(forms.ModelForm):
 
 
 class VersionedForm(forms.Form):
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("auto_id", f"{type(self).__name__.lower()}_%s")
+        super().__init__(*args, **kwargs)
+
     expected_version = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
 
 class ClassificationForm(VersionedForm):

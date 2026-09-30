@@ -115,14 +115,14 @@ class UploadPolicyTests(WorkflowFixture, TestCase):
         self.assertContains(page, 'name="return_to_case" value="1"')
         invalid = self.data(return_to_case='1', max_files=7, reason='')
         page = self.client.post(self.case_url, invalid)
-        self.assertContains(page, '<details class="case-upload-policy" open>')
+        self.assertContains(page, '<details data-case-action="policy" class="case-upload-policy" open>')
         self.assertContains(page, 'Conversation')
         self.assertEqual(page.context['upload_policy_form']['max_files'].value(), '7')
         valid = self.data(return_to_case='1', max_files=7)
         self.assertRedirects(self.client.post(self.case_url, valid), case_url)
         stale = self.client.post(self.case_url, valid)
         self.assertEqual(stale.status_code, 409)
-        self.assertContains(stale, '<details class="case-upload-policy" open>', status_code=409)
+        self.assertContains(stale, '<details data-case-action="policy" class="case-upload-policy" open>', status_code=409)
         self.assertRedirects(self.client.post(self.case_url, self.data(return_to_case='1', policy_action='reset', reason='')), case_url)
 
     def test_decimal_storage_labels_match_enforced_bytes(self):

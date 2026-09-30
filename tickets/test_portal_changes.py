@@ -290,3 +290,22 @@ class PortalChangesTests(WorkflowFixture, TestCase):
             response = self.client.get("/tickets/new/")
             self.assertContains(response, 'id="id_requester_priority_helptext"')
             self.assertContains(response, 'Critical operations have stopped')
+
+    def test_case_action_dialogs_preserve_invalid_form_and_customer_scope(self):
+        from .workflow import claim_ticket
+        claim_ticket(self.staff_a, self.ticket.pk)
+        self.ticket.refresh_from_db()
+        self.client.force_login(self.staff_a)
+        page = self.client.get(f"/tickets/{self.ticket.pk}/")
+        import re
+        ids = re.findall(r' id="([^"]+)"', page.content.decode())
+        self.assertEqual(len(ids), len(set(ids)))
+        for action in ["policy", "classification", "priority", "handover", "status", "duplicate"]:
+            self.assertContains(page, f'data-case-action="{action}"')
+        page = self.client.post(f"/tickets/{self.ticket.pk}/priority/", {"expected_version": self.ticket.version, "priority_or_none": "high", "reason": ""})
+        self.assertContains(page, 'data-case-action="priority" open', status_code=409)
+        self.assertContains(page, 'value="high" selected', status_code=409)
+        self.client.force_login(self.customer)
+        page = self.client.get(f"/tickets/{self.ticket.pk}/")
+        for action in ["policy", "classification", "priority", "handover", "duplicate"]:
+            self.assertNotContains(page, f'data-case-action="{action}"')

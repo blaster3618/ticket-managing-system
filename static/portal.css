@@ -157,8 +157,8 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 .queue-page .filter-bar{margin-bottom:12px}
 .queue-page .queue-export{margin:0 0 12px;font-size:.75rem}
 .queue-page .table-card{padding:0;border-radius:12px}
-.queue-page .case-table td{padding:14px 16px;border-bottom-color:#eaecf0}
-.queue-page .table-sort{min-height:48px;padding:14px 16px;line-height:1.5}
+.queue-page .case-table td{padding:10px 14px;border-bottom-color:#eaecf0}
+.queue-page .table-sort{min-height:44px;padding:12px 14px;line-height:1.5}
 .queue-page .case-table .case-subject{min-width:240px;max-width:360px}
 .queue-page .case-subject a{line-height:1.45}
 .queue-page .case-subject .mono{margin-top:2px;color:#667085}
@@ -174,3 +174,14 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 .case .metadata .case-details a{overflow-wrap:anywhere}
 .priority-guide{display:grid;gap:5px;margin-top:7px;font-size:.75rem;line-height:1.5;color:#475467}
 .priority-guide strong{font-weight:600}
+
+/* Shared case-action dialogs retain the same visual rhythm as upload policies. */
+.case-policy-dialog .policy-dialog-body>p{margin:0 0 16px;font-size:.8125rem;line-height:1.6;color:#475467}
+.case-policy-dialog .policy-dialog-body form>p{margin:0 0 16px}
+.case-policy-dialog .policy-dialog-body label{font-size:.8125rem;font-weight:500}
+.case-policy-dialog .policy-dialog-body form>button{display:block;margin:20px 0 0 auto}
+.case-policy-dialog .policy-dialog-body textarea{min-height:100px}
+.case-policy-dialog .helptext{display:block;font-size:.75rem;margin-top:6px}
+.priority-guide>span{display:grid;grid-template-columns:4.5em minmax(0,1fr);gap:8px}
+.upload-progress progress::-webkit-progress-bar{background:#e7edf6;border-radius:10px}
+.upload-progress progress::-webkit-progress-value{background:var(--primary);border-radius:10px}
