@@ -229,3 +229,6 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 #create-details-dialog .actions{margin-top:20px;justify-content:flex-end}
 @container(min-width:600px){.ticket-create .create-details .identity.create-identity-summary dl{grid-template-columns:minmax(75px,.6fr) minmax(0,1.4fr) minmax(75px,.6fr) minmax(0,1.4fr);column-gap:16px}}
 @media(max-width:520px){#create-details-dialog #create-contact-fields .grid{grid-template-columns:minmax(0,1fr)}.create-identity-summary button{min-height:44px}}
+
+.ticket-create .create-details .issue-priority-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:640px){.ticket-create .create-details .issue-priority-row{grid-template-columns:minmax(0,1fr)}}
