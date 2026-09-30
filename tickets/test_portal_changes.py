@@ -276,3 +276,17 @@ class PortalChangesTests(WorkflowFixture, TestCase):
                 self.assertNotIn('Support contact', panel)
             else:
                 self.assertIn('Staff A', panel)
+
+    def test_requester_contact_details_visible_to_customer_and_support(self):
+        self.customer.email = "requester@example.test"
+        self.customer.phone = "+60123456789"
+        self.customer.save(update_fields=["email", "phone"])
+        for actor in [self.customer, self.staff_a]:
+            self.client.force_login(actor)
+            response = self.client.get(f"/tickets/{self.ticket.pk}/")
+            self.assertContains(response, 'href="mailto:requester@example.test"')
+            self.assertContains(response, 'href="tel:+60123456789"')
+            self.assertContains(response, '<summary>More details</summary>')
+            response = self.client.get("/tickets/new/")
+            self.assertContains(response, 'id="id_requester_priority_helptext"')
+            self.assertContains(response, 'Critical operations have stopped')

@@ -1,10 +1,15 @@
 document.querySelectorAll('.upload-picker').forEach(picker => {
-  const input = picker.querySelector('input'), list = picker.querySelector('ul');
+  const input = picker.querySelector('input[type=file]'), list = picker.querySelector('ul');
+  const form = input.form, parent = form.parentElement;
+  const target = parent.matches('details') && parent.querySelectorAll('form').length === 1 ? parent : form;
+  const isFileDrag = event => [...(event.dataTransfer?.types || [])].includes('Files');
+  const reveal = () => { const details = picker.closest('details'); if (details) details.open = true; };
+  const sizeLabel = size => size >= 1000000 ? `${(size/1000000).toFixed(2)} MB` : `${(size/1000).toFixed(1)} KB`;
   const render = () => {
     list.replaceChildren();
     [...input.files].forEach((file,index) => {
       const row = document.createElement('li'), remove = document.createElement('button');
-      row.append(document.createTextNode(`${file.name} · ${(file.size/1000000).toFixed(2)} MB · Ready to upload `));
+      row.append(document.createTextNode(`${file.name} · ${sizeLabel(file.size)} · Ready to upload `));
       remove.type='button'; remove.className='secondary'; remove.textContent='Remove';
       remove.setAttribute('aria-label',`Remove ${file.name}`);
       remove.addEventListener('click',()=>{const next=new DataTransfer();[...input.files].forEach((f,i)=>{if(i!==index)next.items.add(f);});input.files=next.files;render();});
@@ -12,18 +17,20 @@ document.querySelectorAll('.upload-picker').forEach(picker => {
     });
   };
   input.addEventListener('change',render);
-  for (const name of ['dragenter','dragover']) picker.addEventListener(name, event => {
-    if (!event.dataTransfer.types.includes('Files')) return;
-    event.preventDefault(); picker.classList.add('drag-over');
+  for (const name of ['dragenter','dragover']) target.addEventListener(name, event => {
+    if (!isFileDrag(event) || form.dataset.uploading) return;
+    event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; reveal(); picker.classList.add('drag-over');
   });
-  picker.addEventListener('dragleave', event => { if (!picker.contains(event.relatedTarget)) picker.classList.remove('drag-over'); });
-  picker.addEventListener('drop', event => {
-    event.preventDefault(); picker.classList.remove('drag-over');
+  target.addEventListener('dragleave', event => { if (!target.contains(event.relatedTarget)) picker.classList.remove('drag-over'); });
+  target.addEventListener('drop', event => {
+    if (!isFileDrag(event)) return;
+    // Handle files before the rich-text editor's text-only drop handler.
+    event.preventDefault(); event.stopPropagation(); picker.classList.remove('drag-over');
     if (input.form.dataset.uploading) return;
     const next = new DataTransfer();
     for (const file of [...input.files, ...event.dataTransfer.files]) next.items.add(file);
-    input.files = next.files; render();
-  });
+    input.files = next.files; reveal(); input.dispatchEvent(new Event('change', {bubbles:true}));
+  }, true);
 });
 // Run after the form's rich-text validation has synchronized its fields.
 document.addEventListener('submit', event => {

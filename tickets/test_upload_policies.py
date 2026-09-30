@@ -124,3 +124,10 @@ class UploadPolicyTests(WorkflowFixture, TestCase):
         self.assertEqual(stale.status_code, 409)
         self.assertContains(stale, '<details class="case-upload-policy" open>', status_code=409)
         self.assertRedirects(self.client.post(self.case_url, self.data(return_to_case='1', policy_action='reset', reason='')), case_url)
+
+    def test_decimal_storage_labels_match_enforced_bytes(self):
+        from .templatetags.issue_text import decimal_size
+        self.assertEqual(MB, 1_000_000)
+        for size, label in [(1000, "1.0 KB"), (1500, "1.5 KB"), (1_000_000, "1.00 MB"), (1_500_000, "1.50 MB")]:
+            with self.subTest(size=size):
+                self.assertEqual(decimal_size(size), label)
