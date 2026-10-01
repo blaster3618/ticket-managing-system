@@ -274,3 +274,12 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 .composer .composer-footer>button{margin-left:auto;flex-shrink:0}
 .composer .composer-footer>.muted{max-width:none;flex:1 1 220px}
 @media(max-width:480px){.composer .composer-footer{padding:16px 12px;gap:12px}.composer .composer-footer>.muted{flex-basis:100%}}
+
+/* Editor and send action form one card; attachments follow below. */
+.case .composer{border:0;border-radius:0;overflow:visible;background:transparent;box-shadow:none}
+.composer .composer-tabs{border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;background:var(--canvas)}
+.composer [data-composer-panel]>form{padding:0;border:0}
+.composer .editor-toolbar,.composer .rich-editor{border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.case .composer .composer-footer{margin-top:0;border:1px solid var(--line);border-radius:0 0 12px 12px;padding:18px 16px}
+.composer .composer-attachments{margin:18px 0 0;padding:0;border:0;background:transparent}
+.composer .composer-attachments .upload-picker{margin-bottom:0}

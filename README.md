@@ -4,6 +4,8 @@ Production application: Django 5.2 LTS, Python 3.12, PostgreSQL 14+ and server-r
 
 ## Local setup
 
+On this configured Windows machine, run `powershell -File .\start-local.ps1` from the main project folder. It checks/starts PostgreSQL and ClamAV before Django; `-CheckOnly` verifies dependencies. Existing runtime data is reused from the earlier worktree until relocated.
+
 1. Create a Python 3.12 virtual environment: `python -m venv .venv`, activate it, then `python -m pip install -r requirements.txt`.
 2. Create a PostgreSQL database and dedicated user. Set the environment variables listed in `.env.example` in your shell; the app does not automatically load `.env` files. Use a random `DJANGO_SECRET_KEY`. Set `DJANGO_DEBUG=1` only locally.
 3. Run `python manage.py migrate`, then `python manage.py createsuperuser`.
