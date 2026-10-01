@@ -234,9 +234,12 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 @media(max-width:640px){.ticket-create .create-details .issue-priority-row{grid-template-columns:minmax(0,1fr)}}
 /* Keep the rail geometry stable while its text fades and width changes. */
 .shell>.sidebar,.shell.sidebar-hidden>.sidebar{padding:20px 12px;gap:8px}
-.sidebar .sidebar-heading,.sidebar-hidden .sidebar-heading{position:relative;display:block;height:80px;min-height:80px;margin-bottom:8px}
+.sidebar .sidebar-heading,.sidebar-hidden .sidebar-heading{position:relative;display:block;height:48px;min-height:48px;margin-bottom:8px}
 .sidebar-heading .brand,.sidebar-hidden .sidebar-heading .brand{padding:0 8px;height:32px}
-.sidebar-heading .sidebar-control{position:absolute;top:40px;left:4px}
+.sidebar-heading .sidebar-control{position:absolute;top:-4px;right:0;left:auto;border-color:var(--line);background:var(--canvas)}
+.sidebar-heading .brand-word{max-width:calc(100% - 92px)}
+.sidebar-hidden .sidebar-heading .brand{visibility:hidden}
+.sidebar-hidden .sidebar-heading .sidebar-control{right:2px}
 .sidebar .eyebrow,.sidebar-hidden .eyebrow{display:block;height:17px;min-height:17px;margin:0 0 4px;padding:0 10px;white-space:nowrap}
 .sidebar nav[aria-label=Main],.sidebar-hidden .sidebar nav[aria-label=Main]{gap:4px}
 .sidebar nav[aria-label=Main] a,.sidebar-hidden .sidebar nav[aria-label=Main] a{position:relative;display:flex;align-items:center;justify-content:flex-start;width:100%;height:46px;min-height:46px;padding:9px 10px}
@@ -265,3 +268,9 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 .metadata .case-attachments input[type=file]{min-width:0;max-width:100%}
 .metadata .case-attachments .attachment-card{min-width:0;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.sidebar-ready>.sidebar,.sidebar-ready.sidebar-hidden>.sidebar{transition:none}}
+
+/* The send action closes the composer, below uploads and their guidance. */
+.composer .composer-footer{margin-top:20px;padding:20px 16px;border-top:1px solid var(--line);gap:16px;align-items:center;background:var(--canvas)}
+.composer .composer-footer>button{margin-left:auto;flex-shrink:0}
+.composer .composer-footer>.muted{max-width:none;flex:1 1 220px}
+@media(max-width:480px){.composer .composer-footer{padding:16px 12px;gap:12px}.composer .composer-footer>.muted{flex-basis:100%}}
