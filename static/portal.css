@@ -232,3 +232,23 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 
 .ticket-create .create-details .issue-priority-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 @media(max-width:640px){.ticket-create .create-details .issue-priority-row{grid-template-columns:minmax(0,1fr)}}
+/* Keep the rail geometry stable while its text fades and width changes. */
+.shell>.sidebar,.shell.sidebar-hidden>.sidebar{padding:20px 12px;gap:8px}
+.sidebar .sidebar-heading,.sidebar-hidden .sidebar-heading{position:relative;display:block;height:80px;min-height:80px;margin-bottom:8px}
+.sidebar-heading .brand,.sidebar-hidden .sidebar-heading .brand{padding:0 8px;height:32px}
+.sidebar-heading .sidebar-control{position:absolute;top:40px;left:4px}
+.sidebar .eyebrow,.sidebar-hidden .eyebrow{display:block;height:17px;min-height:17px;margin:0 0 4px;padding:0 10px;white-space:nowrap}
+.sidebar nav[aria-label=Main],.sidebar-hidden .sidebar nav[aria-label=Main]{gap:4px}
+.sidebar nav[aria-label=Main] a,.sidebar-hidden .sidebar nav[aria-label=Main] a{position:relative;display:flex;align-items:center;justify-content:flex-start;width:100%;height:46px;min-height:46px;padding:9px 10px}
+.sidebar .nav-label,.sidebar-hidden .nav-label{display:block;position:absolute;left:48px;white-space:nowrap}
+.sidebar .brand-word,.sidebar-hidden .brand-word{display:block;position:absolute;left:46px;white-space:nowrap}
+.sidebar-bottom,.sidebar-hidden .sidebar-bottom{padding-top:12px}
+.sidebar-bottom .profile,.sidebar-hidden .sidebar-bottom .profile{position:relative;display:flex;justify-content:flex-start;align-items:flex-start;height:88px;min-height:88px;padding:16px 8px 12px}
+.sidebar-bottom .profile>div,.sidebar-hidden .profile>div{display:block;position:absolute;left:50px;width:155px;overflow-wrap:normal}
+.sidebar .settings-link,.sidebar .sign-out,.sidebar-hidden .settings-link,.sidebar-hidden .sidebar-bottom .sign-out{position:relative;justify-content:flex-start;width:100%;height:44px;padding:10px 12px}
+.sidebar-bottom>form,.sidebar-hidden .sidebar-bottom>form{margin:2px 0}
+.sidebar .brand-word,.sidebar .nav-label,.sidebar .eyebrow,.sidebar .profile>div{opacity:1;visibility:visible;transition:opacity 100ms ease 180ms,visibility 0s 180ms}
+.sidebar-hidden .brand-word,.sidebar-hidden .nav-label,.sidebar-hidden .eyebrow,.sidebar-hidden .profile>div{opacity:0;visibility:hidden;pointer-events:none;transition:opacity 70ms ease,visibility 0s 70ms}
+@media(max-width:640px){.shell>.sidebar,.shell.sidebar-hidden>.sidebar{position:fixed;padding:20px 8px;border-bottom:0}.shell>.main-column{grid-column:2}}
+@media(max-height:700px){.sidebar-bottom .profile,.sidebar-hidden .sidebar-bottom .profile{display:none}}
+@media(prefers-reduced-motion:reduce){.sidebar .brand-word,.sidebar .nav-label,.sidebar .eyebrow,.sidebar .profile>div{transition:none}}
