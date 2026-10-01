@@ -15,7 +15,7 @@ class AccountAccessTests(TestCase):
         self.assertRedirects(self.client.get("/"), "/accounts/login/?next=/", fetch_redirect_response=False)
 
     def test_initial_password_change_is_enforced_and_cleared(self):
-        self.assertTrue(self.client.login(username="customer", password="Initial-Test-4927!"))
+        self.assertEqual(self.client.post("/accounts/login/", {"username":"customer", "password":"Initial-Test-4927!"}).status_code, 302)
         self.assertRedirects(self.client.get("/"), "/accounts/password-change/", fetch_redirect_response=False)
         response = self.client.post("/accounts/password-change/", {"old_password": "Initial-Test-4927!", "new_password1": "A-New-Secret-93728!", "new_password2": "A-New-Secret-93728!"})
         self.assertEqual(response.status_code, 302)
@@ -32,7 +32,7 @@ class AccountAccessTests(TestCase):
         self.client.force_login(self.support)
         self.support.is_active = False
         self.support.save()
-        self.assertFalse(self.client.login(username="support", password="Initial-Test-4927!"))
+        self.assertEqual(self.client.post("/accounts/login/", {"username":"support", "password":"Initial-Test-4927!"}).status_code, 200)
         self.assertEqual(self.client.get("/").status_code, 302)
 
     def test_requester_cannot_use_support_or_admin(self):

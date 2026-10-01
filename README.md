@@ -37,7 +37,7 @@ Public replies, internal notes, private scanned attachments, waiting/resolution/
 
 ## Deployment boundary
 
-The first five stages are development functionality, not a production launch. Stage 6 covers HTTPS, host-level login throttling, recovery verification and pilot acceptance. Waitress is pinned for a Windows-compatible production WSGI server; serving static files and TLS belongs to the selected host. Never expose the development server publicly.
+The first five stages are development functionality, not a production launch. Stage 6 now provides local HTTPS, shared login throttling and verified recovery; human pilot acceptance and public-host setup remain open. Waitress is pinned for a Windows-compatible production WSGI server; serving static files and TLS belongs to the selected host. Never expose the development server publicly.
 
 ## Design and plan
 
@@ -68,3 +68,7 @@ Upload policies now use decimal **MB (1,000,000 bytes)** and support common imag
 Queue summary counts use the same queue and filters as the case table. The table and case panel share an hours/minutes awaiting-reply label; internal notes and ownership changes do not clear it, while public support replies do. Claim case uses a compact outlined button beneath the assignment label.
 
 For a local demo reset, back up the database and private attachments, then run `python manage.py reset_demo_cases --confirm-reset` with DEBUG enabled. This replaces case records with ten realistic examples using existing active customer/support accounts; users, companies, roles, categories, functional modules and global policies remain unchanged. Private attachment bytes are not deleted by the reset command. Never use this command against production data.
+
+## Stage 6 local pilot
+
+Security hardening, a restricted local HTTPS pilot, and encrypted database/file recovery tools are available. See [Stage 6 pilot and launch gates](docs/stage6-local-pilot.md). A local pilot is not a public production release.

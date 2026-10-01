@@ -196,13 +196,15 @@ Standard Django application registration files are generated with their owning a
 
 **Deliverable:** a small group can use the portal with verified access controls and recoverable data.
 
-- [ ] Run the full integrated suite and add only missing regression checks for the agreed flow. Check unauthorized POSTs, CSRF, disabled accounts, database write failure, and attempts to change message audience through a forged form.
-- [ ] Configure HTTPS, secure session cookies, allowed hosts, `DEBUG=False`, secrets outside source control, database access restrictions, and login throttling. Reuse host-level throttling if available; otherwise choose maintained Django-compatible support. Prove repeated failed logins are limited.
-- [ ] Verify Variant A for both roles, keyboard-operable description tabs, error focus/retained input, automatic name/company/time, optional issue date, mobile ticket tables/forms, attachment failure recovery, and public/internal audience labels.
-- [ ] Run `python manage.py test` against PostgreSQL and `python manage.py check --deploy` against production settings. Resolve relevant warnings before launch.
+- [x] Run the full integrated suite and add only missing regression checks for the agreed flow. Check unauthorized POSTs, CSRF, disabled accounts, database write failure, and attempts to change message audience through a forged form.
+- [x] Configure HTTPS, secure session cookies, allowed hosts, `DEBUG=False`, secrets outside source control, database access restrictions, and login throttling. Reuse host-level throttling if available; otherwise choose maintained Django-compatible support. Prove repeated failed logins are limited.
+- [x] Verify Variant A for both roles, keyboard-operable description tabs, error focus/retained input, automatic name/company/time, optional issue date, mobile ticket tables/forms, attachment failure recovery, and public/internal audience labels.
+- [x] Run `python manage.py test` against PostgreSQL and `python manage.py check --deploy` against production settings. Resolve relevant warnings before launch.
 - [ ] Provision the selected host and database, apply migrations, create administrator credentials securely, and configure daily encrypted backups with a proposed 30-day retention. This implies a proposed recovery point of up to 24 hours; review against business needs before launch.
-- [ ] Restore database and private file storage backups into an isolated environment; verify cases, messages, accounts/companies, components, priority history, audit events, and actual attachment downloads. Document restore and rollback steps; take a backup before migrations.
+- [x] Restore database and private file storage backups into an isolated environment; verify cases, messages, accounts/companies, components, priority history, audit events, and actual attachment downloads. Document restore and rollback steps; take a backup before migrations.
 - [ ] Pilot with support staff plus one employee and one customer account. Complete one case end to end, collect issues, fix launch blockers, and open access after the pilot passes. Commit the release documentation.
+
+Local pilot decision (1 October 2026): engineering checks above passed in an isolated local HTTPS deployment; see [evidence and gates](../../stage6-local-pilot.md). Human acceptance and hosting-dependent daily off-machine backups remain open. Employee testing uses Customer permissions. The two HSTS subdomain/preload warnings remain intentional until a public domain is selected.
 
 ## Stage 7: Google and Outlook email integration — later, low priority
 

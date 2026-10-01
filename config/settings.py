@@ -40,3 +40,16 @@ CLAMDSCAN_PATH = os.environ.get("CLAMDSCAN_PATH", "")
 CLAMD_CONFIG = os.environ.get("CLAMD_CONFIG", "")
 ATTACHMENT_SCAN_TIMEOUT = 60
 DATA_UPLOAD_MAX_NUMBER_FILES = 20  # Absolute parser ceiling; policy limits are enforced per case.
+
+# One database-backed limiter covers portal and administrator sign-in.
+from datetime import timedelta
+INSTALLED_APPS += ["axes"]
+MIDDLEWARE += ["axes.middleware.AxesMiddleware"]
+AUTHENTICATION_BACKENDS = ["axes.backends.AxesStandaloneBackend", "django.contrib.auth.backends.ModelBackend"]
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = timedelta(minutes=15)
+AXES_LOCKOUT_PARAMETERS = ["username", "ip_address"]
+AXES_RESET_ON_SUCCESS = True
+AXES_RESET_COOL_OFF_ON_FAILURE_DURING_LOCKOUT = False
+AXES_LOCKOUT_TEMPLATE = "registration/locked_out.html"
+AXES_CLIENT_IP_CALLABLE = "accounts.views.login_client_ip"

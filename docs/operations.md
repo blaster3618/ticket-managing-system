@@ -16,7 +16,7 @@ Run `python manage.py cleanup_attachments` daily. It marks pending records older
 
 ## Stage boundaries
 
-Stage 6 still owns HTTPS, host login throttling, production secret/backup configuration, a complete database-plus-file restore test, and pilot acceptance. No production readiness is implied by local checks.
+Stage 6 local HTTPS, login throttling and matched encrypted database/file recovery are verified. See [local pilot evidence and runbook](stage6-local-pilot.md). Public hosting, scheduled off-machine backups and human pilot acceptance remain launch gates; local checks do not imply production acceptance.
 
 Sources: [ClamAV scanning](https://docs.clamav.net/manual/Usage/Scanning.html), [definition updates](https://docs.clamav.net/manual/Usage/SignatureManagement.html).
 

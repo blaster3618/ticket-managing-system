@@ -35,3 +35,8 @@ def profile_settings(request):
         messages.success(request, "Profile saved.")
         return redirect("profile_settings")
     return render(request, "accounts/profile.html", {"form":form})
+
+
+def login_client_ip(request):
+    # Forwarded headers are untrusted here; the host must sanitize proxy metadata.
+    return request.META.get("REMOTE_ADDR")

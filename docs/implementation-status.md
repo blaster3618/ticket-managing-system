@@ -1,6 +1,6 @@
-# Implementation status — stages 1–5
+# Implementation status — stages 1–6
 
-Stages 1–3 completed on `codex/support-stages-1-3`; stages 4–5 implemented on `codex/support-stages-4-5`. Stages 6–7 are not implemented.
+Stages 1–3 completed on `codex/support-stages-1-3`; stages 4–5 implemented on `codex/support-stages-4-5`. Stage 6 local engineering checks are implemented on `codex/portal-ui-components`; human pilot acceptance and public hosting/backup gates remain open. Stage 7 is not implemented.
 
 ## Delivery
 
@@ -102,3 +102,7 @@ Claim case now matches the reference with a compact white outlined pill beneath 
 The local database and 13 private files were backed up in ignored `.local/backups/before-case-reset-20260930-102601.*` before replacing six old cases. The ten new SAP B1 examples use the existing customer and two support staff; all four accounts and configuration remain intact. Initial distribution: eight active, five awaiting response, two unassigned, two waiting and two completed. Seeded workflow actions preserve meaningful reply and audit timestamps.
 
 Verification: the count regression failed before the fix, then the full 94-test Django suite passed. The guarded reset test confirms accounts/configuration and workflow states. Edge passed 26 checks of sample data, queue/search count consistency, matching wait labels, customer privacy and the outlined button at 320–1440px. System/migration and patch checks pass.
+
+## Stage 6 local pilot — 1 October 2026
+
+Added shared portal/admin login throttling, strict HTTPS deployment settings, an isolated pilot with a restricted runtime database role, and encrypted matched database/private-file backup and restore tooling. Verification: 110 PostgreSQL tests, two recovery checks, 21 HTTPS browser checks, two end-to-end case lifecycles and a fresh actual-file restore passed. Independent review identified a missing-attachment backup gap, fixed and regression-tested. Two HSTS domain-policy warnings remain intentional. See [pilot evidence, operating steps and launch gates](stage6-local-pilot.md).
