@@ -255,3 +255,20 @@ class ConcurrentOwnershipTests(WorkflowFixture, TransactionTestCase):
                     failures.append(f"{type(error).__name__}: {error}")
             self.assertFalse(failures, "\n".join(failures))
         self.assertEqual(Ticket.objects.filter(subject__startswith="Concurrent submission").count(), 12)
+
+class ConversationLayoutTests(WorkflowFixture, TestCase):
+    def test_only_latest_visible_message_has_upload_and_case_files_are_in_sidebar(self):
+        self.make_fixture()
+        workflow.add_message(self.customer, self.ticket.pk, "First reply", "public")
+        workflow.add_message(self.staff_a, self.ticket.pk, "Latest public reply", "public")
+        workflow.add_message(self.staff_a, self.ticket.pk, "Private note", "internal")
+        for user in (self.customer, self.staff_a):
+            self.client.force_login(user)
+            response = self.client.get(f"/tickets/{self.ticket.pk}/")
+            self.assertContains(response, "Add files to this message", count=1)
+            html = response.content.decode()
+            self.assertIn('case-attachments', html.split('<aside class="metadata">')[1])
+            self.assertNotIn('case-attachments', html.split('<aside class="metadata">')[0])
+        self.ticket.archived_at = timezone.now()
+        self.ticket.save()
+        self.assertNotContains(self.client.get(f"/tickets/{self.ticket.pk}/"), "Add files to this message")

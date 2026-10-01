@@ -252,3 +252,16 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 @media(max-width:640px){.shell>.sidebar,.shell.sidebar-hidden>.sidebar{position:fixed;padding:20px 8px;border-bottom:0}.shell>.main-column{grid-column:2}}
 @media(max-height:700px){.sidebar-bottom .profile,.sidebar-hidden .sidebar-bottom .profile{display:none}}
 @media(prefers-reduced-motion:reduce){.sidebar .brand-word,.sidebar .nav-label,.sidebar .eyebrow,.sidebar .profile>div{transition:none}}
+
+/* Preserve icon geometry throughout the rail transition; reveal text only when expanded. */
+.sidebar .nav-symbol,.sidebar .nav-icon,.sidebar .profile-avatar{flex-shrink:0}
+.sidebar .nav-label,.sidebar .brand-word,.sidebar .profile>div{max-width:calc(100% - 52px);overflow:hidden;text-overflow:ellipsis}
+.sidebar .nav-label{line-height:1.5}
+.sidebar-ready>.sidebar,.sidebar-ready.sidebar-hidden>.sidebar{transition:width 240ms ease}
+.sidebar-hidden .brand-word,.sidebar-hidden .nav-label,.sidebar-hidden .eyebrow,.sidebar-hidden .profile>div{opacity:0;visibility:hidden;transition:none}
+.composer .composer-attachments{margin-top:16px}
+.metadata .case-attachments{margin-top:0;min-width:0}
+.metadata .case-attachments .upload-dropzone{padding:12px;min-width:0}
+.metadata .case-attachments input[type=file]{min-width:0;max-width:100%}
+.metadata .case-attachments .attachment-card{min-width:0;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.sidebar-ready>.sidebar,.sidebar-ready.sidebar-hidden>.sidebar{transition:none}}

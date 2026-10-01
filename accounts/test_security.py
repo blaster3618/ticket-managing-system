@@ -10,12 +10,13 @@ class LoginProtectionTests(WorkflowFixture, TestCase):
         self.customer.set_password("Pilot-Test-Password-8293!")
         self.customer.save()
 
-    def test_login_and_admin_lock_out_after_five_failures_and_cool_off(self):
+    def test_login_and_admin_lock_out_after_ten_failures_and_cool_off(self):
         from axes.models import AccessAttempt
         for url in ["/accounts/login/", "/admin/login/"]:
             AccessAttempt.objects.all().delete()
-            for attempt in range(5):
+            for attempt in range(10):
                 response = self.client.post(url, {"username":self.customer.username,"password":"wrong"})
+                if attempt < 9: self.assertEqual(response.status_code, 200)
             self.assertEqual(response.status_code, 429)
             response = self.client.post("/accounts/login/", {"username":self.customer.username,"password":"Pilot-Test-Password-8293!"})
             self.assertEqual(response.status_code, 429)
@@ -25,7 +26,7 @@ class LoginProtectionTests(WorkflowFixture, TestCase):
             self.client.logout()
 
     def test_spoofed_forwarded_address_cannot_bypass_limit(self):
-        for i in range(6):
+        for i in range(11):
             response = self.client.post("/accounts/login/", {"username":self.customer.username,"password":"wrong"}, HTTP_X_FORWARDED_FOR=f"192.0.2.{i}")
         self.assertEqual(response.status_code, 429)
 
