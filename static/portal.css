@@ -213,3 +213,22 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 .editable-identity>.helptext{grid-column:1/-1;margin:0}.editable-identity .identity-field{min-width:0}.editable-identity .identity-field label{margin-bottom:2px}
 .case-details-form .grid{gap:12px 18px}.case-details-form .field{margin:0}
 @media(max-width:520px){.ticket-create .editable-identity,.case-details-form .grid{grid-template-columns:minmax(0,1fr)}}
+
+/* New-ticket contact summary and its native details dialog. */
+.create-identity-summary{container-type:inline-size}
+.create-identity-summary .identity-summary-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.create-identity-summary h3{font-size:.875rem;margin:0}
+.create-identity-summary button{display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;gap:6px;font-size:.75rem}
+.create-identity-summary button svg{width:15px;height:15px}
+.ticket-create .create-details .identity.create-identity-summary dl{display:grid;grid-template-columns:minmax(75px,.65fr) minmax(0,1.35fr);gap:6px 12px;margin:0}
+.create-identity-summary dt{font-size:.75rem;color:var(--body)}
+.create-identity-summary dd{font-size:.8125rem;margin:0;overflow-wrap:anywhere}
+#create-details-dialog #create-contact-fields .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}
+#create-details-dialog .field{margin:0}
+#create-details-dialog .helptext{margin:0 0 16px}
+#create-details-dialog .actions{margin-top:20px;justify-content:flex-end}
+@container(min-width:600px){.ticket-create .create-details .identity.create-identity-summary dl{grid-template-columns:minmax(75px,.6fr) minmax(0,1.4fr) minmax(75px,.6fr) minmax(0,1.4fr);column-gap:16px}}
+@media(max-width:520px){#create-details-dialog #create-contact-fields .grid{grid-template-columns:minmax(0,1fr)}.create-identity-summary button{min-height:44px}}
+
+.ticket-create .create-details .issue-priority-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:640px){.ticket-create .create-details .issue-priority-row{grid-template-columns:minmax(0,1fr)}}

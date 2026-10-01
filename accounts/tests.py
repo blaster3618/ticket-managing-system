@@ -15,7 +15,7 @@ class AccountAccessTests(TestCase):
         self.assertRedirects(self.client.get("/"), "/accounts/login/?next=/", fetch_redirect_response=False)
 
     def test_initial_password_change_is_enforced_and_cleared(self):
-        self.assertTrue(self.client.login(username="customer", password="Initial-Test-4927!"))
+        self.assertEqual(self.client.post("/accounts/login/", {"username":"customer", "password":"Initial-Test-4927!"}).status_code, 302)
         self.assertRedirects(self.client.get("/"), "/accounts/password-change/", fetch_redirect_response=False)
         response = self.client.post("/accounts/password-change/", {"old_password": "Initial-Test-4927!", "new_password1": "A-New-Secret-93728!", "new_password2": "A-New-Secret-93728!"})
         self.assertEqual(response.status_code, 302)
@@ -32,7 +32,7 @@ class AccountAccessTests(TestCase):
         self.client.force_login(self.support)
         self.support.is_active = False
         self.support.save()
-        self.assertFalse(self.client.login(username="support", password="Initial-Test-4927!"))
+        self.assertEqual(self.client.post("/accounts/login/", {"username":"support", "password":"Initial-Test-4927!"}).status_code, 200)
         self.assertEqual(self.client.get("/").status_code, 302)
 
     def test_requester_cannot_use_support_or_admin(self):
@@ -181,3 +181,19 @@ class ProfileSettingsTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.font_size, 16)
         self.assertEqual(self.user.first_name, "Requester")
+
+    def test_timezone_menu_is_curated_and_preserves_only_own_saved_exception(self):
+        from zoneinfo import ZoneInfo
+        from .forms import ProfileForm, COMMON_TIME_ZONES
+        zones = {value for _, cities in COMMON_TIME_ZONES for value, _ in cities}
+        self.assertLess(len(zones), 50)
+        for zone in zones:
+            ZoneInfo(zone)
+        self.assertIn("Asia/Kuala_Lumpur", zones)
+        self.assertNotIn("Asia/Kuching", zones)
+        self.user.time_zone = "Asia/Kuching"
+        form = ProfileForm(instance=self.user)
+        self.assertIn("Asia/Kuching", {value for _, cities in form.fields["time_zone"].choices for value, _ in cities})
+        other = ProfileForm(instance=self.other)
+        self.assertNotIn("Asia/Kuching", {value for _, cities in other.fields["time_zone"].choices for value, _ in cities})
+        self.assertEqual(other.initial["time_zone"], "Asia/Kuala_Lumpur")

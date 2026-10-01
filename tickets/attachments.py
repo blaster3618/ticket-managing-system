@@ -99,6 +99,9 @@ def scan_file(path):
         definitions=list(database.glob("daily.c?d"))
         if not definitions or max(item.stat().st_mtime for item in definitions)<time.time()-7*86400:return "scan_failed"
         command += ["--database",str(database)]
+    if settings.CLAMDSCAN_PATH:
+        if not settings.CLAMD_CONFIG: return "scan_failed"
+        command = [settings.CLAMDSCAN_PATH, "--config-file", settings.CLAMD_CONFIG, "--stream", "--no-summary", "--infected"]
     command += [str(path)]
     try:
         result=subprocess.run(command,capture_output=True,timeout=settings.ATTACHMENT_SCAN_TIMEOUT,check=False,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))

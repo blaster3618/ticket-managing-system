@@ -13,7 +13,7 @@ class AttachmentTests(WorkflowFixture,TestCase):
         self.make_fixture()
         self.temp=tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.settings=override_settings(PRIVATE_ATTACHMENT_ROOT=Path(self.temp.name),CLAMSCAN_PATH="not-installed-test-scanner",CLAMAV_DATABASE="")
+        self.settings=override_settings(PRIVATE_ATTACHMENT_ROOT=Path(self.temp.name),CLAMSCAN_PATH="not-installed-test-scanner",CLAMAV_DATABASE="",CLAMDSCAN_PATH="",CLAMD_CONFIG="")
         self.settings.enable();self.addCleanup(self.settings.disable)
 
     def test_upload_route_preserves_case_on_scanner_failure(self):
@@ -154,3 +154,26 @@ class AttachmentTests(WorkflowFixture,TestCase):
                 self.assertEqual(response.status_code,200)
                 self.assertEqual(response.json()['redirect'],f'/tickets/{self.ticket.pk}/')
                 self.assertContains(self.client.get(response.json()['redirect']), 'Ready')
+
+
+    def test_persistent_scanner_uses_client_and_fails_closed(self):
+        import subprocess
+        from .attachments import scan_file
+        with override_settings(CLAMDSCAN_PATH="clamdscan-test", CLAMD_CONFIG="test-clamd.conf", CLAMAV_DATABASE=""):
+            for code, expected in [(0,"approved"),(1,"rejected"),(2,"scan_failed")]:
+                with patch("tickets.attachments.subprocess.run", return_value=subprocess.CompletedProcess([],code)) as run:
+                    self.assertEqual(scan_file(Path(self.temp.name)/"file"), expected)
+                    command = run.call_args.args[0]
+                    self.assertEqual(command[0], "clamdscan-test")
+                    self.assertIn("--stream", command)
+                    self.assertIn("test-clamd.conf", command)
+                    self.assertEqual(run.call_count, 1)
+            with patch("tickets.attachments.subprocess.run", side_effect=OSError("scanner unavailable")) as run:
+                self.assertEqual(scan_file(Path(self.temp.name)/"file"), "scan_failed")
+                self.assertEqual(run.call_count, 1)
+            with override_settings(CLAMD_CONFIG=""), patch("tickets.attachments.subprocess.run") as run:
+                self.assertEqual(scan_file(Path(self.temp.name)/"file"), "scan_failed")
+                run.assert_not_called()
+            with override_settings(CLAMAV_DATABASE=self.temp.name), patch("tickets.attachments.subprocess.run") as run:
+                self.assertEqual(scan_file(Path(self.temp.name)/"file"), "scan_failed")
+                run.assert_not_called()

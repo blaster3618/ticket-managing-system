@@ -3,3 +3,4 @@ psycopg[binary]==3.3.6
 waitress==3.0.2
 Pillow==12.3.0
 pypdf==6.19.0
+django-axes==8.3.1
