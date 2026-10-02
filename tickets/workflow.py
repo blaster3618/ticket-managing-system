@@ -78,10 +78,12 @@ def _lock_staff(actor, *other_user_ids):
     return actor, users
 
 
-def _locked_ticket(ticket_id, expected_version=None, *, allow_archived=False):
+def _locked_ticket(ticket_id, expected_version=None, *, allow_archived=False, allow_finished=False):
     ticket = Ticket.objects.select_for_update().get(pk=ticket_id)
     if ticket.archived_at and not allow_archived:
         raise ValidationError("This case is archived and read-only. Ask support to restore it before making changes.")
+    if ticket.is_finished and not allow_finished:
+        raise ValidationError("This case is finished. Create a new ticket for further help.")
     if expected_version is not None and ticket.version != expected_version:
         raise ValidationError("This case changed since you opened it. Your input is kept below. Reload the case to review the latest changes before submitting again.")
     return ticket
@@ -177,11 +179,15 @@ def release_owned_cases(actor, owner):
 COMPLETED = {Ticket.Status.CLOSED, Ticket.Status.CLOSED_WITHOUT_RESPONSE}
 
 
-def _case_actor(actor, ticket_id, *, allow_archived=False):
+def _case_actor(actor, ticket_id, *, allow_archived=False, allow_finished=False):
     actor = User.objects.select_for_update().get(pk=actor.pk)
-    ticket = _locked_ticket(ticket_id, allow_archived=allow_archived)
+    ticket = _locked_ticket(ticket_id, allow_archived=True, allow_finished=True)
     if not actor.is_active or (not is_support(actor) and ticket.requester_id != actor.pk):
         raise PermissionDenied
+    if ticket.archived_at and not allow_archived:
+        raise ValidationError("This case is archived and read-only. Ask support to restore it before making changes.")
+    if ticket.is_finished and not allow_finished:
+        raise ValidationError("This case is finished. Create a new ticket for further help.")
     return actor, ticket
 
 
@@ -286,7 +292,7 @@ def transition_ticket(actor, ticket_id, expected_version, target_status, reason)
 @transaction.atomic
 def customer_attachment_activity(actor, ticket_id):
     if is_support(actor): return
-    actor, ticket = _case_actor(actor, ticket_id, allow_archived=True)
+    actor, ticket = _case_actor(actor, ticket_id, allow_archived=True, allow_finished=True)
     if ticket.archived_at or ticket.is_finished: return
     now = timezone.now()
     _set_status(ticket, actor, Ticket.Status.PENDING_SUPPORT)
@@ -371,7 +377,7 @@ def delete_choice(actor, choice_id, *, category=False):
 @transaction.atomic
 def archive_ticket(actor, ticket_id, expected_version, *, restore=False):
     actor, _ = _lock_staff(actor)
-    ticket = _locked_ticket(ticket_id, expected_version, allow_archived=True)
+    ticket = _locked_ticket(ticket_id, expected_version, allow_archived=True, allow_finished=True)
     if bool(ticket.archived_at) == (not restore):
         raise ValidationError("This case is already in the requested archive state.")
     ticket.archived_at = None if restore else timezone.now()
@@ -384,7 +390,7 @@ def delete_ticket(actor, ticket_id, expected_version, confirmation):
     actor, _ = _lock_staff(actor)
     if not actor.is_superuser:
         raise PermissionDenied
-    ticket = _locked_ticket(ticket_id, expected_version, allow_archived=True)
+    ticket = _locked_ticket(ticket_id, expected_version, allow_archived=True, allow_finished=True)
     if confirmation.strip() != ticket.reference:
         raise ValidationError("Enter the exact case reference to confirm permanent deletion.")
     from .attachments import private_path

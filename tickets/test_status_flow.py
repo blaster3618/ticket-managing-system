@@ -2,9 +2,10 @@ from datetime import timedelta
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from django.test import TestCase, override_settings
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ValidationError, PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
+from accounts.models import User
 from .test_workflow import WorkflowFixture
 from .models import Ticket, CasePolicy
 from . import workflow
@@ -84,3 +85,27 @@ class StatusFlowTests(WorkflowFixture, TestCase):
         self.assertIsNone(CasePolicy.objects.get(pk=1).solution_timeout_days)
         self.ticket.refresh_from_db()
         self.assertIsNone(self.ticket.solution_expires_at)
+
+    def test_finished_case_rejects_direct_edits_but_can_be_archived(self):
+        self.propose()
+        self.status()
+        workflow.transition_ticket(self.customer, self.ticket.pk, self.ticket.version, 'closed', '')
+        self.status()
+        version = self.ticket.version
+        with self.assertRaises(ValidationError):
+            workflow.update_ticket(self.staff_a, self.ticket.pk, version, self.component, self.category)
+        with self.assertRaises(ValidationError):
+            workflow.set_priority_override(self.staff_a, self.ticket.pk, version, 'high', 'Direct edit')
+        with self.assertRaises(ValidationError):
+            workflow.update_case_details(self.customer, self.ticket.pk, expected_version=version,
+                requester_name='Changed', company_name=self.company.name, issue_date='',
+                email='', phone='', position='', department='')
+        outsider = User.objects.create_user('outsider', first_name='Other', company=self.company, must_change_password=False)
+        with self.assertRaises(PermissionDenied):
+            workflow.add_message(outsider, self.ticket.pk, 'Probe', 'public')
+        self.status()
+        self.assertEqual(self.ticket.version, version)
+        archived = workflow.archive_ticket(self.staff_a, self.ticket.pk, version)
+        self.assertIsNotNone(archived.archived_at)
+        restored = workflow.archive_ticket(self.staff_a, self.ticket.pk, archived.version, restore=True)
+        self.assertEqual(restored.status, 'closed')
