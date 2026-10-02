@@ -283,3 +283,9 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 .case .composer .composer-footer{margin-top:0;border:1px solid var(--line);border-radius:0 0 12px 12px;padding:18px 16px}
 .composer .composer-attachments{margin:18px 0 0;padding:0;border:0;background:transparent}
 .composer .composer-attachments .upload-picker{margin-bottom:0}
+
+/* Internal notes share the conversation's warm, private-note palette. */
+.case .composer.internal-mode{--note-surface:#fffaf0;--note-border:#f1e6cf;--note-ink:#8b6600}
+.case .composer.internal-mode .composer-tabs,.case .composer.internal-mode .editor-toolbar,.case .composer.internal-mode .rich-editor,.case .composer.internal-mode .composer-footer,.case .composer.internal-mode .upload-dropzone{background:var(--note-surface);border-color:var(--note-border)}
+.composer.internal-mode .composer-tabs button[aria-selected=true]{background:#f7ebce;color:var(--note-ink)}
+.composer.internal-mode .composer-footer>.muted{color:var(--note-ink)}
