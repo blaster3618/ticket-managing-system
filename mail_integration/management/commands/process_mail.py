@@ -10,7 +10,7 @@ from mail_integration.services import process_outbox
 
 
 class Command(BaseCommand):
-    help = 'Process email once, or repeat with --interval SECONDS. No mail is sent when disabled.'
+    help = 'Process case deadlines and optional email, once or with --interval SECONDS.'
 
     def add_arguments(self, parser):
         parser.add_argument('--interval', type=int, default=0)
@@ -18,9 +18,6 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         interval = options['interval']
         if interval and interval < 10: raise CommandError('Use an interval of at least 10 seconds.')
-        if not settings.PORTAL_MAIL_ENABLED:
-            self.stdout.write('Email is disabled. Configure it before starting the worker.')
-            return
         try:
             while True:
                 close_old_connections()
@@ -30,11 +27,13 @@ class Command(BaseCommand):
                     locked = cursor.fetchone()[0]
                 if locked:
                     try:
+                        from tickets.workflow import close_expired_solutions
+                        closed = close_expired_solutions()
                         received = poll_inbox()
                         sent = process_outbox()
                         # Keep deduplication records; dispose of processed message sources after 30 days.
                         InboundMail.objects.filter(created_at__lt=timezone.now()-timedelta(days=30), status__in=['accepted','ignored','rejected']).update(raw=b'', body='')
-                        self.stdout.write(f'Processed {received} incoming messages; sent {sent} emails. See Settings > Email for delivery and inbox errors.')
+                        self.stdout.write(f'Closed {closed} expired solutions; processed {received} incoming messages; sent {sent} emails.')
                     finally:
                         with connection.cursor() as cursor: cursor.execute('SELECT pg_advisory_unlock(742031)')
                 if not interval: break

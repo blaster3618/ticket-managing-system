@@ -76,7 +76,7 @@ class PortalChangesTests(WorkflowFixture, TestCase):
         self.assertContains(page,'aria-label="Collapse sidebar"')
         self.assertContains(page,"Confidential investigation")
         self.assertEqual([label for _,label in page.context["navigation_queues"]],
-                         ["All cases","My cases","Unassigned","Needs Response","Waiting","Completed","Archived"])
+                         ["All cases","My cases","Unassigned","Pending Support","Pending Customer","Solution Given","Closed","Archived"])
         self.client.force_login(self.customer)
         page=self.client.get(f"/tickets/{self.ticket.pk}/")
         self.assertContains(page,'id="public-composer"')
@@ -226,20 +226,20 @@ class PortalChangesTests(WorkflowFixture, TestCase):
                 self.assertNotContains(page, "Manage case")
                 self.assertNotContains(page, "Internal priority")
             else:
-                self.assertContains(page, "Mark resolved")
-                self.assertContains(page, "Set waiting")
+                self.assertContains(page, "Propose solution")
+                self.assertContains(page, "Request response")
 
     def test_customer_completion_shortcuts_follow_case_status(self):
         self.client.force_login(self.customer)
-        for status in ["in_progress", "resolved", "closed"]:
+        for status in ["pending_support", "solution_given", "closed"]:
             self.ticket.status = status
             self.ticket.save()
             page = self.client.get(f"/tickets/{self.ticket.pk}/")
             self.assertEqual(page.status_code, 200)
-            if status == "resolved": self.assertContains(page, 'data-status-choice="closed"')
+            if status == "solution_given": self.assertContains(page, 'data-status-choice="closed"')
             else: self.assertNotContains(page, 'data-status-choice="closed"')
-            if status in ["resolved", "closed"]: self.assertContains(page, 'data-status-choice="reopen"')
-            else: self.assertNotContains(page, 'data-status-choice="reopen"')
+            if status == "solution_given": self.assertContains(page, 'data-status-choice="not_solved"')
+            else: self.assertNotContains(page, 'data-status-choice="not_solved"')
 
     def test_priority_flags_respect_private_override(self):
         self.ticket.staff_priority_override = "urgent"

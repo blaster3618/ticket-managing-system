@@ -30,12 +30,11 @@ class Ticket(models.Model):
         HIGH = "high", "High"
         URGENT = "urgent", "Urgent"
     class Status(models.TextChoices):
-        NEW = "new", "New"
-        IN_PROGRESS = "in_progress", "In progress"
-        WAITING_REQUESTER = "waiting_requester", "Waiting for requester"
-        WAITING_THIRD_PARTY = "waiting_third_party", "Waiting for third party"
-        RESOLVED = "resolved", "Resolved"
+        PENDING_SUPPORT = "pending_support", "Pending Support"
+        PENDING_CUSTOMER = "pending_customer", "Pending Customer"
+        SOLUTION_GIVEN = "solution_given", "Solution Given"
         CLOSED = "closed", "Closed"
+        CLOSED_WITHOUT_RESPONSE = "closed_without_response", "Closed Without Response"
     requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="requested_tickets")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_tickets")
     company = models.ForeignKey("accounts.Company", null=True, blank=True, on_delete=models.SET_NULL)
@@ -57,7 +56,8 @@ class Ticket(models.Model):
     issue_date = models.DateField(null=True, blank=True)
     requester_priority = models.CharField(max_length=10, choices=Priority.choices)
     staff_priority_override = models.CharField(max_length=10, choices=Priority.choices, null=True, blank=True)
-    status = models.CharField(max_length=25, choices=Status.choices, default=Status.NEW)
+    status = models.CharField(max_length=25, choices=Status.choices, default=Status.PENDING_SUPPORT)
+    solution_expires_at = models.DateTimeField(null=True, blank=True, editable=False, db_index=True)
     version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     public_updated_at = models.DateTimeField(default=timezone.now, editable=False)
@@ -100,7 +100,10 @@ class Ticket(models.Model):
         return max(0,(timezone.now()-self.created_at).total_seconds()/3600)
     @property
     def response_wait_hours(self):
-        return None if self.unanswered_since is None or self.status in {self.Status.RESOLVED, self.Status.CLOSED} else max(0,(timezone.now()-self.unanswered_since).total_seconds()/3600)
+        return None if self.unanswered_since is None or self.status != self.Status.PENDING_SUPPORT else max(0,(timezone.now()-self.unanswered_since).total_seconds()/3600)
+    @property
+    def is_finished(self):
+        return self.status in {self.Status.CLOSED, self.Status.CLOSED_WITHOUT_RESPONSE}
     @property
     def response_wait_label(self):
         hours = self.response_wait_hours
@@ -126,7 +129,7 @@ class Message(models.Model):
 
 class TicketEvent(models.Model):
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="events")
-    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
     kind = models.CharField(max_length=40)
     visibility = models.CharField(max_length=10, choices=[("public", "Public"), ("internal", "Internal")])
     before = models.JSONField(default=dict)
@@ -158,8 +161,8 @@ class TicketEvent(models.Model):
             return f"Handed over from {before.get('owner_name', 'the previous owner')} to {after.get('owner_name', 'the next support member')}."
         if self.kind == "owner_deactivated":
             return f"{before.get('owner_name', 'The owner')} was deactivated. Returned to the unassigned queue."
-        if self.kind in ["status_changed", "reopened"]:
-            labels = dict(Ticket.Status.choices)
+        if self.kind in ["status_changed", "reopened", "auto_closed"]:
+            labels = {"new":"New", "in_progress":"In progress", "waiting_requester":"Waiting for requester", "waiting_third_party":"Waiting for third party", "resolved":"Resolved", **dict(Ticket.Status.choices)}
             return f"Status: {labels.get(before.get('status'), 'Unknown')} → {labels.get(after.get('status'), 'Unknown')}."
         if self.kind == "priority_override":
             labels = dict(Ticket.Priority.choices)
@@ -215,3 +218,7 @@ class UploadPolicy(models.Model):
     max_case_mb = models.PositiveIntegerField(default=0)
     allowed_types = models.JSONField(default=default_upload_types)
     version = models.PositiveIntegerField(default=1)
+
+
+class CasePolicy(models.Model):
+    solution_timeout_days = models.PositiveIntegerField(null=True, blank=True)

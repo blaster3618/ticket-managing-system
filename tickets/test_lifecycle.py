@@ -48,39 +48,35 @@ class LifecycleTests(WorkflowFixture, TestCase):
         for body,visibility in [(" ","public"),("x"*10001,"public"),("Hello","invalid")]:
             with self.assertRaises(ValidationError):workflow.add_message(self.customer,self.ticket.pk,body,visibility)
 
-    def test_waiting_resolution_confirmation_and_explicit_reopen(self):
+    def test_waiting_solution_feedback_and_final_confirmation(self):
         workflow.claim_ticket(self.staff_a,self.ticket.pk)
-        self.transition("waiting_requester","Please provide a screenshot")
+        self.transition("pending_customer","Please provide a screenshot")
         workflow.add_message(self.customer,self.ticket.pk,"Details supplied","public")
-        self.ticket.refresh_from_db();self.assertEqual(self.ticket.status,"in_progress")
-        self.transition("waiting_third_party","Vendor investigation")
-        workflow.add_message(self.customer,self.ticket.pk,"Any update?","public")
-        self.ticket.refresh_from_db();self.assertEqual(self.ticket.status,"waiting_third_party")
-        self.assertIsNotNone(self.ticket.unanswered_since)
-        self.transition("in_progress","Vendor replied")
-        with self.assertRaises(ValidationError):self.transition("resolved"," ")
-        self.transition("resolved","Configuration corrected")
-        workflow.add_message(self.customer,self.ticket.pk,"Thanks","public")
-        self.ticket.refresh_from_db();self.assertEqual(self.ticket.status,"resolved")
-        self.assertIsNone(self.ticket.unanswered_since)
+        self.ticket.refresh_from_db(); self.assertEqual(self.ticket.status,"pending_support")
+        with self.assertRaises(ValidationError): self.transition("solution_given"," ")
+        self.transition("solution_given","Configuration corrected")
+        workflow.add_message(self.customer,self.ticket.pk,"Still broken","public")
+        self.ticket.refresh_from_db(); self.assertEqual(self.ticket.status,"pending_support")
+        self.transition("solution_given","New fix")
+        self.transition("not_solved","Issue remains",self.customer)
+        self.transition("solution_given","Final fix")
         self.transition("closed","",self.customer)
-        self.ticket.refresh_from_db();self.assertIsNotNone(self.ticket.closed_at)
-        self.transition("reopen","Issue returned",self.customer)
-        self.ticket.refresh_from_db();self.assertEqual(self.ticket.status,"in_progress")
-        self.assertIsNotNone(self.ticket.unanswered_since)
+        self.ticket.refresh_from_db(); self.assertIsNotNone(self.ticket.closed_at)
+        with self.assertRaises(ValidationError): self.transition("not_solved","Returned",self.customer)
         self.assertEqual(self.ticket.events.filter(kind="reopened").count(),1)
-        self.assertIsNotNone(self.ticket.resolved_at)
 
-    def test_roles_unassigned_resolution_and_inactive_owner_reopen(self):
-        with self.assertRaises(ValidationError):self.transition("resolved")
-        with self.assertRaises(PermissionDenied):self.transition("waiting_requester",actor=self.customer)
-        with self.assertRaises(ValidationError):self.transition("closed")
+    def test_roles_unassigned_solution_and_inactive_owner(self):
+        from accounts.workflow import set_user_active
+        with self.assertRaises(ValidationError): self.transition("solution_given")
+        with self.assertRaises(PermissionDenied): self.transition("pending_customer",actor=self.customer)
+        with self.assertRaises(ValidationError): self.transition("closed")
         workflow.claim_ticket(self.staff_a,self.ticket.pk)
-        self.transition("resolved")
-        with self.assertRaises(ValidationError):self.transition("closed","")
-        self.staff_a.is_active=False;self.staff_a.save()
-        self.transition("reopen","Returned",self.customer)
-        self.ticket.refresh_from_db();self.assertEqual(self.ticket.status,"new");self.assertIsNone(self.ticket.owner)
+        self.transition("solution_given")
+        with self.assertRaises(ValidationError): self.transition("closed","")
+        admin=User.objects.create_superuser("admin",password="unused")
+        set_user_active(admin,self.staff_a.pk,False)
+        self.transition("not_solved","Returned",self.customer)
+        self.ticket.refresh_from_db(); self.assertEqual(self.ticket.status,"pending_support"); self.assertIsNone(self.ticket.owner)
 
     def test_duplicate_link_is_internal_and_never_grants_access(self):
         outsider=User.objects.create_user("outsider",first_name="Outside",company=self.company,must_change_password=False)
@@ -98,8 +94,8 @@ class LifecycleTests(WorkflowFixture, TestCase):
 
     def test_new_clears_owner_and_unauthorized_messages_leave_no_changes(self):
         workflow.claim_ticket(self.staff_a,self.ticket.pk)
-        self.transition("new","Return to queue")
-        self.ticket.refresh_from_db();self.assertIsNone(self.ticket.owner)
+        with self.assertRaises(ValidationError): self.transition("new","Return to queue")
+        self.ticket.refresh_from_db();self.assertEqual(self.ticket.owner,self.staff_a)
         outsider=User.objects.create_user("outsider",first_name="Outside",company=self.company)
         with self.assertRaises(PermissionDenied):workflow.add_message(outsider,self.ticket.pk,"Intrusion","public")
         self.assertFalse(self.ticket.messages.filter(body="Intrusion").exists())
@@ -121,13 +117,13 @@ class ConcurrentMessageTests(WorkflowFixture,TransactionTestCase):
         from accounts.workflow import set_user_active
         admin=User.objects.create_superuser("admin",password="unused")
         ticket=workflow.claim_ticket(self.staff_a,self.ticket.pk)
-        ticket=workflow.transition_ticket(self.staff_a,ticket.pk,ticket.version,"resolved","Fixed")
+        ticket=workflow.transition_ticket(self.staff_a,ticket.pk,ticket.version,"solution_given","Fixed")
         started=Event()
         def reopen():
             close_old_connections()
             try:
                 started.set()
-                return workflow.transition_ticket(self.customer,ticket.pk,ticket.version,"reopen","Returned").pk
+                return workflow.transition_ticket(self.customer,ticket.pk,Ticket.objects.get(pk=ticket.pk).version,"not_solved","Returned").pk
             finally:connections.close_all()
         with ThreadPoolExecutor(max_workers=1) as pool:
             with transaction.atomic():
@@ -135,7 +131,9 @@ class ConcurrentMessageTests(WorkflowFixture,TransactionTestCase):
                 future=pool.submit(reopen)
                 self.assertTrue(started.wait(timeout=5))
                 with self.assertRaises(TimeoutError):future.result(timeout=1)
-            future.result(timeout=10)
+            with self.assertRaises(ValidationError): future.result(timeout=10)
         ticket.refresh_from_db()
-        self.assertEqual(ticket.status,"new")
+        workflow.transition_ticket(self.customer,ticket.pk,ticket.version,"not_solved","Returned")
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.status,"pending_support")
         self.assertIsNone(ticket.owner_id)

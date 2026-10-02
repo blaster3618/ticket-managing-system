@@ -71,7 +71,7 @@ def accept(row_id, requester, *, reviewer=None, ticket=None, body=None, omit_fil
     if reviewer is None and (not verified(requester) or requester.email.casefold() != row.sender.casefold() or not authenticated(mail, row.sender)):
         raise ValidationError('Sender identity needs staff verification.')
     if ticket and (ticket.requester_id != requester.pk or ticket.archived_at or ticket.status in workflow.COMPLETED):
-        raise ValidationError('Choose an active case belonging to this customer. Restore or reopen it first if needed.')
+        raise ValidationError('Choose an active case belonging to this customer. Restore an archived case, or create a new ticket for a finished case.')
     text = row.body if body is None else body
     if not text.strip(): text = 'Email received with attachments.'
     if len(text) > 10000: raise ValidationError('The email exceeds 10,000 characters. Shorten it during review.')

@@ -43,6 +43,7 @@ class RetentionTests(WorkflowFixture, TestCase):
         with tempfile.TemporaryDirectory() as root, override_settings(PRIVATE_ATTACHMENT_ROOT=root), patch("tickets.attachments.scan_file", return_value="approved"):
             item = upload_attachment(self.customer, self.ticket.pk, None, SimpleUploadedFile("evidence.txt", b"evidence", content_type="text/plain"))
             path = private_path(item.storage_key)
+            self.ticket.refresh_from_db()
             for actor in [self.customer, self.staff_a]:
                 self.client.force_login(actor)
                 self.assertEqual(self.client.post(f"/tickets/{self.ticket.pk}/delete/", {"expected_version":1,"confirmation":self.ticket.reference}).status_code,403)
@@ -76,6 +77,7 @@ class RetentionTests(WorkflowFixture, TestCase):
     def test_archive_blocks_uploads_but_preserves_customer_downloads(self):
         with tempfile.TemporaryDirectory() as root, override_settings(PRIVATE_ATTACHMENT_ROOT=root), patch("tickets.attachments.scan_file", return_value="approved"):
             item = upload_attachment(self.customer,self.ticket.pk,None,SimpleUploadedFile("retained.txt",b"retained",content_type="text/plain"))
+            self.ticket.refresh_from_db()
             archive_ticket(self.staff_a,self.ticket.pk,self.ticket.version)
             self.client.force_login(self.customer)
             response=self.client.get(f"/attachments/{item.pk}/download/")

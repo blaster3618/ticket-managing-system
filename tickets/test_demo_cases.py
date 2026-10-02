@@ -22,8 +22,8 @@ class DemoCasesTests(WorkflowFixture, TestCase):
         self.assertEqual(list(User.objects.order_by('pk').values()), users)
         self.assertEqual((Component.objects.count(), Category.objects.count()), (modules, categories))
         self.assertEqual(Ticket.objects.count(), 10)
-        self.assertEqual(Ticket.objects.filter(status='new', owner=None).count(), 2)
-        self.assertEqual(Ticket.objects.exclude(status__in=['resolved','closed']).filter(unanswered_since__isnull=False).count(),5)
-        self.assertEqual(Ticket.objects.filter(status__in=['resolved','closed']).count(),2)
+        self.assertEqual(Ticket.objects.filter(status='pending_support', owner=None).count(), 2)
+        self.assertEqual(Ticket.objects.filter(status='pending_support',unanswered_since__isnull=False).count(),7)
+        self.assertEqual(Ticket.objects.filter(status__in=['solution_given','closed']).count(),2)
         for ticket in Ticket.objects.all():
             for event in ticket.events.all():self.assertLessEqual(event.created_at,ticket.internal_updated_at)

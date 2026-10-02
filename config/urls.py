@@ -7,8 +7,10 @@ from tickets.views import ticket_list
 from accounts.password_reset import password_reset, ResetConfirmView, request_verification, verify_email
 from django.views.generic import TemplateView
 from mail_integration import views as mail_views
+from tickets.case_policy import case_policy_settings
 
 urlpatterns = [
+    path('settings/case-policy/', case_policy_settings, name='case_policy_settings'),
     path('settings/email/', mail_views.email_settings, name='email_settings'),
     path('settings/email/<int:mail_id>/', mail_views.review_email, name='review_email'),
     path('settings/email/delivery/<uuid:mail_id>/retry/', mail_views.retry_email, name='retry_email'),

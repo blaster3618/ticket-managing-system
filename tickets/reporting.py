@@ -68,7 +68,7 @@ def export_dataset(actor,dataset_name,filters):
                         setattr(record, field, IssueHTML(getattr(record, field)).plain)
                 record.effective_priority=record.staff_priority_override or record.requester_priority
                 record.first_response_seconds=(record.first_response_at-record.created_at).total_seconds() if record.first_response_at else None
-                record.latest_resolution_seconds=(record.resolved_at-record.created_at).total_seconds() if record.resolved_at and record.status in {"resolved","closed"} else None
+                record.latest_resolution_seconds=(record.resolved_at-record.created_at).total_seconds() if record.resolved_at and record.status in {"solution_given","closed","closed_without_response"} else None
             if dataset_name=="messages" and record.body_format == "html":
                 from .rich_text import IssueHTML
                 record.body = IssueHTML(record.body).plain

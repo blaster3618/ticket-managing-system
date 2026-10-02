@@ -33,7 +33,7 @@ class OwnershipTests(WorkflowFixture, TestCase):
         self.assertEqual(self.client.post(f"/tickets/{self.ticket.pk}/claim/").status_code, 302)
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.owner, self.staff_a)
-        self.assertEqual(self.ticket.status, "in_progress")
+        self.assertEqual(self.ticket.status, "pending_support")
         self.client.force_login(self.staff_b)
         response = self.client.post(f"/tickets/{self.ticket.pk}/claim/")
         self.assertEqual(response.status_code, 409)
@@ -123,21 +123,21 @@ class OwnershipTests(WorkflowFixture, TestCase):
             with self.assertRaises(RuntimeError): workflow.claim_ticket(self.staff_a, self.ticket.pk)
         self.ticket.refresh_from_db()
         self.assertIsNone(self.ticket.owner)
-        self.assertEqual(self.ticket.status, "new")
+        self.assertEqual(self.ticket.status, "pending_support")
         self.assertEqual(self.ticket.version, 1)
 
     def test_deactivate_owner_releases_active_but_preserves_completed(self):
         from accounts.workflow import set_user_active
         admin = User.objects.create_superuser("admin", password="Admin-test-Secret482!", must_change_password=False)
         claimed = workflow.claim_ticket(self.staff_a, self.ticket.pk)
-        Ticket.objects.filter(pk=claimed.pk).update(status="waiting_third_party")
+        Ticket.objects.filter(pk=claimed.pk).update(status="pending_support")
         completed = workflow.create_ticket(self.customer, self.customer, "Completed", self.component, "Scenario", "", "", None, "normal")
-        Ticket.objects.filter(pk=completed.pk).update(status="resolved", owner=self.staff_a)
+        Ticket.objects.filter(pk=completed.pk).update(status="closed", owner=self.staff_a)
         set_user_active(admin, self.staff_a.pk, False)
         self.ticket.refresh_from_db(); completed.refresh_from_db(); self.staff_a.refresh_from_db()
         self.assertFalse(self.staff_a.is_active)
         self.assertIsNone(self.ticket.owner)
-        self.assertEqual(self.ticket.status, "waiting_third_party")
+        self.assertEqual(self.ticket.status, "pending_support")
         self.assertEqual(self.ticket.unanswered_since, claimed.unanswered_since)
         self.assertEqual(completed.owner, self.staff_a)
         event = self.ticket.events.get(kind="owner_deactivated")
@@ -187,7 +187,7 @@ class OwnershipTests(WorkflowFixture, TestCase):
         PortalUserAdmin(User, admin.site).save_model(request, self.staff_a, None, True)
         self.ticket.refresh_from_db()
         self.assertIsNone(self.ticket.owner)
-        self.assertEqual(self.ticket.status, "new")
+        self.assertEqual(self.ticket.status, "pending_support")
         self.assertEqual(self.ticket.events.filter(kind="owner_deactivated", actor=administrator).count(), 1)
 
     def test_priority_invalid_and_completed_claim_are_rejected(self):

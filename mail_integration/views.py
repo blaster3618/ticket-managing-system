@@ -26,7 +26,7 @@ class ReviewForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['requester'].queryset = User.objects.filter(is_active=True, is_superuser=False).exclude(groups__name='Support').order_by('first_name','username')
-        self.fields['ticket'].queryset = Ticket.objects.filter(archived_at__isnull=True).exclude(status__in=['resolved','closed']).order_by('-created_at')
+        self.fields['ticket'].queryset = Ticket.objects.filter(archived_at__isnull=True).exclude(status__in=['closed','closed_without_response']).order_by('-created_at')
 
 
 @login_required

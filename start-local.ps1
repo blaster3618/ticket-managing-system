@@ -2,7 +2,7 @@ param(
     [string]$Runtime = $PSScriptRoot,
     [int]$Port = 8000,
     [switch]$CheckOnly,
-    [switch]$MailWorker
+    [Alias('AutomationWorker')][switch]$MailWorker
 )
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -17,7 +17,7 @@ if (!(Test-Path -LiteralPath "$Runtime/.local/dev-env.ps1")) {
 if (Test-Path -LiteralPath "$PSScriptRoot/.local/mail-env.ps1") { . "$PSScriptRoot/.local/mail-env.ps1" }
 $env:DJANGO_SETTINGS_MODULE = 'config.settings'
 $env:DJANGO_ALLOWED_HOSTS = 'localhost,127.0.0.1'
-$env:PRIVATE_ATTACHMENT_ROOT = "$Runtime/private-attachments"
+$env:PRIVATE_ATTACHMENT_ROOT = "$PSScriptRoot/private-attachments"
 $env:PGCONNECT_TIMEOUT = '5'
 $pg = "$Runtime/.local/pgsql/bin"
 & "$pg/pg_isready.exe" -h $env:PGHOST -p $env:PGPORT -t 3

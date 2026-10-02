@@ -25,7 +25,7 @@ def ticket_list(request):
     filters={key:request.GET.get(key,"") for key in FILTER_KEYS}
     tickets=filtered_tickets(request.user,filters)
     page=Paginator(tickets,25).get_page(request.GET.get("page"))
-    metrics=tickets.filter(archived_at__isnull=True).aggregate(active=Count("id",filter=~Q(status__in=["resolved","closed"])),needs_response=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(unanswered_since__isnull=False)),unassigned=Count("id",filter=~Q(status__in=["resolved","closed"]) & Q(owner__isnull=True)),waiting=Count("id",filter=Q(status="waiting_requester")),completed=Count("id",filter=Q(status__in=["resolved","closed"])))
+    metrics=tickets.filter(archived_at__isnull=True).aggregate(active=Count("id",filter=~Q(status__in=["closed","closed_without_response"])),needs_response=Count("id",filter=Q(status="pending_support")),unassigned=Count("id",filter=~Q(status__in=["closed","closed_without_response"]) & Q(owner__isnull=True)),waiting=Count("id",filter=Q(status="pending_customer")),completed=Count("id",filter=Q(status__in=["closed","closed_without_response"])))
     params=request.GET.copy();params.pop("page",None)
     columns=[("subject","Case / Subject"),("category","Category"),("component","Functional Module")]
     if is_support(request.user):columns += [("company","Company"),("owner","Owner"),("age","Age"),("response","Awaiting response")]
@@ -86,7 +86,11 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
     events = ticket.events.select_related("actor")
     support = is_support(request.user)
     context = {"ticket": ticket, "conversation": visible_messages(request.user, ticket), "events": events if support else events.filter(visibility="public"), "action_error": action_error, "attachments":visible_attachments(request.user).filter(ticket=ticket), "upload_policy":effective_policy(ticket)}
-    context.update({"reply_form": MessageForm(initial={"visibility":"public"}, auto_id="reply_%s"), "note_form": MessageForm(initial={"visibility":"internal"},auto_id="note_%s"), "transition_form": TransitionForm(ticket=ticket,support=support,initial={"expected_version":ticket.version}), "duplicate_form": DuplicateForm(initial={"expected_version":ticket.version})})
+    context.update({"reply_form": MessageForm(initial={"visibility":"public", "next_status":"keep" if ticket.status == "solution_given" else "pending_customer"}, auto_id="reply_%s"), "note_form": MessageForm(initial={"visibility":"internal"},auto_id="note_%s"), "transition_form": TransitionForm(ticket=ticket,support=support,initial={"expected_version":ticket.version}), "duplicate_form": DuplicateForm(initial={"expected_version":ticket.version})})
+    if ticket.status == Ticket.Status.SOLUTION_GIVEN:
+        context["reply_form"].fields["next_status"].choices = [("keep", "Await solution confirmation")]
+    elif not ticket.owner_id or ticket.status != Ticket.Status.PENDING_SUPPORT:
+        context["reply_form"].fields["next_status"].choices = [("pending_customer", "Request customer response"), ("keep", "Keep current status")]
     files = list(context["attachments"])
     context["conversation"] = list(context["conversation"])
     by_message = {}
@@ -110,7 +114,7 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
             "priority_form": PriorityOverrideForm(initial={**initial, "priority_or_none":ticket.staff_priority_override}),
             "handover_form": HandoverForm(initial=initial),
             "can_handover": ticket.owner_id and (ticket.owner_id == request.user.pk or request.user.is_superuser),
-            "active_case": not ticket.archived_at and ticket.status not in [Ticket.Status.RESOLVED, Ticket.Status.CLOSED],
+            "active_case": not ticket.archived_at and ticket.status not in [Ticket.Status.CLOSED, Ticket.Status.CLOSED_WITHOUT_RESPONSE],
         })
         context.update(bound_forms or {})
     if ticket.archived_at:
@@ -190,7 +194,7 @@ def message_create(request,ticket_id):
 @require_POST
 def ticket_transition(request,ticket_id):
     ticket=get_object_or_404(visible_tickets(request.user),pk=ticket_id)
-    if not is_support(request.user) and request.POST.get("target_status") not in {"closed","reopen"}:raise PermissionDenied
+    if not is_support(request.user) and request.POST.get("target_status") not in {"closed","not_solved"}:raise PermissionDenied
     form=TransitionForm(request.POST,ticket=ticket,support=is_support(request.user))
     if form.is_valid():
         try:transition_ticket(request.user,ticket_id,**form.cleaned_data)

@@ -84,7 +84,7 @@ def verify_email(request, token):
         EmailProof.objects.update_or_create(user=request.user,defaults={'address':request.user.email,'verified_at':timezone.now()})
         # A case created before verification can now receive its single acknowledgement.
         from mail_integration.services import queue_case
-        for ticket in request.user.requested_tickets.filter(archived_at__isnull=True).exclude(status__in=['resolved','closed']): queue_case(ticket)
+        for ticket in request.user.requested_tickets.filter(archived_at__isnull=True).exclude(status__in=['closed','closed_without_response']): queue_case(ticket)
         messages.success(request,'Email verified.')
         return redirect('profile_settings')
     return render(request,'registration/verify_email.html',{'address':request.user.email})

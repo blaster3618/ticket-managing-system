@@ -96,6 +96,7 @@ class HandoverForm(VersionedForm):
 
 
 class MessageForm(forms.Form):
+    next_status = forms.ChoiceField(label="After reply", required=False, choices=[("pending_customer","Request customer response"),("solution_given","Propose a solution"),("keep","Keep current status")])
     body_format = forms.ChoiceField(choices=[("plain", "Plain text"), ("html", "Formatted")], required=False, initial="plain", widget=forms.HiddenInput)
     body = forms.CharField(label="Message", max_length=10000, widget=forms.Textarea(attrs={"rows":4, "placeholder":"Write a message…", "data-rich-editor":"body_format"}))
     visibility = forms.ChoiceField(choices=[("public","Public reply"),("internal","Internal note")], widget=forms.HiddenInput)
@@ -114,11 +115,13 @@ class TransitionForm(VersionedForm):
     reason = forms.CharField(label="Reason / resolution / question", max_length=10000, required=False, widget=forms.Textarea(attrs={"rows":3}))
     def __init__(self,*args,ticket,support,**kwargs):
         super().__init__(*args,**kwargs)
-        if ticket.status in ["resolved","closed"]:
-            choices = [("reopen","Reopen with a public reason")]
-            if ticket.status=="resolved":choices.insert(0,("closed","Confirm and close"))
+        if ticket.is_finished:
+            choices = []
+        elif ticket.status == "solution_given":
+            choices = [("closed","Confirm solution works"),("not_solved","Not solved")]
         elif support:
-            choices=[(value,label) for value,label in Ticket.Status.choices if value not in [ticket.status,"closed"]]
+            choices=[("pending_customer","Request customer response")]
+            if ticket.status == "pending_support": choices.append(("solution_given","Propose a solution"))
         else:choices=[]
         self.fields["target_status"].choices=choices
 

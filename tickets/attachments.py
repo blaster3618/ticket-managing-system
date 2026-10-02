@@ -149,6 +149,7 @@ def upload_attachment(actor,ticket_id,message_id_or_none,uploaded_file):
     name,mime,data=validate_file(uploaded_file, effective_policy(visible_ticket))
     with transaction.atomic():
         actor,ticket=_case_actor(actor,ticket_id)
+        if ticket.is_finished: raise ValidationError("This case is finished. Create a new ticket for further help.")
         policy = effective_policy(ticket)
         enforce_file_policy(name, len(data), policy)
         stored = Attachment.objects.filter(ticket=ticket).exclude(scan_status__in=["rejected","storage_failed"])
@@ -164,7 +165,11 @@ def upload_attachment(actor,ticket_id,message_id_or_none,uploaded_file):
         path.unlink(missing_ok=True)
         item.scan_status="storage_failed";item.save(update_fields=["scan_status"])
         return item
-    return _finish_scan(item)
+    item = _finish_scan(item)
+    if item.scan_status in {"approved", "scan_failed", "pending"}:
+        from .workflow import customer_attachment_activity
+        customer_attachment_activity(actor, ticket_id)
+    return item
 
 
 def retry_attachment(actor,attachment_id):

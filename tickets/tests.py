@@ -40,7 +40,7 @@ class TicketCreationTests(TestCase):
         self.assertIsNone(ticket.staff_priority_override)
         self.assertIsNone(ticket.owner)
         self.assertIsNone(ticket.first_response_at)
-        self.assertEqual(ticket.status, "new")
+        self.assertEqual(ticket.status, "pending_support")
         self.assertEqual(ticket.events.get().kind, "created")
         self.assertRegex(ticket.reference, r"^TKT-\d{6,}$")
 

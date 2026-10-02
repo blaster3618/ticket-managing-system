@@ -52,7 +52,7 @@ class Command(BaseCommand):
             ('Invoice PDF is missing the company logo', 'Financials', 'Technical', 'normal', 240, 'responded', 'The logo is missing when an invoice is exported as PDF.', 'The approved layout should include the company logo.'),
             ('Bank reconciliation has unmatched transactions', 'Banking', 'General', 'high', 300, 'waiting', 'Three imported bank transactions cannot be matched.', 'Transactions should match the corresponding payments.'),
             ('Delivery document cannot be printed', 'Sales', 'Technical', 'normal', 360, 'vendor', 'Printing a delivery document fails on the warehouse printer.', 'The delivery note should print using the assigned layout.'),
-            ('Exchange rate update did not run', 'Administration', 'Technical', 'normal', 1440, 'resolved', 'The scheduled exchange rate update did not run overnight.', 'Daily rates should load before posting begins.'),
+            ('Exchange rate update did not run', 'Administration', 'Technical', 'normal', 1440, 'solution_given', 'The scheduled exchange rate update did not run overnight.', 'Daily rates should load before posting begins.'),
             ('New user cannot access sales reports', 'Reports', 'Account', 'low', 2880, 'closed', 'A new colleague cannot open the sales analysis report.', 'The colleague should have access to the approved reports.'),
             ('Customer payment is assigned to the wrong invoice', 'Banking', 'Billing', 'high', 200, 'handover', 'An incoming payment was linked to a different open invoice.', 'The payment should settle the correct customer invoice.'),
             ('Inventory valuation report export is blank', 'Reports', 'Technical', 'high', 300, 'reopened', 'Exporting the inventory valuation report produces a blank spreadsheet.', 'The exported file should contain the displayed report rows.'),
@@ -87,17 +87,17 @@ class Command(BaseCommand):
                 colleague = staff[(i+1) % len(staff)]
                 if colleague.pk != owner.pk: at(age-20, workflow.reassign_ticket, owner, ticket.pk, ticket.version, colleague, 'Please review the allocation and confirm the correction with the customer.')
                 continue
-            at(age-20, workflow.add_message, owner, ticket.pk, 'We have reviewed the request and are checking the configuration.', 'public')
+            at(age-20, workflow.add_message, owner, ticket.pk, 'We have reviewed the request and are checking the configuration.', 'public', next_status='keep')
             ticket.refresh_from_db()
             if mode == 'reply':
                 at(15, workflow.add_message, customer, ticket.pk, 'The issue still happens for purchase order 24018. Please check the approval stage again.', 'public')
                 at(5, workflow.add_message, owner, ticket.pk, 'Reproduced in the test company; reviewing the approval template.', 'internal')
             elif mode == 'waiting':
-                at(45, workflow.transition_ticket, owner, ticket.pk, ticket.version, 'waiting_requester', 'Please provide the bank statement date and the three transaction references.')
+                at(45, workflow.transition_ticket, owner, ticket.pk, ticket.version, 'pending_customer', 'Please provide the bank statement date and the three transaction references.')
             elif mode == 'vendor':
-                at(60, workflow.transition_ticket, owner, ticket.pk, ticket.version, 'waiting_third_party', 'Printer vendor is checking the driver and spooler logs.')
-            elif mode in {'resolved', 'closed', 'reopened'}:
-                ticket = at(120 if mode != 'resolved' else 60, workflow.transition_ticket, owner, ticket.pk, ticket.version, 'resolved', 'The configuration has been corrected and verified. Please confirm the result.')
+                at(60, workflow.add_message, owner, ticket.pk, 'Printer vendor is checking the driver and spooler logs.', 'internal')
+            elif mode in {'solution_given', 'closed', 'reopened'}:
+                ticket = at(120 if mode != 'solution_given' else 60, workflow.transition_ticket, owner, ticket.pk, ticket.version, 'solution_given', 'The configuration has been corrected and verified. Please confirm the result.')
                 if mode == 'closed': at(90, workflow.transition_ticket, customer, ticket.pk, ticket.version, 'closed', 'Confirmed: the report opens correctly. Thank you.')
-                if mode == 'reopened': at(10, workflow.transition_ticket, customer, ticket.pk, ticket.version, 'reopen', 'The export works for one warehouse, but is still blank when all warehouses are selected.')
+                if mode == 'reopened': at(10, workflow.transition_ticket, customer, ticket.pk, ticket.version, 'not_solved', 'The export works for one warehouse, but is still blank when all warehouses are selected.')
         self.stdout.write(self.style.SUCCESS(f'Created {len(examples)} example cases using {len(customers)} existing customers and {len(staff)} existing staff. Accounts and settings preserved.'))

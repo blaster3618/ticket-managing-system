@@ -3,7 +3,7 @@ from django.db import transaction
 from django.utils import timezone
 from accounts.models import User
 from accounts.permissions import is_support
-from .models import Category, Component, ConfigurationEvent, Ticket, TicketEvent, Message
+from .models import Category, Component, ConfigurationEvent, Ticket, TicketEvent, Message, CasePolicy
 
 @transaction.atomic
 def create_ticket(actor, requester, subject, component, scenario, expected_result, actual_result, issue_date, requester_priority, category=None, issue_format="plain", requester_name="", company_name="", email=None, phone=None, position=None, department=None):
@@ -39,7 +39,7 @@ def create_ticket(actor, requester, subject, component, scenario, expected_resul
     ticket.contact_details = {key:contact_form.cleaned_data[key] for key in contacts}
     ticket.full_clean()
     ticket.save()
-    TicketEvent.objects.create(ticket=ticket, actor=actor, kind="created", visibility="public", after={"status": "new", "category_id": ticket.category_id, "component_id": component.pk, "requester_priority": requester_priority})
+    TicketEvent.objects.create(ticket=ticket, actor=actor, kind="created", visibility="public", after={"status": "pending_support", "category_id": ticket.category_id, "component_id": component.pk, "requester_priority": requester_priority})
     from mail_integration.services import queue_case
     queue_case(ticket)
     return ticket
@@ -104,16 +104,10 @@ def claim_ticket(actor, ticket_id):
     if ticket.owner_id is not None:
         owner = ticket.owner.get_full_name() or ticket.owner.username
         raise ValidationError(f"This case is already owned by {owner}.")
-    if ticket.status in [Ticket.Status.RESOLVED, Ticket.Status.CLOSED]:
+    if ticket.is_finished:
         raise ValidationError("Only active cases can be claimed.")
-    previous_status = ticket.status
     ticket.owner = actor
-    if ticket.status == Ticket.Status.NEW: ticket.status = Ticket.Status.IN_PROGRESS
     _record_change(ticket, actor, "claimed", {"owner_id": None}, {"owner_id": actor.pk, "owner_name": actor.get_full_name() or actor.username})
-    if previous_status != ticket.status:
-        ticket.public_updated_at = ticket.internal_updated_at
-        ticket.save(update_fields=["public_updated_at"])
-        TicketEvent.objects.create(ticket=ticket, actor=actor, kind="status_changed", visibility="public", before={"status": previous_status}, after={"status": ticket.status})
     return ticket
 
 
@@ -162,7 +156,7 @@ def reassign_ticket(actor, ticket_id, expected_version, new_owner, note):
         raise ValidationError("Claim this case before handing it over.")
     if not new_owner or not is_support(new_owner):
         raise ValidationError({"new_owner": "Choose an active support member."})
-    if ticket.status in [Ticket.Status.RESOLVED, Ticket.Status.CLOSED]:
+    if ticket.is_finished:
         raise ValidationError("Only active cases can be handed over.")
     if new_owner.pk == ticket.owner_id:
         raise ValidationError({"new_owner": "Choose a different support member."})
@@ -175,41 +169,58 @@ def reassign_ticket(actor, ticket_id, expected_version, new_owner, note):
 
 
 def release_owned_cases(actor, owner):
-    # Caller holds the owner's user lock; claim/handover take that lock before case locks.
-    for ticket in Ticket.objects.select_for_update().filter(owner=owner).exclude(status__in=[Ticket.Status.RESOLVED, Ticket.Status.CLOSED]).order_by("pk"):
-        previous_status = ticket.status
+    for ticket in Ticket.objects.select_for_update().filter(owner=owner).exclude(status__in=[Ticket.Status.CLOSED, Ticket.Status.CLOSED_WITHOUT_RESPONSE]).order_by("pk"):
         ticket.owner = None
-        if ticket.status == Ticket.Status.IN_PROGRESS: ticket.status = Ticket.Status.NEW
         _record_change(ticket, actor, "owner_deactivated", {"owner_id": owner.pk, "owner_name": owner.get_full_name() or owner.username}, {"owner_id": None}, "Owner account deactivated; returned to the unassigned queue.")
-        if previous_status != ticket.status:
-            ticket.public_updated_at = ticket.internal_updated_at
-            ticket.save(update_fields=["public_updated_at"])
-            TicketEvent.objects.create(ticket=ticket, actor=actor, kind="status_changed", visibility="public", before={"status": previous_status}, after={"status": ticket.status})
 
 
-COMPLETED = {Ticket.Status.RESOLVED, Ticket.Status.CLOSED}
+COMPLETED = {Ticket.Status.CLOSED, Ticket.Status.CLOSED_WITHOUT_RESPONSE}
 
 
-def _case_actor(actor, ticket_id, lock_owner=False):
-    owner_id = Ticket.objects.values_list("owner_id", flat=True).get(pk=ticket_id) if lock_owner else None
-    # Reopening must serialize owner validation with deactivation, before case locks.
-    users = {user.pk: user for user in User.objects.select_for_update().filter(pk__in={actor.pk, owner_id} - {None}).order_by("pk")}
-    actor = users[actor.pk]
-    ticket = _locked_ticket(ticket_id)
-    if lock_owner and ticket.owner_id != owner_id:
-        raise ValidationError("The owner changed. Reload the case before reopening it.")
+def _case_actor(actor, ticket_id, *, allow_archived=False):
+    actor = User.objects.select_for_update().get(pk=actor.pk)
+    ticket = _locked_ticket(ticket_id, allow_archived=allow_archived)
     if not actor.is_active or (not is_support(actor) and ticket.requester_id != actor.pk):
         raise PermissionDenied
     return actor, ticket
 
 
-def _append_message(actor, ticket, body, visibility, body_format="plain"):
+def _set_status(ticket, actor, target, *, kind="status_changed", reason=""):
+    from datetime import timedelta
+    from .models import CasePolicy
+    previous = ticket.status
+    if previous == target: return
+    now = timezone.now()
+    ticket.status = target
+    ticket.public_updated_at = now
+    ticket.solution_expires_at = None
+    if target == Ticket.Status.PENDING_SUPPORT:
+        ticket.unanswered_since = now
+    else:
+        ticket.unanswered_since = None
+    if target == Ticket.Status.SOLUTION_GIVEN:
+        ticket.resolved_at, ticket.resolved_by = now, actor
+        days = CasePolicy.objects.filter(pk=1).values_list('solution_timeout_days',flat=True).first()
+        ticket.solution_expires_at = now + timedelta(days=days) if days else None
+    if target in COMPLETED: ticket.closed_at = now
+    TicketEvent.objects.create(ticket=ticket,actor=actor,kind=kind,visibility="public",before={"status":previous},after={"status":target},reason=reason)
+
+
+def _append_message(actor, ticket, body, visibility, body_format="plain", next_status=None, *, transition=False):
     from .rich_text import clean_description
+    if ticket.is_finished: raise ValidationError("This case is finished. Create a new ticket for further help.")
     body = clean_description(body, body_format, required=True)
     if not body or len(body) > 10000 or visibility not in {"public", "internal"}:
         raise ValidationError("Enter a message of 1–10,000 characters with a valid audience.")
     support = is_support(actor)
     if visibility == "internal" and not support: raise PermissionDenied
+    if next_status and (not support or visibility != "public"): raise PermissionDenied
+    if next_status and next_status not in {"keep", "pending_customer", "solution_given"}:
+        raise ValidationError("Choose a valid reply action.")
+    if ticket.status == Ticket.Status.SOLUTION_GIVEN and next_status not in {None, "", "keep"}:
+        raise ValidationError("This case is awaiting solution confirmation. Keep its current status when following up.")
+    if next_status == "solution_given" and (ticket.status != Ticket.Status.PENDING_SUPPORT or not ticket.owner_id):
+        raise ValidationError("Claim a Pending Support case before proposing a solution.")
     now = timezone.now()
     message = Message.objects.create(ticket=ticket, author=actor, body=body, body_format=body_format, visibility=visibility, created_at=now)
     ticket.internal_updated_at = now
@@ -219,67 +230,90 @@ def _append_message(actor, ticket, body, visibility, body_format="plain"):
         if support:
             ticket.first_response_at = ticket.first_response_at or now
             ticket.last_staff_response_at = now
-            ticket.unanswered_since = None
+            if not transition:
+                target = ticket.status if next_status == "keep" or (not next_status and ticket.status == Ticket.Status.SOLUTION_GIVEN) else next_status or Ticket.Status.PENDING_CUSTOMER
+                _set_status(ticket, actor, target)
         else:
             ticket.last_requester_activity_at = now
-            if ticket.status not in COMPLETED:
-                ticket.unanswered_since = ticket.unanswered_since or now
-            if ticket.status == Ticket.Status.WAITING_REQUESTER:
-                previous = ticket.status
-                ticket.status = Ticket.Status.IN_PROGRESS if ticket.owner_id else Ticket.Status.NEW
-                TicketEvent.objects.create(ticket=ticket, actor=actor, kind="status_changed", visibility="public", before={"status":previous}, after={"status":ticket.status})
-    ticket.save(update_fields=["internal_updated_at", "public_updated_at", "version", "status", "first_response_at", "last_staff_response_at", "last_requester_activity_at", "unanswered_since"])
+            if not transition: _set_status(ticket, actor, Ticket.Status.PENDING_SUPPORT)
+            ticket.unanswered_since = ticket.unanswered_since or now
+    ticket.save()
     from mail_integration.services import queue_case
     queue_case(ticket, message)
     return message
 
 
 @transaction.atomic
-def add_message(actor, ticket_id, body, visibility, body_format="plain"):
+def add_message(actor, ticket_id, body, visibility, body_format="plain", next_status=None):
+    if next_status == "solution_given":
+        CasePolicy.objects.get_or_create(pk=1)
+        CasePolicy.objects.select_for_update().get(pk=1)
     actor, ticket = _case_actor(actor, ticket_id)
-    return _append_message(actor, ticket, body, visibility, body_format)
+    return _append_message(actor, ticket, body, visibility, body_format, next_status)
 
 
 @transaction.atomic
 def transition_ticket(actor, ticket_id, expected_version, target_status, reason):
-    actor, ticket = _case_actor(actor, ticket_id, lock_owner=target_status == "reopen")
+    if target_status == Ticket.Status.SOLUTION_GIVEN:
+        CasePolicy.objects.get_or_create(pk=1)
+        CasePolicy.objects.select_for_update().get(pk=1)
+    actor, ticket = _case_actor(actor, ticket_id)
     if ticket.version != expected_version: raise ValidationError("This case changed. Review the latest state before submitting again; your text is kept.")
+    if ticket.is_finished: raise ValidationError("This case is finished. Create a new ticket for further help.")
     support = is_support(actor)
-    previous = ticket.status
     reason = reason.strip()
-    if target_status not in set(Ticket.Status.values) | {"reopen"} or len(reason)>10000:
-        raise ValidationError("Select a valid action and a reason of at most 10,000 characters.")
-    if not support and target_status not in {"closed", "reopen"}: raise PermissionDenied
-    if target_status == "reopen":
-        if previous not in COMPLETED or not reason: raise ValidationError("Only a resolved or closed case can be reopened, with a public reason.")
-        if ticket.owner_id and not User.objects.filter(pk=ticket.owner_id,is_active=True).exists(): ticket.owner = None
-        target_status = Ticket.Status.IN_PROGRESS if ticket.owner_id else Ticket.Status.NEW
-    elif target_status == "closed":
-        if previous != Ticket.Status.RESOLVED: raise ValidationError("Resolve the case before confirming closure.")
-        if support and not reason: raise ValidationError("Record the requester's confirmation or a public closing explanation.")
-        reason = reason or "Requester confirmed the issue is fixed."
-    elif previous in COMPLETED or target_status == previous:
-        raise ValidationError("Choose a valid change; completed cases must be explicitly reopened.")
-    elif not reason:
-        raise ValidationError("Provide a reason or question for this change.")
-    if target_status in {Ticket.Status.IN_PROGRESS, Ticket.Status.RESOLVED, Ticket.Status.WAITING_REQUESTER, Ticket.Status.WAITING_THIRD_PARTY} and not ticket.owner_id:
-        raise ValidationError("Claim the case before selecting this status.")
-    audience = "internal" if target_status == Ticket.Status.WAITING_THIRD_PARTY else "public"
-    _append_message(actor, ticket, reason, audience)
-    now = timezone.now()
-    reopened = previous in COMPLETED and target_status not in COMPLETED
-    ticket.status = target_status
-    if target_status == Ticket.Status.NEW: ticket.owner = None
-    if target_status == Ticket.Status.RESOLVED:
-        ticket.resolved_at, ticket.resolved_by = now, actor
-    if target_status == Ticket.Status.CLOSED: ticket.closed_at = now
-    if target_status in COMPLETED: ticket.unanswered_since = None
-    if reopened: ticket.unanswered_since = now
-    # State changes are public, even when the supporting third-party note is internal.
-    ticket.public_updated_at = now
-    ticket.save(update_fields=["status", "owner", "resolved_at", "resolved_by", "closed_at", "unanswered_since", "public_updated_at"])
-    TicketEvent.objects.create(ticket=ticket,actor=actor,kind="reopened" if reopened else "status_changed",visibility="public",before={"status":previous},after={"status":target_status})
+    if len(reason)>10000: raise ValidationError("Use at most 10,000 characters.")
+    if target_status in {"closed", "not_solved"}:
+        if ticket.status != Ticket.Status.SOLUTION_GIVEN: raise ValidationError("A solution must be given before this action.")
+        if support and not reason: raise ValidationError("Record the customer's confirmation or feedback.")
+        reason = reason or ("Customer confirmed the solution works." if target_status == "closed" else "Customer marked the solution as not solved.")
+        target = Ticket.Status.CLOSED if target_status == "closed" else Ticket.Status.PENDING_SUPPORT
+    elif support and target_status in {Ticket.Status.PENDING_CUSTOMER,Ticket.Status.SOLUTION_GIVEN}:
+        if ticket.status == Ticket.Status.SOLUTION_GIVEN:
+            raise ValidationError("Record the customer's confirmation or Not solved feedback first.")
+        if target_status == Ticket.Status.SOLUTION_GIVEN and (ticket.status != Ticket.Status.PENDING_SUPPORT or not ticket.owner_id):
+            raise ValidationError("Claim a Pending Support case before proposing a solution.")
+        if not reason: raise ValidationError("Provide the public question or proposed solution.")
+        target = target_status
+    elif not support: raise PermissionDenied
+    else: raise ValidationError("Choose a valid case action.")
+    _append_message(actor, ticket, reason, "public", transition=True)
+    _set_status(ticket, actor, target, kind="reopened" if target_status == "not_solved" else "status_changed")
+    ticket.save()
     return ticket
+
+
+@transaction.atomic
+def customer_attachment_activity(actor, ticket_id):
+    if is_support(actor): return
+    actor, ticket = _case_actor(actor, ticket_id, allow_archived=True)
+    if ticket.archived_at or ticket.is_finished: return
+    now = timezone.now()
+    _set_status(ticket, actor, Ticket.Status.PENDING_SUPPORT)
+    ticket.last_requester_activity_at = ticket.public_updated_at = ticket.internal_updated_at = now
+    ticket.unanswered_since = ticket.unanswered_since or now
+    ticket.version += 1
+    ticket.save()
+
+
+def close_expired_solutions():
+    from .models import CasePolicy
+    if not CasePolicy.objects.filter(pk=1,solution_timeout_days__gt=0).exists(): return 0
+    count = 0
+    due = Ticket.objects.filter(status=Ticket.Status.SOLUTION_GIVEN,archived_at__isnull=True,solution_expires_at__lte=timezone.now()).values_list('pk',flat=True)
+    for ticket_id in due.iterator():
+        with transaction.atomic():
+            policy = CasePolicy.objects.select_for_update().filter(pk=1).first()
+            if not policy or not policy.solution_timeout_days: break
+            ticket = Ticket.objects.select_for_update().filter(pk=ticket_id).first()
+            if ticket is None: continue
+            if ticket.archived_at or ticket.status != Ticket.Status.SOLUTION_GIVEN or not ticket.solution_expires_at or ticket.solution_expires_at > timezone.now(): continue
+            _set_status(ticket,None,Ticket.Status.CLOSED_WITHOUT_RESPONSE,kind="auto_closed",reason="No customer response before the admin-configured timeout.")
+            ticket.version += 1
+            ticket.internal_updated_at = timezone.now()
+            ticket.save()
+            count += 1
+    return count
 
 
 @transaction.atomic
@@ -292,13 +326,14 @@ def close_duplicate(actor, ticket_id, expected_version, original_id, reason):
     if original_id not in cases: raise ValidationError("Select an existing original case.")
     if ticket.version != expected_version: raise ValidationError("The case changed. Reload before closing it.")
     if ticket.status in COMPLETED: raise ValidationError("Only active cases can be closed as duplicates.")
-    _append_message(actor,ticket,reason,"public")
+    _append_message(actor,ticket,reason,"public",transition=True)
     previous = ticket.status
     ticket.duplicate_of_id = original_id
     ticket.status = Ticket.Status.CLOSED
     ticket.closed_at = timezone.now()
     ticket.unanswered_since = None
-    ticket.save(update_fields=["duplicate_of", "status", "closed_at", "unanswered_since"])
+    ticket.solution_expires_at = None
+    ticket.save(update_fields=["duplicate_of", "status", "closed_at", "unanswered_since", "solution_expires_at"])
     TicketEvent.objects.create(ticket=ticket,actor=actor,kind="duplicate_linked",visibility="internal",after={"original_id":original_id},reason=f"Original case: {cases[original_id].reference}")
     TicketEvent.objects.create(ticket=ticket,actor=actor,kind="status_changed",visibility="public",before={"status":previous},after={"status":ticket.status})
     return ticket

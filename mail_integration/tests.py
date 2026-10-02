@@ -37,6 +37,23 @@ class MailTests(WorkflowFixture, TestCase):
         self.assertIn('Public answer', item.body)
         self.assertNotIn('Private secret', item.body)
 
+    def test_email_reply_rejects_solution_but_cannot_reopen_finished_case(self):
+        workflow.claim_ticket(self.staff_a,self.ticket.pk)
+        message = workflow.add_message(self.staff_a,self.ticket.pk,'Proposed fix','public',next_status='solution_given')
+        outgoing = OutboundMail.objects.get(message=message)
+        outgoing.status='sent'; outgoing.save()
+        row = ingest(self.raw(ref=outgoing.rfc_message_id),'lifecycle:1')
+        self.assertEqual(row.status,'accepted')
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status,'pending_support')
+        workflow.add_message(self.staff_a,self.ticket.pk,'Final fix','public',next_status='solution_given')
+        self.ticket.refresh_from_db()
+        workflow.transition_ticket(self.customer,self.ticket.pk,self.ticket.version,'closed','')
+        late = ingest(self.raw(ref=outgoing.rfc_message_id,mid='<late@example.com>'),'lifecycle:2')
+        self.assertEqual(late.status,'review')
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status,'closed')
+
     def test_rollback_and_unverified_address_do_not_send(self):
         with transaction.atomic():
             workflow.add_message(self.staff_a, self.ticket.pk, 'Will roll back', 'public')

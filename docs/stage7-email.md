@@ -45,7 +45,7 @@ After migration and configuration, start the portal normally. In a second termin
 powershell -File .\start-local.ps1 -MailWorker
 ```
 
-It polls and sends every 60 seconds; Ctrl+C stops it. Other hosts can run `python manage.py process_mail` once from their scheduler, or `python manage.py process_mail --interval 60` as a supervised service. Overlapping runs are prevented with a PostgreSQL advisory lock. Restart both web and worker after changing configuration. Local terminals are not unattended service scheduling.
+It checks configured case deadlines even with email disabled, and polls and sends enabled mail every 60 seconds; Ctrl+C stops it. Other hosts can run `python manage.py process_mail` once from their scheduler, or `python manage.py process_mail --interval 60` as a supervised service. Overlapping runs are prevented with a PostgreSQL advisory lock. Restart both web and worker after changing configuration. Local terminals are not unattended service scheduling.
 
 **First connection sets a cutover boundary:** existing messages are skipped. After the first successful check, send a new test email. The worker checks UIDVALIDITY and UIDs, reads with BODY.PEEK, and never marks messages read or deletes them. A mailbox UIDVALIDITY reset causes reinspection; stored Message-IDs suppress repeated intake. The maximum complete incoming MIME message is 10 MB, including encoding; larger messages enter review with instructions to handle them in the mailbox.
 
@@ -53,7 +53,7 @@ It polls and sends every 60 seconds; Ctrl+C stops it. Other hosts can run `pytho
 
 For automatic intake, a message must come from one active, verified Customer with a configured name/company. Its receiving gateway must provide a trusted DMARC pass for that From domain. Set `MAIL_TRUSTED_AUTHSERV` only after the mailbox administrator confirms the exact Authentication-Results authority and that the gateway removes forged copies. With this unset, receipt still works but all human mail requires staff review. Unrecognized authentication formats also go to review.
 
-Stored In-Reply-To/References connect replies to the same requester's active case. A subject containing a ticket number cannot authorize access. Replies to archived/completed cases require review and explicit restoration/reopening. New authenticated customer mail creates a Normal-priority case under General / Not sure. Unknown senders, ambiguous addresses, unmatched threads and invalid attachments need staff review. No account is automatically provisioned.
+Stored In-Reply-To/References connect replies to the same requester's active case. A subject containing a ticket number cannot authorize access. Replies to archived/finished cases require review. An archived case can be restored; a finished case requires a new ticket. New authenticated customer mail creates a Normal-priority case under General / Not sure. Unknown senders, ambiguous addresses, unmatched threads and invalid attachments need staff review. No account is automatically provisioned.
 
 Staff verify identity independently, select an active customer and optionally their active case, and confirm before acceptance. They can shorten a long message or explicitly omit attachments and handle the originals in the mailbox. Original text, including quoted history, is retained; no heuristic silently removes parts of the customer's message. HTML is converted to text; review never renders remote images or HTML.
 

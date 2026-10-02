@@ -4,7 +4,7 @@ Production application: Django 5.2 LTS, Python 3.12, PostgreSQL 14+ and server-r
 
 ## Local setup
 
-On this configured Windows machine, run `powershell -File .\start-local.ps1` from the main project folder. It checks/starts PostgreSQL and ClamAV before Django; `-CheckOnly` verifies dependencies. Existing runtime data is reused from the earlier worktree until relocated.
+On this configured Windows machine, run `powershell -File .\start-local.ps1` from the main project folder. It checks/starts PostgreSQL and ClamAV before Django; `-CheckOnly` verifies dependencies. PostgreSQL, ClamAV and Python are reused from the earlier worktree; private attachments are stored in the main project’s `private-attachments/` folder.
 
 1. Create a Python 3.12 virtual environment: `python -m venv .venv`, activate it, then `python -m pip install -r requirements.txt`.
 2. Create a PostgreSQL database and dedicated user. Set the environment variables listed in `.env.example` in your shell; the app does not automatically load `.env` files. Use a random `DJANGO_SECRET_KEY`. Set `DJANGO_DEBUG=1` only locally.
@@ -17,6 +17,10 @@ On this configured Windows machine, run `powershell -File .\start-local.ps1` fro
 Provision initial passwords through your existing secure channel. For recovery, verify identity outside the portal, set a new password in Administration, and enable **Must change password**. Administrators can permanently delete unused accounts. Accounts referenced by ticket or audit history must be disabled instead; deletion is blocked with guidance. Your signed-in account cannot be deleted. Company membership does not grant access to another person's tickets.
 
 Customers, Staff and Admin can edit their own name, email, phone, position and department in **Settings → Profile**, including portal font and text-size preferences with an immediate preview. Each account can choose its display time zone, defaulting to **Asia/Kuala_Lumpur**. Ticket identity snapshots remain historical and exports remain in UTC.
+
+## Case lifecycle
+
+See [case-lifecycle.md](docs/case-lifecycle.md) for the current status rules, migration mapping and admin-only solution timeout. Automatic closure starts disabled. Run `powershell -File .\start-local.ps1 -AutomationWorker` in a second terminal to process configured deadlines.
 
 ## Verification
 
@@ -35,7 +39,7 @@ Use **Claim case** to take responsibility, **Classification** to help any teamma
 
 Administrator deactivation must use Administration or `accounts.workflow.set_user_active`; direct SQL/bulk updates bypass audited workflow. Completed-case ownership remains historical. Ordinary accounts cannot access account administration, even with `is_staff` set.
 
-Public replies, internal notes, private scanned attachments, waiting/resolution/closure/reopen actions, response queues and permission-controlled CSV reporting are implemented. See [operations](docs/operations.md) for scanner setup and [data dictionary](docs/data-dictionary.md) for export schemas and metrics. Approved image, PDF and text attachments can be previewed from either case dialog, with the same access checks as downloads. New tickets open in a compact dialog while retaining the structured fields and requester selection. Stage 7 adds provider-neutral SMTP/IMAP email for password resets, acknowledgements, public replies and incoming requests. Email is disabled until a mailbox is configured; see [email setup and worker](docs/stage7-email.md).
+Public replies, internal notes, private scanned attachments, customer handoff, solution confirmation, final closure, response queues and permission-controlled CSV reporting are implemented. See [operations](docs/operations.md) for scanner setup and [data dictionary](docs/data-dictionary.md) for export schemas and metrics; the [current lifecycle](docs/case-lifecycle.md) documents revised status values and metric meanings. Approved image, PDF and text attachments can be previewed from either case dialog, with the same access checks as downloads. New tickets open in a compact dialog while retaining the structured fields and requester selection. Stage 7 adds provider-neutral SMTP/IMAP email for password resets, acknowledgements, public replies and incoming requests. Email is disabled until a mailbox is configured; see [email setup and worker](docs/stage7-email.md).
 
 ## Deployment boundary
 
@@ -67,7 +71,7 @@ New-ticket requester and company text can be edited with the pencil buttons; the
 
 Upload policies now use decimal **MB (1,000,000 bytes)** and support common images, PDF, Word/RTF, Excel/CSV, PowerPoint, OpenDocument, text/logs, JSON/XML, ZIP/7z/RAR, and audio/video files. Default policies that still had the original four formats expand to these formats; customized restrictions and case overrides remain. Browser-supported images, PDF and text have previews; other formats offer a download to open in their application.
 
-Queue summary counts use the same queue and filters as the case table. The table and case panel share an hours/minutes awaiting-reply label; internal notes and ownership changes do not clear it, while public support replies do. Claim case uses a compact outlined button beneath the assignment label.
+Queue summary counts use the same queue and filters as the case table. The table and case panel share an hours/minutes awaiting-reply label for Pending Support; internal notes and ownership changes do not clear it. Requesting a customer response or proposing a solution clears the wait. Claim case uses a compact outlined button beneath the assignment label.
 
 For a local demo reset, back up the database and private attachments, then run `python manage.py reset_demo_cases --confirm-reset` with DEBUG enabled. This replaces case records with ten realistic examples using existing active customer/support accounts; users, companies, roles, categories, functional modules and global policies remain unchanged. Private attachment bytes are not deleted by the reset command. Never use this command against production data.
 
