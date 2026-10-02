@@ -289,3 +289,9 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 .case .composer.internal-mode .composer-tabs,.case .composer.internal-mode .editor-toolbar,.case .composer.internal-mode .rich-editor,.case .composer.internal-mode .composer-footer,.case .composer.internal-mode .upload-dropzone{background:var(--note-surface);border-color:var(--note-border)}
 .composer.internal-mode .composer-tabs button[aria-selected=true]{background:#f7ebce;color:var(--note-ink)}
 .composer.internal-mode .composer-footer>.muted{color:var(--note-ink)}
+
+/* Mobile navigation expands over the page instead of squeezing its content. */
+@media(max-width:640px){.shell,.shell.sidebar-hidden{grid-template-columns:64px minmax(0,1fr)}.shell:not(.sidebar-hidden)>.sidebar{box-shadow:8px 0 24px #172b4d24}}
+.mail-page .component-row>div{min-width:0;overflow-wrap:anywhere}
+.mail-page .tabs [aria-current=page]{background:var(--primary);color:#fff}
+@media(max-width:480px){.mail-page dl{grid-template-columns:minmax(0,1fr);gap:4px}.mail-page dd{margin-bottom:10px}}

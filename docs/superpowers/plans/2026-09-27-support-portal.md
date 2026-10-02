@@ -22,7 +22,7 @@
 4. Public/private conversations, secure attachments, and full case lifecycle.
 5. Queue filtering, response tracking, structured reporting exports, and data dictionary.
 6. Security, usability, recovery, and pilot release.
-7. Google and Outlook email integration, after the portal release (low priority).
+7. Provider-neutral SMTP/IMAP email, password reset, acknowledgements and incoming mail (scope updated 2 October 2026).
 
 Complete stages 1–6 for the first portal release. Stage 7 is a separate, later delivery; finish each stage's verification before progressing.
 
@@ -40,7 +40,7 @@ Complete stages 1–6 for the first portal release. Stage 7 is a separate, later
 - One support team sees all cases. Staff claim ownership and can hand a case to another staff member.
 - Ownership does not prevent other support staff from updating a case.
 - Separate public replies from internal notes visible only to support staff.
-- Google and Outlook email auto-acknowledgements, outgoing public replies, and incoming replies are a low-priority later phase.
+- Stage 7 now provides standard SMTP/IMAP acknowledgements, public replies, incoming mail and password reset; live mailbox setup remains pending.
 - Read the user-selected [Coinbase design reference](../../../DESIGN.md) before all UI work. Apply its white and soft-gray surfaces, blue primary actions, pill buttons, rounded cards, and restrained typography to portal screens, with accessible contrast and system-font fallbacks.
 - Treat every proposed default in the spec as a reviewable assumption.
 
@@ -206,23 +206,24 @@ Standard Django application registration files are generated with their owning a
 
 Local pilot decision (1 October 2026): engineering checks above passed in an isolated local HTTPS deployment; see [evidence and gates](../../stage6-local-pilot.md). Human acceptance and hosting-dependent daily off-machine backups remain open. Employee testing uses Customer permissions. The two HSTS subdomain/preload warnings remain intentional until a public domain is selected.
 
-## Stage 7: Google and Outlook email integration — later, low priority
+## Stage 7: provider-neutral email — scope updated 2 October 2026
 
-**Files when this phase starts:** `mail_integration/models.py`, `mail_integration/google.py`, `mail_integration/outlook.py`, `mail_integration/views.py`, `mail_integration/tasks.py`, `mail_integration/tests.py`, provider settings UI, and operations documentation. Do not scaffold these during the portal release.
+The user's updated request replaces provider-specific adapters with SMTP/IMAP, adding password reset and automatic receipt. The [Stage 7 plan](2026-10-02-stage7-email.md) and [operations guide](../../stage7-email.md) supersede the original scope below.
 
-**Deliverable:** automatic ticket acknowledgements, public replies sent from the support mailbox, and requester email replies appended to existing cases, for both providers.
+**Deliverable:** one authorised support mailbox using verified TLS; reset and email-verification links; transactional acknowledgement/public-reply outbox; incoming replies and new verified-customer requests; staff review for uncertain mail.
 
-- [ ] Confirm the actual Google/Microsoft mailbox types and tenant ownership; verify current official Gmail API and Microsoft Graph mail documentation and minimum OAuth permissions. Register the integrations with the mailbox administrator, encrypt tokens, and support disconnect/revocation. Do not invent scopes or assume consumer/business tenants have identical setup.
-- [ ] Add connection/provider identifiers, message/thread mappings, inbound deduplication keys, and an outbound delivery record with pending/sent/failed state. Preserve stable ticket references, source, and author identity; keep mail metadata separate from reporting fields.
-- [ ] Build outbound acknowledgement/public-reply delivery using an outbox and idempotency keys. Retry transient failures with backoff; show failed delivery to staff. Exclude internal notes, internal attachments, and private priority overrides/reasons from every outgoing template and payload.
-- [ ] Match inbound replies using stored conversation/message references and validate sender against the case requester. Route unknown senders or unmatched threads to staff review; a ticket number in the subject alone is insufficient. Append authorised replies through the same workflow as the portal.
-- [ ] Handle duplicate/out-of-order events, token expiry/revocation, subscription renewal, bounces, auto-responder loops, and attachments using stage 4's checks. Do not send an automatic acknowledgement for every incoming automatic reply.
-- [ ] Test each provider using controlled test mailboxes: create ticket → receive acknowledgement → staff replies → requester replies by email → reply appears once in the right case. Test provider outages, duplicate delivery, wrong sender, private-priority leakage, and internal-note exclusion. Portal operations must continue when email is unavailable.
+- [x] Add standard SMTP/IMAP TLS transports and environment-only password/app-password or externally refreshed XOAUTH2 credentials.
+- [x] Add reset/verification flows, persistent throttling, fixed-origin links and address eligibility checks.
+- [x] Add transactional outbox, stable Message-ID/deduplication, bounded retries and uncertain-delivery review; exclude internal content.
+- [x] Match incoming references and verified customer identity with trusted gateway evidence; route ambiguous mail to staff review.
+- [x] Reuse attachment validation/scanning, suppress automatic loops, bound MIME size and preserve IMAP UID cursors.
+- [x] Verify automated regression tests and local TLS SMTP/IMAP processing.
+- [ ] Configure the selected live mailbox, receiving gateway and reachable portal URL; complete external end-to-end acceptance and schedule the worker on the chosen host.
 
-Incoming email creating a brand-new ticket, shared-mailbox variants not selected for the pilot, and advanced mail automation require separate scope decisions; they do not block the portal launch.
+New requests from verified Customers are supported; unproven senders require staff review. API-only providers, automatic OAuth provisioning/renewal and additional mailboxes remain later work.
 
 ## Definition of done
 
-A signed-in customer or employee uses Variant A to submit the expanded form, with automatic identity/time, structured description tabs, component, selected priority, optional issue date, and attachments. They can follow, reply to, confirm, and reopen their case. Support can configure components, submit on behalf, triage with private priority overrides, claim, collaborate, hand over, wait, resolve, and close. Each action remains traceable; requester-facing data never exposes another person's case, internal notes/files, or private priority changes. Authorised reporting exports preserve typed fields, stable relationships, and documented metrics. The pilot runs with tested database/file recovery and production protections. Google/Outlook mail is independently accepted after the portal release.
+A signed-in customer or employee uses Variant A to submit the expanded form, with automatic identity/time, structured description tabs, component, selected priority, optional issue date, and attachments. They can follow, reply to, confirm, and reopen their case. Support can configure components, submit on behalf, triage with private priority overrides, claim, collaborate, hand over, wait, resolve, and close. Each action remains traceable; requester-facing data never exposes another person's case, internal notes/files, or private priority changes. Authorised reporting exports preserve typed fields, stable relationships, and documented metrics. The pilot runs with tested database/file recovery and production protections. Provider-neutral mail requires separate live mailbox acceptance.
 
-The Django application now implements stages 1–5; the throwaway prototype is unchanged. Production launch still requires stage 6. Proposed defaults to review are the issue-date meaning, description-field requirements, priority labels, attachment types/limits, company provisioning, completion rules, and response targets. Host and mailbox selection are deployment decisions; low-priority email work does not block the portal.
+The Django application implements stages 1–7; the throwaway prototype is unchanged. Human pilot acceptance and public launch gates remain open. Proposed defaults to review are the issue-date meaning, description-field requirements, priority labels, attachment types/limits, company provisioning, completion rules, and response targets. Host and mailbox selection are deployment decisions; low-priority email work does not block the portal.

@@ -40,6 +40,8 @@ def create_ticket(actor, requester, subject, component, scenario, expected_resul
     ticket.full_clean()
     ticket.save()
     TicketEvent.objects.create(ticket=ticket, actor=actor, kind="created", visibility="public", after={"status": "new", "category_id": ticket.category_id, "component_id": component.pk, "requester_priority": requester_priority})
+    from mail_integration.services import queue_case
+    queue_case(ticket)
     return ticket
 
 @transaction.atomic
@@ -227,6 +229,8 @@ def _append_message(actor, ticket, body, visibility, body_format="plain"):
                 ticket.status = Ticket.Status.IN_PROGRESS if ticket.owner_id else Ticket.Status.NEW
                 TicketEvent.objects.create(ticket=ticket, actor=actor, kind="status_changed", visibility="public", before={"status":previous}, after={"status":ticket.status})
     ticket.save(update_fields=["internal_updated_at", "public_updated_at", "version", "status", "first_response_at", "last_staff_response_at", "last_requester_activity_at", "unanswered_since"])
+    from mail_integration.services import queue_case
+    queue_case(ticket, message)
     return message
 
 

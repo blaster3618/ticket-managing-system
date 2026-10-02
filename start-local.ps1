@@ -1,7 +1,8 @@
 param(
     [string]$Runtime = $PSScriptRoot,
     [int]$Port = 8000,
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [switch]$MailWorker
 )
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -13,6 +14,7 @@ if (!(Test-Path -LiteralPath "$Runtime/.local/dev-env.ps1")) {
     throw 'Local runtime not found. Pass -Runtime with the folder containing .local/dev-env.ps1.'
 }
 . "$Runtime/.local/dev-env.ps1"
+if (Test-Path -LiteralPath "$PSScriptRoot/.local/mail-env.ps1") { . "$PSScriptRoot/.local/mail-env.ps1" }
 $env:DJANGO_SETTINGS_MODULE = 'config.settings'
 $env:DJANGO_ALLOWED_HOSTS = 'localhost,127.0.0.1'
 $env:PRIVATE_ATTACHMENT_ROOT = "$Runtime/private-attachments"
@@ -35,6 +37,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Django checks failed.' }
 & "$Runtime/.venv/Scripts/python.exe" manage.py migrate --check
 if ($LASTEXITCODE -ne 0) { throw 'Database migrations are pending. Back up the database and run manage.py migrate first.' }
 if (!$CheckOnly) {
-    Write-Host "Running main project at http://127.0.0.1:$Port (Ctrl+C to stop)"
-    & "$Runtime/.venv/Scripts/python.exe" manage.py runserver "127.0.0.1:$Port"
+    if ($MailWorker) {
+        & "$Runtime/.venv/Scripts/python.exe" manage.py process_mail --interval 60
+    } else {
+        Write-Host "Running main project at http://127.0.0.1:$Port (Ctrl+C to stop)"
+        & "$Runtime/.venv/Scripts/python.exe" manage.py runserver "127.0.0.1:$Port"
+    }
 }

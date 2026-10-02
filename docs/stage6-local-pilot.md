@@ -77,6 +77,6 @@ Existing demo accounts use the local credential file; the separate pilot admin c
 - Store production secrets outside the checkout; provision separate real accounts with first-login password changes.
 - Schedule and monitor daily encrypted off-machine backups, keep the decryption identity separately and repeat a full restore on the host.
 - Have named support staff and a customer complete the pilot and record sign-off. Automated walkthroughs are engineering evidence, not human acceptance.
-- Google/Outlook integration remains Stage 7 and is not enabled.
+- Provider-neutral email is implemented in [Stage 7](stage7-email.md), disabled until a mailbox is configured and tested.
 
 References: [Axes installation](https://django-axes.readthedocs.io/en/stable/2_installation.html), [age](https://github.com/FiloSottile/age), [Caddy](https://caddyserver.com/docs/).

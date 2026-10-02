@@ -35,7 +35,7 @@ Use **Claim case** to take responsibility, **Classification** to help any teamma
 
 Administrator deactivation must use Administration or `accounts.workflow.set_user_active`; direct SQL/bulk updates bypass audited workflow. Completed-case ownership remains historical. Ordinary accounts cannot access account administration, even with `is_staff` set.
 
-Public replies, internal notes, private scanned attachments, waiting/resolution/closure/reopen actions, response queues and permission-controlled CSV reporting are implemented. See [operations](docs/operations.md) for scanner setup and [data dictionary](docs/data-dictionary.md) for export schemas and metrics. Approved image, PDF and text attachments can be previewed from either case dialog, with the same access checks as downloads. New tickets open in a compact dialog while retaining the structured fields and requester selection. Email remains stage 7.
+Public replies, internal notes, private scanned attachments, waiting/resolution/closure/reopen actions, response queues and permission-controlled CSV reporting are implemented. See [operations](docs/operations.md) for scanner setup and [data dictionary](docs/data-dictionary.md) for export schemas and metrics. Approved image, PDF and text attachments can be previewed from either case dialog, with the same access checks as downloads. New tickets open in a compact dialog while retaining the structured fields and requester selection. Stage 7 adds provider-neutral SMTP/IMAP email for password resets, acknowledgements, public replies and incoming requests. Email is disabled until a mailbox is configured; see [email setup and worker](docs/stage7-email.md).
 
 ## Deployment boundary
 

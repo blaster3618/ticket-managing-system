@@ -12,12 +12,17 @@
     button.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
     button.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
   };
-  let collapsed = matchMedia('(max-width: 640px)').matches;
-  try { const saved = localStorage.getItem(key); if (saved !== null) collapsed = saved === 'true'; } catch (_) {}
-  setCollapsed(collapsed);
+  const narrow = matchMedia('(max-width: 640px)');
+  let desktopCollapsed = false;
+  try { desktopCollapsed = localStorage.getItem(key) === 'true'; } catch (_) {}
+  setCollapsed(narrow.matches || desktopCollapsed);
+  narrow.addEventListener('change', () => setCollapsed(narrow.matches || desktopCollapsed));
   requestAnimationFrame(() => requestAnimationFrame(() => shell.classList.add('sidebar-ready')));
   button.addEventListener('click', () => {
     const next = !shell.classList.contains('sidebar-hidden'); setCollapsed(next);
-    try { localStorage.setItem(key, String(next)); } catch (_) {}
+    if (!narrow.matches) {
+      desktopCollapsed = next;
+      try { localStorage.setItem(key, String(next)); } catch (_) {}
+    }
   });
 })();

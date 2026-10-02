@@ -32,9 +32,12 @@ def profile_settings(request):
     form = ProfileForm(request.POST or None, instance=request.user)
     if request.method == "POST" and form.is_valid():
         User.objects.filter(pk=request.user.pk).update(**form.cleaned_data)
+        from mail_integration.models import EmailProof
+        EmailProof.objects.filter(user=request.user).exclude(address__iexact=form.cleaned_data['email']).delete()
         messages.success(request, "Profile saved.")
         return redirect("profile_settings")
-    return render(request, "accounts/profile.html", {"form":form})
+    from mail_integration.services import verified
+    return render(request, "accounts/profile.html", {"form":form, "email_verified":verified(request.user)})
 
 
 def login_client_ip(request):

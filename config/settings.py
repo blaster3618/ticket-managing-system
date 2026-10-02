@@ -53,3 +53,24 @@ AXES_RESET_ON_SUCCESS = True
 AXES_RESET_COOL_OFF_ON_FAILURE_DURING_LOCKOUT = False
 AXES_LOCKOUT_TEMPLATE = "registration/locked_out.html"
 AXES_CLIENT_IP_CALLABLE = "accounts.views.login_client_ip"
+
+INSTALLED_APPS += ["mail_integration"]
+PORTAL_MAIL_ENABLED = os.environ.get("PORTAL_MAIL_ENABLED", "0") == "1"
+PORTAL_BASE_URL = os.environ.get("PORTAL_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+MAIL_FROM = os.environ.get("MAIL_FROM", "support@localhost")
+MAIL_SMTP_HOST = os.environ.get("MAIL_SMTP_HOST", "")
+MAIL_SMTP_PORT = int(os.environ.get("MAIL_SMTP_PORT", "587"))
+MAIL_SMTP_SECURITY = os.environ.get("MAIL_SMTP_SECURITY", "starttls")
+MAIL_SMTP_USER = os.environ.get("MAIL_SMTP_USER", "")
+MAIL_SMTP_PASSWORD = os.environ.get("MAIL_SMTP_PASSWORD", "")
+MAIL_SMTP_OAUTH2_TOKEN = os.environ.get("MAIL_SMTP_OAUTH2_TOKEN", "")
+MAIL_IMAP_HOST = os.environ.get("MAIL_IMAP_HOST", "")
+MAIL_IMAP_PORT = int(os.environ.get("MAIL_IMAP_PORT", "993"))
+MAIL_IMAP_SECURITY = os.environ.get("MAIL_IMAP_SECURITY", "ssl")
+MAIL_IMAP_USER = os.environ.get("MAIL_IMAP_USER", "")
+MAIL_IMAP_PASSWORD = os.environ.get("MAIL_IMAP_PASSWORD", "")
+MAIL_IMAP_OAUTH2_TOKEN = os.environ.get("MAIL_IMAP_OAUTH2_TOKEN", "")
+MAIL_IMAP_FOLDER = os.environ.get("MAIL_IMAP_FOLDER", "INBOX")
+MAIL_TRUSTED_AUTHSERV = os.environ.get("MAIL_TRUSTED_AUTHSERV", "")
+MAIL_MAX_BYTES = 10_000_000
+PASSWORD_RESET_TIMEOUT = 3600

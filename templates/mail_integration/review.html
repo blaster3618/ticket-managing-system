@@ -1,0 +1,9 @@
+{% extends 'base.html' %}{% block content %}<div class="mail-page">
+<header class="page-header"><h1>Review email</h1><a class="button secondary" href="{% url 'email_settings' %}">Back to email</a></header>
+<section class="card"><h2>{{ mail.subject|default:'Email without subject' }}</h2><dl><dt>From</dt><dd>{{ mail.sender|default:'Unknown sender' }}</dd><dt>Received</dt><dd>{{ mail.created_at }}</dd><dt>Status</dt><dd>{{ mail.status|capfirst }}</dd></dl><p class="notice">{{ mail.reason }}</p>
+<div class="prewrap">{{ mail.body }}</div>{% if filenames %}<h3>Attachments</h3><ul>{% for filename in filenames %}<li>{{ filename }}</li>{% endfor %}</ul><p class="muted">Attachments are validated and scanned when accepted. Quarantined files cannot be downloaded.</p>{% endif %}
+{% if mail.ticket %}<a class="button secondary" href="{% url 'ticket_detail' mail.ticket_id %}">View {{ mail.ticket.reference }}</a>{% endif %}</section>
+{% if mail.status == 'review' %}<section class="card narrow"><h2>Match to a customer</h2><p class="muted">Confirm identity independently before adding this email to a case. This does not verify the customer's account email.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button name="action" value="accept">Accept email</button></form>
+<form method="post">{% csrf_token %}<p><button class="secondary" name="action" value="reject">Reject email</button></p></form></section>{% endif %}
+</div>{% endblock %}

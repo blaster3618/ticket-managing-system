@@ -1,0 +1,17 @@
+{% extends 'base.html' %}{% block content %}<div class="mail-page">
+<header class="page-header"><h1>Email</h1><span class="badge">{% if enabled %}Enabled{% else %}Not connected{% endif %}</span></header>
+{% if user.is_superuser %}<section class="card">
+  <h2>Mailbox connection</h2><p class="muted">SMTP sends password resets, acknowledgements and public replies. IMAP receives customer messages.</p>
+  <dl><dt>Sending server</dt><dd>{{ smtp_host|default:'Not configured' }}</dd><dt>Receiving server</dt><dd>{{ imap_host|default:'Not configured' }}</dd><dt>Support address</dt><dd>{{ mail_from }}</dd><dt>Portal address</dt><dd>{{ portal_url }}</dd><dt>Incoming processing</dt><dd>{% if automatic %}Verified customers with trusted sender authentication{% else %}Staff review required{% endif %}</dd></dl>
+  <p class="muted">Connection credentials are configured on the server. Run the email worker after setup; enabling mail alone does not start it.</p>
+</section>{% endif %}
+{% for cursor in cursors %}<p class="notice">Last successful inbox check: {{ cursor.checked_at|default:'Not yet connected' }}{% if cursor.error %}<br>{{ cursor.error }}{% endif %}</p>{% empty %}<p class="notice">The inbox has not been checked yet.</p>{% endfor %}
+<section class="card"><h2>Incoming mail</h2><p class="muted">Uncertain senders and unmatched replies need review before they can update a case.</p>
+<div class="tabs" aria-label="Email status"><a class="button secondary" href="?state=review" {% if state == 'review' %}aria-current="page"{% endif %}>Needs review</a><a class="button secondary" href="?state=accepted" {% if state == 'accepted' %}aria-current="page"{% endif %}>Accepted</a><a class="button secondary" href="?state=ignored" {% if state == 'ignored' %}aria-current="page"{% endif %}>Ignored</a><a class="button secondary" href="?state=rejected" {% if state == 'rejected' %}aria-current="page"{% endif %}>Rejected</a></div>
+{% for mail in incoming %}<div class="component-row"><div><a href="{% url 'review_email' mail.pk %}"><strong>{{ mail.subject|default:'Email without subject' }}</strong></a><p class="muted">{{ mail.sender|default:'Unknown sender' }} · {{ mail.created_at }}</p><p>{{ mail.reason }}</p></div></div>{% empty %}<p>No emails in this view.</p>{% endfor %}
+<nav class="pagination" aria-label="Incoming mail pages">{% if incoming.has_previous %}<a href="?state={{ state }}&amp;page={{ incoming.previous_page_number }}">Previous</a>{% endif %}<span>Page {{ incoming.number }} of {{ incoming.paginator.num_pages }}</span>{% if incoming.has_next %}<a href="?state={{ state }}&amp;page={{ incoming.next_page_number }}">Next</a>{% endif %}</nav>
+</section>
+<section class="card"><h2>Recent deliveries</h2><p class="muted">Sent means accepted by the mail server. Unconfirmed deliveries are held to avoid sending duplicates.</p>
+{% for mail in deliveries %}<div class="component-row"><div><strong>{{ mail.subject }}</strong><p class="muted">{{ mail.recipient }} · {{ mail.created_at }} · {{ mail.status|capfirst }}</p>{% if mail.last_error %}<p>{{ mail.last_error }}</p>{% endif %}
+{% if user.is_superuser %}{% if mail.status == 'failed' or mail.status == 'uncertain' %}<form method="post" action="{% url 'retry_email' mail.pk %}">{% csrf_token %}<label><input type="checkbox" name="confirm" value="yes" required> I checked delivery; retrying may send a duplicate.</label><button class="secondary">Retry delivery</button></form>{% endif %}{% endif %}</div></div>{% empty %}<p>No emails queued yet.</p>{% endfor %}
+</section></div>{% endblock %}

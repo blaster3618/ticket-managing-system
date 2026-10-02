@@ -1,6 +1,6 @@
-# Implementation status — stages 1–6
+# Implementation status — stages 1–7
 
-Stages 1–3 completed on `codex/support-stages-1-3`; stages 4–5 implemented on `codex/support-stages-4-5`. Stage 6 local engineering checks are implemented on `codex/portal-ui-components`; human pilot acceptance and public hosting/backup gates remain open. Stage 7 is not implemented.
+Stages 1–6 are integrated into the main project. Stage 7 adds provider-neutral SMTP/IMAP email, password resets, verification and incoming-mail review. Human pilot acceptance, public hosting/backup gates and live mailbox acceptance remain open. Email is disabled until configured; see [email setup](stage7-email.md).
 
 ## Delivery
 
@@ -11,6 +11,8 @@ Stages 1–3 completed on `codex/support-stages-1-3`; stages 4–5 implemented o
 | 3 | Atomic claims, collaborative classification, private priority, owner/admin handover, deactivation release and readable history | Workflow/privacy/rollback/admin tests and real PostgreSQL concurrency checks; browser flow with two staff accounts and one requester |
 | 4 | Public/internal conversations, private scanned files, waiting, resolution, closure, explicit reopen and duplicate handling | Lifecycle, privacy, concurrency, scanner/storage failure tests; full Edge lifecycle and real ClamAV clean scan |
 | 5 | Response queues, shared filters, permission-controlled structured CSV datasets and dictionary | Export grain, authorization, formulas and metrics tests; Edge queues/downloads and pandas import/joins |
+| 6 | Local pilot security, login throttling, encrypted matched database/file backups and restore rehearsal | [Local pilot evidence and remaining launch gates](stage6-local-pilot.md) |
+| 7 | SMTP/IMAP TLS, password reset/address verification, public-message outbox, authenticated inbound processing, staff review and admin retry | 132 application tests passed; real local TLS SMTP/IMAP threaded reply and deduplication passed; Edge checked Admin/Staff/Customer, reset requests and mobile layout. External mailbox acceptance pending. |
 
 ## Final verification
 
