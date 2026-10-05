@@ -8,9 +8,11 @@ QUEUES = [("all","All cases"),("active","All active"),("unassigned","Unassigned"
 FILTER_KEYS = ["q","queue","status","category","component","company","owner","priority","sort"]
 
 
-def filtered_tickets(user,filters):
+def filtered_tickets(user,filters, *, organisation_table=False):
     tickets=visible_tickets(user)
     support=is_support(user)
+    if organisation_table and not support and user.is_authenticated and user.is_active and user.company_id:
+        tickets = tickets | Ticket.objects.filter(company_id=user.company_id)
     if support or (filters.get("queue") or "all") != "all":
         tickets = tickets.filter(archived_at__isnull=not (support and filters.get("queue") == "archived"))
     query=filters.get("q","").strip()[:200]
@@ -18,9 +20,11 @@ def filtered_tickets(user,filters):
         replies = Message.objects.filter(ticket_id=OuterRef("pk"), body__icontains=query)
         if not support: replies = replies.filter(visibility="public")
         tickets = tickets.alias(content_match=Exists(replies))
-        match=(Q(subject__icontains=query) | Q(requester_name_at_submission__icontains=query) |
-               Q(company_name_at_submission__icontains=query) | Q(scenario__icontains=query) |
-               Q(expected_result__icontains=query) | Q(actual_result__icontains=query) | Q(content_match=True))
+        details=(Q(requester_name_at_submission__icontains=query) | Q(company_name_at_submission__icontains=query) |
+                 Q(scenario__icontains=query) | Q(expected_result__icontains=query) |
+                 Q(actual_result__icontains=query) | Q(content_match=True))
+        if not support: details &= Q(requester=user)
+        match=Q(subject__icontains=query) | details
         ref=query.upper().removeprefix("TKT-")
         if ref.isdecimal() and len(ref)<=18:match|=Q(pk=int(ref))
         tickets=tickets.filter(match)

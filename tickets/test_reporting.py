@@ -63,7 +63,9 @@ class QueueReportingTests(WorkflowFixture,TestCase):
         self.assertEqual(self.ids("/?priority=high"),[self.ticket.pk])
         outsider=User.objects.create_user("peer",first_name="Peer",company=self.company,must_change_password=False)
         self.client.force_login(outsider)
-        self.assertEqual(self.ids(f"/?company={self.company.pk}"),[])
+        self.assertEqual(self.ids(f"/?company={self.company.pk}"),[self.ticket.pk])
+        self.assertEqual(self.ids("/?priority=low"),[])
+        self.assertEqual(self.ids("/?priority=high"),[self.ticket.pk])
 
     def test_export_permission_and_unknown_dataset(self):
         self.assertEqual(self.client.get("/reports/").status_code,403)

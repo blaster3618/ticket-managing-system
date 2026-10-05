@@ -67,11 +67,11 @@ class LifecycleTests(WorkflowFixture, TestCase):
 
     def test_roles_unassigned_solution_and_inactive_owner(self):
         from accounts.workflow import set_user_active
-        with self.assertRaises(ValidationError): self.transition("solution_given")
         with self.assertRaises(PermissionDenied): self.transition("pending_customer",actor=self.customer)
         with self.assertRaises(ValidationError): self.transition("closed")
-        workflow.claim_ticket(self.staff_a,self.ticket.pk)
         self.transition("solution_given")
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.owner, self.staff_a)
         with self.assertRaises(ValidationError): self.transition("closed","")
         admin=User.objects.create_superuser("admin",password="unused")
         set_user_active(admin,self.staff_a.pk,False)

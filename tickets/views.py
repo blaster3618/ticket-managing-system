@@ -23,8 +23,9 @@ from .workflow import create_ticket, save_component, claim_ticket, update_ticket
 def ticket_list(request):
     from .queries import filtered_tickets,FILTER_KEYS
     filters={key:request.GET.get(key,"") for key in FILTER_KEYS}
-    tickets=filtered_tickets(request.user,filters)
+    tickets=filtered_tickets(request.user,filters,organisation_table=True)
     page=Paginator(tickets,25).get_page(request.GET.get("page"))
+    if not is_support(request.user): tickets = tickets.filter(requester=request.user)
     metrics=tickets.filter(archived_at__isnull=True).aggregate(active=Count("id",filter=~Q(status__in=["closed","closed_without_response"])),needs_response=Count("id",filter=Q(status="pending_support")),unassigned=Count("id",filter=~Q(status__in=["closed","closed_without_response"]) & Q(owner__isnull=True)),waiting=Count("id",filter=Q(status="pending_customer")),completed=Count("id",filter=Q(status__in=["closed","closed_without_response"])))
     params=request.GET.copy();params.pop("page",None)
     columns=[("subject","Case / Subject"),("category","Category"),("component","Functional Module")]
@@ -89,7 +90,7 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
     context.update({"reply_form": MessageForm(initial={"visibility":"public", "next_status":"keep" if ticket.status == "solution_given" else "pending_customer"}, auto_id="reply_%s"), "note_form": MessageForm(initial={"visibility":"internal"},auto_id="note_%s"), "transition_form": TransitionForm(ticket=ticket,support=support,initial={"expected_version":ticket.version}), "duplicate_form": DuplicateForm(initial={"expected_version":ticket.version})})
     if ticket.status == Ticket.Status.SOLUTION_GIVEN:
         context["reply_form"].fields["next_status"].choices = [("keep", "Await solution confirmation")]
-    elif not ticket.owner_id or ticket.status != Ticket.Status.PENDING_SUPPORT:
+    elif ticket.status != Ticket.Status.PENDING_SUPPORT:
         context["reply_form"].fields["next_status"].choices = [("pending_customer", "Request customer response"), ("keep", "Keep current status")]
     files = list(context["attachments"])
     context["conversation"] = list(context["conversation"])

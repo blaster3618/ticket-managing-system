@@ -225,8 +225,11 @@ def _append_message(actor, ticket, body, visibility, body_format="plain", next_s
         raise ValidationError("Choose a valid reply action.")
     if ticket.status == Ticket.Status.SOLUTION_GIVEN and next_status not in {None, "", "keep"}:
         raise ValidationError("This case is awaiting solution confirmation. Keep its current status when following up.")
-    if next_status == "solution_given" and (ticket.status != Ticket.Status.PENDING_SUPPORT or not ticket.owner_id):
-        raise ValidationError("Claim a Pending Support case before proposing a solution.")
+    if next_status == "solution_given" and ticket.status != Ticket.Status.PENDING_SUPPORT:
+        raise ValidationError("Only a Pending Support case can receive a proposed solution.")
+    if support and visibility == "public" and ticket.owner_id is None:
+        ticket.owner = actor
+        _record_change(ticket, actor, "claimed", {"owner_id": None}, {"owner_id": actor.pk, "owner_name": actor.get_full_name() or actor.username})
     now = timezone.now()
     message = Message.objects.create(ticket=ticket, author=actor, body=body, body_format=body_format, visibility=visibility, created_at=now)
     ticket.internal_updated_at = now
@@ -277,8 +280,8 @@ def transition_ticket(actor, ticket_id, expected_version, target_status, reason)
     elif support and target_status in {Ticket.Status.PENDING_CUSTOMER,Ticket.Status.SOLUTION_GIVEN}:
         if ticket.status == Ticket.Status.SOLUTION_GIVEN:
             raise ValidationError("Record the customer's confirmation or Not solved feedback first.")
-        if target_status == Ticket.Status.SOLUTION_GIVEN and (ticket.status != Ticket.Status.PENDING_SUPPORT or not ticket.owner_id):
-            raise ValidationError("Claim a Pending Support case before proposing a solution.")
+        if target_status == Ticket.Status.SOLUTION_GIVEN and ticket.status != Ticket.Status.PENDING_SUPPORT:
+            raise ValidationError("Only a Pending Support case can receive a proposed solution.")
         if not reason: raise ValidationError("Provide the public question or proposed solution.")
         target = target_status
     elif not support: raise PermissionDenied

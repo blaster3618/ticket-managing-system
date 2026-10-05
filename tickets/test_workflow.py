@@ -225,6 +225,14 @@ class ConcurrentOwnershipTests(WorkflowFixture, TransactionTestCase):
         self.assertIn(self.ticket.owner_id, [self.staff_a.pk, self.staff_b.pk])
         self.assertEqual(self.ticket.events.filter(kind="claimed").count(), 1)
 
+    def test_simultaneous_replies_claim_once_and_save_both_messages(self):
+        results = self.race(lambda actor: workflow.add_message(actor, self.ticket.pk, "Please send logs", "public"))
+        self.assertCountEqual(results, ["saved", "saved"])
+        self.ticket.refresh_from_db()
+        self.assertIn(self.ticket.owner_id, [self.staff_a.pk, self.staff_b.pk])
+        self.assertEqual(self.ticket.events.filter(kind="claimed").count(), 1)
+        self.assertEqual(self.ticket.messages.count(), 2)
+
     def test_only_one_simultaneous_versioned_edit_succeeds(self):
         results = self.race(lambda actor: workflow.set_priority_override(actor, self.ticket.pk, 1, "normal", "Concurrent triage"))
         self.assertCountEqual(results, ["saved", "conflict"])

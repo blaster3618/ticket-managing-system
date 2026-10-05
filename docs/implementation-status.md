@@ -108,3 +108,11 @@ Verification: the count regression failed before the fix, then the full 94-test 
 ## Stage 6 local pilot — 1 October 2026
 
 Added shared portal/admin login throttling, strict HTTPS deployment settings, an isolated pilot with a restricted runtime database role, and encrypted matched database/private-file backup and restore tooling. Verification: 110 PostgreSQL tests, two recovery checks, 21 HTTPS browser checks, two end-to-end case lifecycles and a fresh actual-file restore passed. Independent review identified a missing-attachment backup gap, fixed and regression-tested. Two HSTS domain-policy warnings remain intentional. See [pilot evidence, operating steps and launch gates](stage6-local-pilot.md).
+
+## Automatic ownership and organisation tables — 5 October 2026
+
+The first public support/admin response claims an unassigned case within the existing locked transaction and records an internal claim event. Internal notes do not claim cases; replies preserve existing owners. A first reply can also propose a solution.
+
+Customers can see table rows for cases linked to their organisation. Other requesters' rows have no detail link; detail, message, attachment and edit permissions remain requester-only. Shared search matches subjects/references, not private descriptions or conversations. Internal priorities remain private, and customer summary counts still describe their own cases. Organisation membership uses the company relationship, not editable company display text.
+
+Verification: all 144 Django tests passed, including simultaneous reply ownership and organisation access boundaries. Existing desktop/tablet/mobile conversation browser checks passed. No database migration is required.

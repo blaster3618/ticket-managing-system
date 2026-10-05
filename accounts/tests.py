@@ -21,7 +21,7 @@ class AccountAccessTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.user.refresh_from_db()
         self.assertFalse(self.user.must_change_password)
-        self.assertContains(self.client.get("/"), "My tickets")
+        self.assertContains(self.client.get("/"), "Organisation tickets")
 
     def test_support_shell_and_no_account_administration(self):
         self.client.force_login(self.support)
