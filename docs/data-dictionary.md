@@ -1,14 +1,14 @@
-## Classification update — schema v4
+## Classification update — schema v5
 
 Category and Functional Module are independent. New portal tickets require both; older unclassified cases retain null category IDs. `category_id` joins the `categories` export (`id`, `name`, `active`). The stable `component_id` and `components` export names refer to Functional Modules. Staff can add, rename, and permanently delete categories and modules in Settings without deleting case history.
 
 Starting module choices follow [SAP Business One Main Menu modules](https://help.sap.com/doc/saphelpiis_hc_b1_image_repository_consultant_training_basic_b1_90_tb1000_01_02_pdf/9.0/en-US/B1_90_TB1000_01_02.pdf) and are editable for your installation.
 
-# Support reporting data dictionary — schema v4
+# Support reporting data dictionary — schema v5
 
 All datasets require an active Support/admin account plus `tickets.export_reports`. Administrator status grants this permission through Django. These exports contain internal information and must not be shared with requesters. No passwords, tokens, file bytes or private storage keys are exported.
 
-Schema v4 restores the independent category column and categories dataset. Existing category and component IDs are unchanged. Update downstream imports to accept the additional column.
+Schema v5 includes the independent category column and categories dataset, plus archive-state reporting. Existing category and component IDs are unchanged. Update downstream imports to accept the current v5 columns and `archived_at` field.
 
 ## Import and relationships
 
@@ -166,11 +166,11 @@ FROM tickets_ticket t;
 
 Later BI connections should use a dedicated read-only role on curated views, with audit and retention policies. Do not give analytical tools the application account or unrestricted authentication tables.
 
-The portal displays `component` as **Functional Module**, with editable SAP Business One starting choices. Schema v4 keeps `component_id` and `components.csv` unchanged for existing analysis integrations.
+The portal displays `component` as **Functional Module**, with editable SAP Business One starting choices. Schema v5 keeps `component_id` and `components.csv` unchanged for existing analysis integrations.
 
 The legacy `components.sort_order` export field is retained for compatibility; module choices now display alphabetically and Settings no longer edits this field. Configuration events reference either a category or a functional module.
 
-Permanent deletion clears the category/module foreign key on existing tickets and configuration events. Ticket labels preserve the deleted name; configuration audit payloads retain names and IDs. Deleted choices are absent from lookup exports and cannot be selected on new tickets. Schema v4 adds category_label and component_label for analysis of these cases.
+Permanent deletion clears the category/module foreign key on existing tickets and configuration events. Ticket labels preserve the deleted name; configuration audit payloads retain names and IDs. Deleted choices are absent from lookup exports and cannot be selected on new tickets. Schema v5 includes `category_label` and `component_label` for analysis of these cases.
 
 Issue descriptions use `Ticket.issue_format` (`plain` for existing cases; `html` for basic formatted descriptions). HTML is limited to paragraphs, line breaks, bold, italic, underline, lists and spans. Typography styles use explicit font, size, alignment and colour allowlists; scripts, event handlers, links and arbitrary CSS are removed. Messages use `Message.body_format` with the same plain/html distinction. Ticket and message CSV files keep their existing text columns and export formatted content as plain text.
 
