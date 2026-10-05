@@ -297,3 +297,21 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 @media(max-width:480px){.mail-page dl{grid-template-columns:minmax(0,1fr);gap:4px}.mail-page dd{margin-bottom:10px}}
 
 .reply-status-choice{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line);flex-wrap:wrap}.reply-status-choice label{margin:0}.reply-status-choice select{width:auto;max-width:100%;padding:8px 12px}
+
+/* Align messages to the signed-in participant, including staff teammates. */
+.case .conversation>.message{width:88%;max-width:760px;gap:8px;margin:0 auto 14px 0;align-items:flex-start}
+.case .conversation>.message-self{flex-direction:row-reverse;margin-left:auto;margin-right:0}
+.case .conversation>.message .message-content{padding:12px 14px;background:#f6f8fa;border:1px solid #e5e9ef;border-radius:4px 14px 14px 14px;overflow-wrap:anywhere}
+.case .conversation>.message-self .message-content{background:#edf3ff;border-color:#d8e4ff;border-radius:14px 4px 14px 14px}
+.case .conversation>.message.internal{padding:0;background:transparent;border:0;border-radius:0}
+.case .conversation>.message.internal .message-content{background:#fffaf0;border-color:#f1e6cf}
+.case .message-head{gap:4px 8px;align-items:baseline}
+.case .message-head time{font-size:.6875rem;white-space:nowrap}
+.case .message-avatar{margin-top:4px;width:28px;height:28px}
+.case .message-content .issue-copy:last-child{margin-bottom:0}
+@media(max-width:760px){
+  .case .conversation>.message{width:94%;gap:6px}
+  .case .conversation>.message .message-content{padding:10px 12px}
+  .case .message-avatar{width:24px;height:24px;font-size:.625rem}
+  .case .message-head time{flex-basis:100%;margin-left:0}
+}
