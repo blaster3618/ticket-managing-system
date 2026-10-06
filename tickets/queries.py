@@ -4,7 +4,7 @@ from accounts.permissions import is_support
 from .models import Ticket, Message
 from .permissions import visible_tickets
 
-QUEUES = [("all","All cases"),("active","All active"),("unassigned","Unassigned"),("mine","My cases"),("needs_response","Pending Support"),("waiting","Pending Customer"),("solution_given","Solution Given"),("completed","Closed")]
+QUEUES = [("all","All cases"),("active","All active"),("unassigned","Unassigned"),("mine","My cases"),("waiting","Waiting"),("needs_response","Pending Support"),("pending_customer","Pending Customer"),("waiting_third_party","Waiting for third party"),("solution_given","Solution Given"),("completed","Closed")]
 FILTER_KEYS = ["q","queue","status","category","component","company","owner","priority","sort"]
 
 
@@ -33,10 +33,11 @@ def filtered_tickets(user,filters, *, organisation_table=False):
     if queue=="active":tickets=tickets.exclude(completed)
     elif queue=="completed":tickets=tickets.filter(completed)
     elif queue=="solution_given":tickets=tickets.filter(status="solution_given")
-    elif queue=="waiting":tickets=tickets.filter(status="pending_customer")
+    elif queue=="waiting":tickets=tickets.filter(status__in=["pending_support","pending_customer","waiting_third_party"])
+    elif queue in {"pending_customer","waiting_third_party"}:tickets=tickets.filter(status=queue)
+    elif queue=="needs_response":tickets=tickets.filter(status="pending_support")
     elif support and queue=="unassigned":tickets=tickets.exclude(completed).filter(owner__isnull=True)
     elif support and queue=="mine":tickets=tickets.exclude(completed).filter(owner=user)
-    elif support and queue=="needs_response":tickets=tickets.filter(status="pending_support")
     status=filters.get("status","")
     if status in Ticket.Status.values:tickets=tickets.filter(status=status)
     for key in ["category","component"]+(["company","owner"] if support else []):

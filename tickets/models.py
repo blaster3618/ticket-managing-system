@@ -32,6 +32,7 @@ class Ticket(models.Model):
     class Status(models.TextChoices):
         PENDING_SUPPORT = "pending_support", "Pending Support"
         PENDING_CUSTOMER = "pending_customer", "Pending Customer"
+        WAITING_THIRD_PARTY = "waiting_third_party", "Waiting for third party"
         SOLUTION_GIVEN = "solution_given", "Solution Given"
         CLOSED = "closed", "Closed"
         CLOSED_WITHOUT_RESPONSE = "closed_without_response", "Closed Without Response"

@@ -54,6 +54,7 @@ h1,h2,h3{text-wrap:balance}.page-header h1{margin-bottom:0}.card{border-radius:1
 .case-status.status-new{color:#175cd3;background:#eff8ff}
 .case-status.status-pending_support{color:#3538cd;background:#eef4ff}
 .case-status.status-pending_customer{color:#93370d;background:#fffaeb}
+.case-status.status-waiting_third_party{color:#6941c6;background:#f4f3ff}
 .case-status.status-closed_without_response{color:#475467;background:#f2f4f7}
 .case-status.status-solution_given{color:#067647;background:#ecfdf3}
 .case-status.status-closed{color:#475467;background:#f2f4f7}
@@ -315,3 +316,5 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
   .case .message-avatar{width:24px;height:24px;font-size:.625rem}
   .case .message-head time{flex-basis:100%;margin-left:0}
 }
+/* Waiting groups related lifecycle queues without changing their status labels. */
+.waiting-navigation{min-width:0}.waiting-children{border-left:1px solid var(--line);margin:2px 0 6px 25px;padding-left:7px}.sidebar nav .waiting-children a{padding:8px 6px;font-size:.75rem;border-radius:10px;gap:8px}.waiting-children .nav-symbol{width:24px;height:24px}.waiting-children .nav-icon{width:16px;height:16px}.sidebar nav .waiting-children .nav-label{max-width:none;white-space:normal}.sidebar-hidden .waiting-children{margin-left:0;padding-left:0;border-left:0}.sidebar-hidden .waiting-children a{padding:8px 0;justify-content:center}.sidebar nav a[data-queue=pending_customer]{--nav-accent:#b54708;--nav-tint:#fff4e5}.sidebar nav a[data-queue=waiting_third_party]{--nav-accent:#6941c6;--nav-tint:#f4f3ff}

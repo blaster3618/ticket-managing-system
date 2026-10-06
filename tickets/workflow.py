@@ -221,7 +221,7 @@ def _append_message(actor, ticket, body, visibility, body_format="plain", next_s
     support = is_support(actor)
     if visibility == "internal" and not support: raise PermissionDenied
     if next_status and (not support or visibility != "public"): raise PermissionDenied
-    if next_status and next_status not in {"keep", "pending_customer", "solution_given"}:
+    if next_status and next_status not in {"keep", "pending_customer", "pending_support", "waiting_third_party", "solution_given"}:
         raise ValidationError("Choose a valid reply action.")
     if ticket.status == Ticket.Status.SOLUTION_GIVEN and next_status not in {None, "", "keep"}:
         raise ValidationError("This case is awaiting solution confirmation. Keep its current status when following up.")
@@ -277,7 +277,7 @@ def transition_ticket(actor, ticket_id, expected_version, target_status, reason)
         if support and not reason: raise ValidationError("Record the customer's confirmation or feedback.")
         reason = reason or ("Customer confirmed the solution works." if target_status == "closed" else "Customer marked the solution as not solved.")
         target = Ticket.Status.CLOSED if target_status == "closed" else Ticket.Status.PENDING_SUPPORT
-    elif support and target_status in {Ticket.Status.PENDING_CUSTOMER,Ticket.Status.SOLUTION_GIVEN}:
+    elif support and target_status in {Ticket.Status.PENDING_CUSTOMER,Ticket.Status.PENDING_SUPPORT,Ticket.Status.WAITING_THIRD_PARTY,Ticket.Status.SOLUTION_GIVEN}:
         if ticket.status == Ticket.Status.SOLUTION_GIVEN:
             raise ValidationError("Record the customer's confirmation or Not solved feedback first.")
         if target_status == Ticket.Status.SOLUTION_GIVEN and ticket.status != Ticket.Status.PENDING_SUPPORT:
