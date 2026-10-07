@@ -72,3 +72,10 @@ Automated checks cover transaction rollback, public/internal separation, verific
 Live acceptance remains pending: configure an authorised mailbox, verify an account email, request/reset a password, create a case, receive its acknowledgement, send a public staff reply, reply by email and confirm it appears once, then send a new customer email with a safe attachment. Repeat with an unknown sender, a revoked credential and the chosen gateway's actual authentication headers. Keep the worker running and inspect Settings → Email after each step.
 
 References: [Django authentication](https://docs.djangoproject.com/en/5.2/topics/auth/default/), [Python SMTP](https://docs.python.org/3/library/smtplib.html), [Python IMAP](https://docs.python.org/3/library/imaplib.html).
+
+## New account emails
+Django admin Add user requires username, company and email; the role defaults to Customer. A random initial password is set immediately and shown once on the account-created page, so the admin can share access even when email is unavailable. The user must change it at first login and can complete their profile in Settings.
+
+The same credentials are queued for email. Once SMTP is configured, enabled and the process_mail worker is running, delivery proceeds automatically. A password change before delivery cancels the outdated welcome email. The queued credential body is erased after successful delivery or after seven days. Email delivery expiry does not disable the account.
+
+Later, users can change their password while signed in or use email password reset. If email is unavailable, an admin can open the user's password change link in Django admin and set a new password; the user must change that password at their next login. Existing accounts are not automatically sent new credentials.

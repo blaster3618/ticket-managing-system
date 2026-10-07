@@ -1,5 +1,5 @@
 from django import forms
-from django.contrib.auth.forms import UserChangeForm, AdminUserCreationForm
+from django.contrib.auth.forms import UserChangeForm
 from django.contrib.auth.models import Group
 from .models import User
 
@@ -26,10 +26,32 @@ class PortalUserChangeForm(PortalRoleMixin,UserChangeForm):
     class Meta(UserChangeForm.Meta):
         model=User
 
-class PortalUserCreationForm(PortalRoleMixin,AdminUserCreationForm):
-    role=forms.ChoiceField(choices=ROLE_CHOICES)
-    class Meta(AdminUserCreationForm.Meta):
-        model=User
+class PortalUserCreationForm(PortalRoleMixin, forms.ModelForm):
+    role = forms.ChoiceField(choices=ROLE_CHOICES, initial="customer", required=False)
+    email = forms.EmailField()
+    class Meta:
+        model = User
+        fields = ["username", "company", "email"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["company"].required = True
+
+    def clean_role(self):
+        return self.cleaned_data["role"] or "customer"
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip()
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError("An account already uses this email address.")
+        return email
+
+    def save(self, commit=True):
+        from django.utils.crypto import get_random_string
+        self.instance.initial_password = get_random_string(20)
+        self.instance.set_password(self.instance.initial_password)
+        self.instance.must_change_password = True
+        return super().save(commit=commit)
 
 
 COMMON_TIME_ZONES = [

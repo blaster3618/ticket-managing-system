@@ -79,6 +79,17 @@ def queue_case(ticket, message=None):
             item.save(update_fields=['in_reply_to'])
 
 
+def queue_welcome(user, password):
+    # The admin can share this same password without waiting for mail delivery.
+    return OutboundMail.objects.get_or_create(dedup_key=f'welcome:{user.pk}', defaults={
+        'kind': 'welcome', 'user': user, 'recipient': user.email,
+        'subject': 'Your support portal account',
+        'body': f'Your support portal account is ready.\n\nUsername: {user.username}\nTemporary password: {password}\n\nYou must change this password when you first sign in. Complete your profile in Settings.',
+        'expires_at': timezone.now() + timedelta(days=7),
+        'rfc_message_id': f'<{uuid.uuid4().hex}@support.invalid>',
+    })[0]
+
+
 def process_outbox(limit=25):
     from .transport import send, DeliveryFailure
     if not settings.PORTAL_MAIL_ENABLED: return 0
@@ -93,6 +104,33 @@ def process_outbox(limit=25):
             if not user.is_active or user.email.casefold() != row.recipient.casefold() or (row.kind in {'ack','reply'} and not verified(user)) or (row.expires_at and row.expires_at <= timezone.now()):
                 row.status, row.body, row.last_error = 'cancelled', '', 'Expired or recipient no longer eligible.'
                 row.save(); continue
+            if row.kind == 'welcome' and not row.body:
+                if not settings.MAIL_SMTP_HOST:
+                    break
+                validate_email(settings.MAIL_FROM)
+                login_url = portal_url('/accounts/login/')
+                user = User.objects.select_for_update().get(pk=row.user_id)
+                if user.has_usable_password():
+                    row.status, row.last_error = 'cancelled', 'Account password already configured.'
+                    row.save(); continue
+                from django.utils.crypto import get_random_string
+                password = get_random_string(20)
+                user.set_password(password)
+                user.must_change_password = True
+                user.save(update_fields=['password', 'must_change_password'])
+                row.body = f'Your support portal account is ready.\n\nUsername: {user.username}\nTemporary password: {password}\nSign in: {login_url}\n\nYou must change this password when you first sign in. You can complete your profile in Settings.'
+                row.expires_at = timezone.now() + timedelta(days=7)
+                row.rfc_message_id = f'<{uuid.uuid4().hex}@{settings.MAIL_FROM.rsplit("@", 1)[1]}>'
+            if row.kind == 'welcome':
+                password = next((line.removeprefix('Temporary password: ') for line in row.body.splitlines() if line.startswith('Temporary password: ')), '')
+                if not password or not user.check_password(password):
+                    row.status, row.body, row.last_error = 'cancelled', '', 'Password changed; use password reset for new access.'
+                    row.save(); continue
+                if not settings.MAIL_SMTP_HOST:
+                    break
+                validate_email(settings.MAIL_FROM)
+                if 'Sign in: ' not in row.body:
+                    row.body += f"\n\nSign in: {portal_url('/accounts/login/')}"
             row.status, row.next_attempt_at = 'sending', timezone.now()
             row.attempts += 1
             row.save()
@@ -106,10 +144,10 @@ def process_outbox(limit=25):
             row.status, row.last_error = 'uncertain', 'Delivery could not be confirmed. Review before retrying.'
         else:
             row.status, row.sent_at, row.last_error = 'sent', timezone.now(), ''
-            if row.kind in {'reset','verify'}: row.body = ''
+            if row.kind in {'reset','verify','welcome'}: row.body = ''
             sent += 1
         OutboundMail.objects.filter(pk=row.pk).update(status=row.status, sent_at=row.sent_at,
             last_error=row.last_error, next_attempt_at=row.next_attempt_at, body=row.body)
-    OutboundMail.objects.filter(kind__in=['reset','verify'],expires_at__lte=timezone.now()).exclude(body='').update(body='')
+    OutboundMail.objects.filter(kind__in=['reset','verify','welcome'],expires_at__lte=timezone.now()).exclude(body='').update(body='')
     RateWindow.objects.filter(expires_at__lt=timezone.now()-timedelta(days=1)).delete()
     return sent
