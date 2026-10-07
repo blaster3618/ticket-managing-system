@@ -4,7 +4,7 @@ from accounts.permissions import is_support
 from .models import Ticket, Message
 from .permissions import visible_tickets
 
-QUEUES = [("all","All cases"),("active","All active"),("unassigned","Unassigned"),("mine","My cases"),("waiting","Waiting"),("needs_response","Pending Support"),("pending_customer","Pending Customer"),("waiting_third_party","Waiting for third party"),("solution_given","Solution Given"),("completed","Closed")]
+QUEUES = [("all","All cases"),("active","All active"),("unassigned","Unassigned"),("mine","My cases"),("waiting","Waiting"),("needs_response","Pending Support"),("pending_customer","Pending Customer"),("waiting_third_party","Pending for third party"),("solution_given","Solution Given"),("completed","Closed")]
 FILTER_KEYS = ["q","queue","status","category","component","company","owner","priority","sort"]
 
 

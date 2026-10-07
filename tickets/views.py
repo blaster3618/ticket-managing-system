@@ -87,7 +87,7 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
     events = ticket.events.select_related("actor")
     support = is_support(request.user)
     context = {"ticket": ticket, "conversation": visible_messages(request.user, ticket), "events": events if support else events.filter(visibility="public"), "action_error": action_error, "attachments":visible_attachments(request.user).filter(ticket=ticket), "upload_policy":effective_policy(ticket)}
-    context.update({"reply_form": MessageForm(initial={"visibility":"public", "next_status":"keep" if ticket.status == "solution_given" else "pending_customer"}, auto_id="reply_%s"), "note_form": MessageForm(initial={"visibility":"internal"},auto_id="note_%s"), "transition_form": TransitionForm(ticket=ticket,support=support,initial={"expected_version":ticket.version}), "duplicate_form": DuplicateForm(initial={"expected_version":ticket.version})})
+    context.update({"reply_form": MessageForm(initial={"visibility":"public", "next_status":"keep"}, auto_id="reply_%s"), "note_form": MessageForm(initial={"visibility":"internal"},auto_id="note_%s"), "transition_form": TransitionForm(ticket=ticket,support=support,initial={"expected_version":ticket.version}), "duplicate_form": DuplicateForm(initial={"expected_version":ticket.version})})
     if ticket.status == Ticket.Status.SOLUTION_GIVEN:
         context["reply_form"].fields["next_status"].choices = [("keep", "Await solution confirmation")]
     elif ticket.status != Ticket.Status.PENDING_SUPPORT:

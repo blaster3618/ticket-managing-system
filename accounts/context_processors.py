@@ -2,7 +2,7 @@ from .permissions import is_support
 
 def portal_role(request):
     navigation = [("all","All cases"),("mine","My cases"),("unassigned","Unassigned"),("waiting","Waiting"),("solution_given","Solution Given"),("completed","Closed"),("archived","Archived")] if is_support(request.user) else [("all","Organisation tickets"),("active","Active"),("waiting","Waiting"),("completed","Closed")]
-    waiting_queues = [("needs_response","Pending Support"),("pending_customer","Pending Customer"),("waiting_third_party","Waiting for third party")]
+    waiting_queues = [("needs_response","Pending Support"),("pending_customer","Pending Customer"),("waiting_third_party","Pending for third party")]
     captions = {"solution_given":"Cases awaiting solution confirmation","archived":"Read or restore archived cases","all":"Browse all support requests" if is_support(request.user) else "Browse organisation requests; open your own cases", "mine":"Cases assigned to you", "active":"Track requests still in progress", "unassigned":"Cases waiting for an owner", "needs_response":"Requests awaiting a support reply", "waiting":"All cases pending support, customer or third-party action", "pending_customer":"Cases awaiting the customer's reply", "waiting_third_party":"Cases awaiting an external party", "completed":"Review finished cases"}
     navigation_items = [{"value":value,"label":label,"caption":captions[value]} for value,label in navigation]
     for item in navigation_items:

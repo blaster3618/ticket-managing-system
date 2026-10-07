@@ -32,7 +32,7 @@ class Ticket(models.Model):
     class Status(models.TextChoices):
         PENDING_SUPPORT = "pending_support", "Pending Support"
         PENDING_CUSTOMER = "pending_customer", "Pending Customer"
-        WAITING_THIRD_PARTY = "waiting_third_party", "Waiting for third party"
+        WAITING_THIRD_PARTY = "waiting_third_party", "Pending for third party"
         SOLUTION_GIVEN = "solution_given", "Solution Given"
         CLOSED = "closed", "Closed"
         CLOSED_WITHOUT_RESPONSE = "closed_without_response", "Closed Without Response"
@@ -163,7 +163,7 @@ class TicketEvent(models.Model):
         if self.kind == "owner_deactivated":
             return f"{before.get('owner_name', 'The owner')} was deactivated. Returned to the unassigned queue."
         if self.kind in ["status_changed", "reopened", "auto_closed"]:
-            labels = {"new":"New", "in_progress":"In progress", "waiting_requester":"Waiting for requester", "waiting_third_party":"Waiting for third party", "resolved":"Resolved", **dict(Ticket.Status.choices)}
+            labels = {"new":"New", "in_progress":"In progress", "waiting_requester":"Waiting for requester", "waiting_third_party":"Pending for third party", "resolved":"Resolved", **dict(Ticket.Status.choices)}
             return f"Status: {labels.get(before.get('status'), 'Unknown')} → {labels.get(after.get('status'), 'Unknown')}."
         if self.kind == "priority_override":
             labels = dict(Ticket.Priority.choices)

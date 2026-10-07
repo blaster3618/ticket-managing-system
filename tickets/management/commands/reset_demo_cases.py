@@ -95,7 +95,7 @@ class Command(BaseCommand):
             elif mode == 'waiting':
                 at(45, workflow.transition_ticket, owner, ticket.pk, ticket.version, 'pending_customer', 'Please provide the bank statement date and the three transaction references.')
             elif mode == 'vendor':
-                at(60, workflow.add_message, owner, ticket.pk, 'Printer vendor is checking the driver and spooler logs.', 'internal')
+                at(60, workflow.transition_ticket, owner, ticket.pk, ticket.version, 'waiting_third_party', 'Printer vendor is checking the driver and spooler logs.')
             elif mode in {'solution_given', 'closed', 'reopened'}:
                 ticket = at(120 if mode != 'solution_given' else 60, workflow.transition_ticket, owner, ticket.pk, ticket.version, 'solution_given', 'The configuration has been corrected and verified. Please confirm the result.')
                 if mode == 'closed': at(90, workflow.transition_ticket, customer, ticket.pk, ticket.version, 'closed', 'Confirmed: the report opens correctly. Thank you.')

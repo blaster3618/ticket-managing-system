@@ -96,7 +96,7 @@ class HandoverForm(VersionedForm):
 
 
 class MessageForm(forms.Form):
-    next_status = forms.ChoiceField(label="After reply", required=False, choices=[("pending_customer","Request customer response"),("waiting_third_party","Waiting for third party"),("pending_support","Return to Pending Support"),("solution_given","Propose a solution"),("keep","Keep current status")])
+    next_status = forms.ChoiceField(label="After reply", required=False, initial="keep", choices=[("pending_customer","Request customer response"),("waiting_third_party","Pending for third party"),("pending_support","Return to Pending Support"),("solution_given","Propose a solution"),("keep","Keep current status")])
     body_format = forms.ChoiceField(choices=[("plain", "Plain text"), ("html", "Formatted")], required=False, initial="plain", widget=forms.HiddenInput)
     body = forms.CharField(label="Message", max_length=10000, widget=forms.Textarea(attrs={"rows":4, "placeholder":"Write a message…", "data-rich-editor":"body_format"}))
     visibility = forms.ChoiceField(choices=[("public","Public reply"),("internal","Internal note")], widget=forms.HiddenInput)
@@ -120,7 +120,7 @@ class TransitionForm(VersionedForm):
         elif ticket.status == "solution_given":
             choices = [("closed","Confirm solution works"),("not_solved","Not solved")]
         elif support:
-            choices=[("pending_customer","Request customer response"),("waiting_third_party","Waiting for third party")]
+            choices=[("pending_customer","Request customer response"),("waiting_third_party","Pending for third party")]
             if ticket.status != "pending_support": choices.append(("pending_support","Return to Pending Support"))
             if ticket.status == "pending_support": choices.append(("solution_given","Propose a solution"))
         else:choices=[]

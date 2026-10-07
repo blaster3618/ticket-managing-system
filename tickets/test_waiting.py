@@ -20,6 +20,10 @@ class WaitingTests(WorkflowFixture, TestCase):
             response = self.client.get('/?queue=waiting')
             self.assertEqual({t.pk for t in response.context['page_obj']}, {self.ticket.pk, customer_case.pk, third_case.pk})
             self.assertContains(response, 'role="group" aria-label="Waiting"')
+            self.assertContains(response, '<details class="waiting-navigation"')
+            self.assertContains(response, 'Show or hide waiting statuses')
+            self.assertContains(response, 'aria-label="Pending for third party"')
+            self.assertNotContains(response, 'data-queue="waiting"')
             group = next(i for i in response.context['navigation_items'] if i['value'] == 'waiting')
             self.assertEqual([i['value'] for i in group['children']], ['needs_response', 'pending_customer', 'waiting_third_party'])
             for queue, expected in [('needs_response',self.ticket), ('pending_customer',customer_case), ('waiting_third_party',third_case)]:
@@ -29,6 +33,13 @@ class WaitingTests(WorkflowFixture, TestCase):
             self.assertEqual(response.context['metrics']['waiting'], 1)
         workflow.archive_ticket(self.staff_a, third_case.pk, Ticket.objects.get(pk=third_case.pk).version)
         self.assertEqual(self.client.get('/?queue=waiting').context['page_obj'].paginator.count, 2)
+
+    def test_reply_defaults_to_keep_current_status(self):
+        self.client.force_login(self.staff_a)
+        response = self.client.get(f'/tickets/{self.ticket.pk}/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['reply_form']['next_status'].value(), 'keep')
+        self.assertEqual(MessageForm()['next_status'].value(), 'keep')
 
     def test_third_party_status_transitions_permissions_and_response_clock(self):
         with self.assertRaises(PermissionDenied):

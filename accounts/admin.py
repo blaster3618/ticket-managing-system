@@ -15,7 +15,7 @@ class PortalUserAdmin(UserAdmin):
     fieldsets = ((None,{"fields":("username","password")}), ("Profile",{"fields":("first_name","last_name","email","company")}), ("Access",{"fields":("role","is_active","must_change_password","user_permissions")}), ("Dates",{"fields":("last_login","date_joined")}))
     list_display = ("username","first_name","last_name","role_label","is_active")
     list_filter = ("is_active",)
-    add_fieldsets = UserAdmin.add_fieldsets + (("Portal profile", {"fields": ("first_name", "last_name", "company", "role", "must_change_password")}),)
+    add_fieldsets = UserAdmin.add_fieldsets + (("Portal profile", {"fields": ("first_name", "last_name", "email", "company", "role", "must_change_password")}),)
     @transaction.atomic
     def save_model(self, request, obj, form, change):
         if change:

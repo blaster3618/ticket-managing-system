@@ -3,6 +3,13 @@
   const sidebar = document.getElementById('portal-sidebar');
   const shell = document.getElementById('portal-shell');
   if (!button || !sidebar || !shell) return;
+  const waiting = document.getElementById('waiting-navigation');
+  if (waiting) {
+    try { waiting.open = localStorage.getItem('support-waiting-open') === 'true'; } catch (_) {}
+    waiting.addEventListener('toggle', () => {
+      try { localStorage.setItem('support-waiting-open', String(waiting.open)); } catch (_) {}
+    });
+  }
   const key = 'support-sidebar-hidden';
   const setCollapsed = collapsed => {
     sidebar.hidden = false; sidebar.inert = false; sidebar.removeAttribute('aria-hidden');

@@ -2,6 +2,8 @@
 
 Submitted tickets start in **Pending Support**. Claiming, reassignment, classification, priority changes and internal notes do not change the status.
 
+The sidebar's collapsible **Waiting** group contains Pending Support, Pending Customer and Waiting for third party. Staff can select Waiting for third party with a public explanation, then return the case to Pending Support when work resumes. Customer replies or accepted files also return it to Pending Support. Third-party waiting does not start a solution deadline.
+
 | Event | Result |
 | --- | --- |
 | Staff requests a customer response | Pending Customer |
