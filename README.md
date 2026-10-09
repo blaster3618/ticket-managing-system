@@ -1,6 +1,6 @@
 # Support ticket portal
 
-Production application: Django 5.2 LTS, Python 3.12, PostgreSQL 14+ and server-rendered HTML. The separate `prototype/` remains a throwaway UI reference.
+Main application: Django 5.2 LTS, Python 3.12, PostgreSQL 14+ and server-rendered HTML. The separate `prototype/` remains a throwaway UI reference.
 
 ## Local setup
 
@@ -10,11 +10,11 @@ On this configured Windows machine, run `powershell -File .\start-local.ps1` fro
 2. Create a PostgreSQL database and dedicated user. Set the environment variables listed in `.env.example` in your shell; the app does not automatically load `.env` files. Use a random `DJANGO_SECRET_KEY`. Set `DJANGO_DEBUG=1` only locally.
 3. Run `python manage.py migrate`, then `python manage.py createsuperuser`.
 4. Run `python manage.py runserver 127.0.0.1:8000` and sign in. New accounts must change their initial password before continuing.
-5. In Administration, create companies and user accounts with first/last names and company. Choose exactly one role: Admin (superuser), Staff or Customer. The role selector manages Django superuser status and the internal `Support` group; `is_staff` alone does not grant portal permissions. Only superusers manage accounts, groups and companies.
+5. In Administration, create a company, then add users with a username, company and unique email address. New users default to Customer; the optional role selector also supports Staff and Admin (superuser). The initial password is generated and shown once after saving. The role selector manages Django superuser status and the internal `Support` group; `is_staff` alone does not grant portal permissions. Only superusers manage accounts, groups and companies.
 
 ## Accounts and recovery
 
-Provision initial passwords through your existing secure channel. For recovery, verify identity outside the portal, set a new password in Administration, and enable **Must change password**. Administrators can permanently delete unused accounts. Accounts referenced by ticket or audit history must be disabled instead; deletion is blocked with guidance. Your signed-in account cannot be deleted. Company membership does not grant access to another person's tickets.
+Share the generated initial password through a secure channel if email is unavailable. The portal also queues a welcome email; it sends when SMTP is configured, enabled and the mail worker runs. For later recovery, customers can use **Forgot password?** when email works. Otherwise, verify identity outside the portal and use the user's password change link in Django admin; the next login requires another password change. Administrators can permanently delete unused accounts. Accounts referenced by ticket or audit history must be disabled instead; deletion is blocked with guidance. Your signed-in account cannot be deleted. Customers can see their organisation's ticket rows, but only open their own case details, messages and files.
 
 Customers, Staff and Admin can edit their own name, email, phone, position and department in **Settings → Profile**, including portal font and text-size preferences with an immediate preview. Each account can choose its display time zone, defaulting to **Asia/Kuala_Lumpur**. Ticket identity snapshots remain historical and exports remain in UTC.
 
@@ -26,14 +26,14 @@ See [case-lifecycle.md](docs/case-lifecycle.md) for the current status rules, mi
 
 `python manage.py test accounts tickets`. The PostgreSQL test user needs permission to create a test database; production users should not have that permission. Run `python manage.py check` and `python manage.py makemigrations --check --dry-run`.
 
-## Implemented through stage 5
+## Portal features
 
 - Signed-in customer and support portals, first-login password change and administrator-only account provisioning.
 - Structured tickets with three description sections, optional issue date, requester priority, identity snapshots and staff-managed functional module choices.
 - Atomic claiming, shared classification edits, private priority overrides, owner/admin handover and audited release of active cases when an owner is deactivated in Administration.
-- Requesters see only their own cases. Staff-only priority and handover information never appears in customer pages or public update timestamps.
+- Customers can open only their own cases. They can see ticket rows for others in the same organisation without access to those case details. Staff-only priority and handover information never appears in customer pages or public update timestamps.
 
-Use the **Collapse sidebar** icon beside the logo and the **Expand sidebar** icon in the top bar to switch between the full sidebar and a compact icon rail with hover/focus captions; the choice is remembered in your browser. The sidebar animates unless reduced motion is enabled; short screens allow the navigation to scroll. **Settings → Functional Modules** lets Admin and Staff add, modify or remove SAP Business One functional modules. Remove permanently deletes a configured choice; existing cases retain its last label. Category and Functional Module are independent choices on new tickets, case updates, and filters. Reporting schema v4 includes classification IDs and labels, including labels of deleted choices. Click a table header to sort; only the active column shows an arrow.
+Use the **Collapse sidebar** icon beside the logo and the **Expand sidebar** icon in the top bar to switch between the full sidebar and a compact icon rail with hover/focus captions; the choice is remembered in your browser. The sidebar animates unless reduced motion is enabled; short screens allow the navigation to scroll. **Waiting** expands to Pending Support, Pending Customer and Pending for third party. **Settings → Categories** and **Settings → Functional Modules** let Admin and Staff add, modify or remove independent classification choices. Remove permanently deletes a configured choice; existing cases retain its last label. Reporting schema v5 includes both classification IDs and labels, including labels of deleted choices. Search covers reference, subject and permitted descriptions and conversation content. Click a table header to sort; only the active column shows an arrow.
 
 Use **Claim case** to take responsibility, **Classification** to help any teammate's case, and **Handover** to transfer your case with an internal note. Only the owner or an administrator can transfer ownership. On stale forms, copy any retained draft, reload to review current state, and submit again deliberately. Staff can sort the queue by effective priority; customers retain their submitted priority and public ordering.
 
@@ -43,14 +43,14 @@ Public replies, internal notes, private scanned attachments, customer handoff, s
 
 ## Deployment boundary
 
-The first five stages are development functionality, not a production launch. Stage 6 now provides local HTTPS, shared login throttling and verified recovery; human pilot acceptance and public-host setup remain open. Waitress is pinned for a Windows-compatible production WSGI server; serving static files and TLS belongs to the selected host. Never expose the development server publicly.
+The portal remains a local pilot, not a production launch. Stage 6 provides local HTTPS, shared login throttling and verified recovery; human pilot acceptance and public-host setup remain open. Waitress is pinned for a Windows-compatible production WSGI server; serving static files and TLS belongs to the selected host. Never expose the development server publicly.
 
 ## Design and plan
 
 - [Implementation status and verification](docs/implementation-status.md)
 
-- [Seven-stage implementation plan](docs/superpowers/plans/2026-09-27-support-portal.md)
-- [Agreed workflow and requirements](docs/superpowers/specs/2026-09-27-support-portal-design.md)
+- [Original seven-stage implementation plan (historical)](docs/superpowers/plans/2026-09-27-support-portal.md)
+- [Original workflow and requirements (historical)](docs/superpowers/specs/2026-09-27-support-portal-design.md)
 - [Coinbase design reference](DESIGN.md)
 
 ## Prototype reference
@@ -73,7 +73,7 @@ Upload policies now use decimal **MB (1,000,000 bytes)** and support common imag
 
 Queue summary counts use the same queue and filters as the case table. The table and case panel share an hours/minutes awaiting-reply label for Pending Support; internal notes and ownership changes do not clear it. Requesting a customer response or proposing a solution clears the wait. Claim case uses a compact outlined button beneath the assignment label.
 
-For a local demo reset, back up the database and private attachments, then run `python manage.py reset_demo_cases --confirm-reset` with DEBUG enabled. This replaces case records with ten realistic examples using existing active customer/support accounts; users, companies, roles, categories, functional modules and global policies remain unchanged. Private attachment bytes are not deleted by the reset command. Never use this command against production data.
+For a local **case-only** demo reset, back up the database and private attachments, then run `python manage.py reset_demo_cases --confirm-reset` with DEBUG enabled. This replaces case records with ten realistic examples using existing active customer/support accounts; users, companies, roles, categories, functional modules and global policies remain unchanged. Private attachment bytes are not deleted by the reset command. The October 2026 full demo reset also replaced accounts and settings; this command does not repeat that full reset. Never use it against production data.
 
 ## Stage 6 local pilot
 

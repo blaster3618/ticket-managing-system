@@ -1,8 +1,10 @@
 # Support Portal Implementation Plan
 
-**2026-09-29 amendment (supersedes older classification/role wording below):** Follow Variant A for the live portal; allow hiding/restoring the sidebar. Use Component as the single classification, with Admin/Staff add, modify and remove controls under Settings → Components Configuration. Removal retires choices and preserves existing records. User roles are exactly Admin (superuser), Staff and Customer. Historical category records remain read-only; CSV schema v2 removes categories.
+> **Current implementation (9 October 2026):** This is the original seven-stage work plan. Stages 1–7 are implemented locally; human pilot acceptance, public hosting, and live mailbox acceptance remain open. Current behavior is documented in the [implementation status](../../implementation-status.md), [case lifecycle](../../case-lifecycle.md), [data dictionary](../../data-dictionary.md), and [email guide](../../stage7-email.md). Category and Functional Module are independent and can be changed or permanently removed in Settings. The Waiting sidebar groups Pending Support, Pending Customer, and Pending for third party. Admin-created customer accounts need username, company, and email; an initial password is shown once and queued for email, and admins can reset passwords offline. Older checklists and design decisions below remain as historical planning notes.
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development or executing-plans to implement this plan stage-by-stage. Steps use checkbox (`- [ ]`) syntax for tracking.
+**Historical 2026-09-29 amendment (superseded by the current implementation above):** Follow Variant A for the live portal; allow hiding/restoring the sidebar. Use Component as the single classification, with Admin/Staff add, modify and remove controls under Settings → Components Configuration. Removal retires choices and preserves existing records. User roles are exactly Admin (superuser), Staff and Customer. Historical category records remain read-only; CSV schema v2 removes categories.
+
+> **Historical checklist:** The tasks below record the original implementation sequence. Use the current documents linked above for the live system.
 
 **Goal:** Deliver a signed-in support portal where customers and employees can track cases and one support team can claim, collaborate, hand over, and complete them.
 
@@ -12,7 +14,7 @@
 
 **Spec:** [Proposed flow and design](../specs/2026-09-27-support-portal-design.md).
 
-**Status:** Updated on 2026-09-28 with the user's selected Variant A and expanded ticket, priority, component, reporting, and later-mail requirements. Stages 1–5 are implemented and verified on PostgreSQL; stages 6–7 remain unimplemented. A throwaway prototype remains as a design reference. Proposed defaults in the spec remain reviewable.
+**Historical status as of 2026-09-28:** Updated with the user's selected Variant A and expanded ticket, priority, component, reporting, and later-mail requirements. At that time, stages 1–5 had been verified on PostgreSQL and stages 6–7 were pending. A throwaway prototype remains as a design reference. Proposed defaults in the spec remain reviewable.
 
 ## Seven-stage delivery order
 

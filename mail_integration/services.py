@@ -92,7 +92,9 @@ def queue_welcome(user, password):
 
 def process_outbox(limit=25):
     from .transport import send, DeliveryFailure
-    if not settings.PORTAL_MAIL_ENABLED: return 0
+    if not settings.PORTAL_MAIL_ENABLED:
+        OutboundMail.objects.filter(kind__in=['reset','verify','welcome'],expires_at__lte=timezone.now()).exclude(body='').update(body='')
+        return 0
     sent = 0
     # A crashed in-flight delivery may have reached SMTP. Never blindly resend it.
     OutboundMail.objects.filter(status='sending', next_attempt_at__lt=timezone.now()-timedelta(minutes=5)).update(status='uncertain',last_error='Worker interrupted; delivery may have succeeded.')

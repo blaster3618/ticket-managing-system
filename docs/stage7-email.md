@@ -45,7 +45,7 @@ After migration and configuration, start the portal normally. In a second termin
 powershell -File .\start-local.ps1 -MailWorker
 ```
 
-It checks configured case deadlines even with email disabled, and polls and sends enabled mail every 60 seconds; Ctrl+C stops it. Other hosts can run `python manage.py process_mail` once from their scheduler, or `python manage.py process_mail --interval 60` as a supervised service. Overlapping runs are prevented with a PostgreSQL advisory lock. Restart both web and worker after changing configuration. Local terminals are not unattended service scheduling.
+It checks configured case deadlines and clears expired credential messages even with email disabled, and polls and sends enabled mail every 60 seconds; Ctrl+C stops it. Other hosts can run `python manage.py process_mail` once from their scheduler, or `python manage.py process_mail --interval 60` as a supervised service. Overlapping runs are prevented with a PostgreSQL advisory lock. Restart both web and worker after changing configuration. Local terminals are not unattended service scheduling.
 
 **First connection sets a cutover boundary:** existing messages are skipped. After the first successful check, send a new test email. The worker checks UIDVALIDITY and UIDs, reads with BODY.PEEK, and never marks messages read or deletes them. A mailbox UIDVALIDITY reset causes reinspection; stored Message-IDs suppress repeated intake. The maximum complete incoming MIME message is 10 MB, including encoding; larger messages enter review with instructions to handle them in the mailbox.
 
@@ -76,6 +76,6 @@ References: [Django authentication](https://docs.djangoproject.com/en/5.2/topics
 ## New account emails
 Django admin Add user requires username, company and email; the role defaults to Customer. A random initial password is set immediately and shown once on the account-created page, so the admin can share access even when email is unavailable. The user must change it at first login and can complete their profile in Settings.
 
-The same credentials are queued for email. Once SMTP is configured, enabled and the process_mail worker is running, delivery proceeds automatically. A password change before delivery cancels the outdated welcome email. The queued credential body is erased after successful delivery or after seven days. Email delivery expiry does not disable the account.
+The same credentials are queued for email. If SMTP is configured and enabled before the seven-day expiry, the running `process_mail` worker sends them automatically. A password change before delivery cancels the outdated welcome email. The running worker erases the queued credential body after successful delivery or expiry, including while email is disabled. Expiry does not disable the account; an admin can set a replacement password if the initial one was not shared.
 
 Later, users can change their password while signed in or use email password reset. If email is unavailable, an admin can open the user's password change link in Django admin and set a new password; the user must change that password at their next login. Existing accounts are not automatically sent new credentials.

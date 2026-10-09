@@ -2,6 +2,8 @@
 
 The user selected a local pilot on 1 October 2026. Public hosting and a domain are undecided. The engineering checks below prepare a pilot; staff/customer acceptance and public launch remain separate gates.
 
+This runbook describes the isolated 1 October pilot database. The later full demo reset changed accounts and cases in the main development database; it did not update the isolated pilot clone. Check which database your environment selects before using credentials or resetting data.
+
 ## Security and local topology
 
 - Portal and admin login share database-backed django-axes 8.3.1. Ten failed attempts lock the username or source address for 15 minutes; successful login clears failures. Attempts during lockout do not extend the timer. Shared-office addresses can temporarily affect colleagues; an administrator can use `python manage.py axes_reset` to clear attempts after investigating. Add edge-level request limiting when a host is selected. Forwarded addresses are not trusted by application code.

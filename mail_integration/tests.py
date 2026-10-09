@@ -119,6 +119,28 @@ class MailTests(WorkflowFixture, TestCase):
         process_outbox()
         self.assertEqual(OutboundMail.objects.get(kind='reset').body,'')
 
+    @override_settings(PORTAL_MAIL_ENABLED=False)
+    def test_disabled_mail_still_scrubs_expired_sensitive_bodies(self):
+        expired = timezone.now() - timedelta(minutes=1)
+        live = timezone.now() + timedelta(minutes=1)
+        for kind, status in [('welcome', 'pending'), ('reset', 'failed'), ('verify', 'uncertain')]:
+            OutboundMail.objects.create(
+                dedup_key=f'expired:{kind}', kind=kind, user=self.customer,
+                recipient=self.customer.email, subject='Secret', body='Sensitive value',
+                rfc_message_id=f'<expired-{kind}@example.com>', status=status,
+                expires_at=expired,
+            )
+        live_row = OutboundMail.objects.create(
+            dedup_key='live:welcome', kind='welcome', user=self.customer,
+            recipient=self.customer.email, subject='Secret', body='Still valid',
+            rfc_message_id='<live-welcome@example.com>', expires_at=live,
+        )
+
+        self.assertEqual(process_outbox(), 0)
+        self.assertEqual(list(OutboundMail.objects.filter(dedup_key__startswith='expired:').values_list('body', flat=True)), ['', '', ''])
+        live_row.refresh_from_db()
+        self.assertEqual((live_row.body, live_row.status), ('Still valid', 'pending'))
+
     def test_smtp_tls_headers_and_quit_failure_after_acceptance(self):
         queue_case(self.ticket)
         row = OutboundMail.objects.get()
