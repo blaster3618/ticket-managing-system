@@ -27,3 +27,5 @@ for action in ["archive", "restore", "delete"]:
     urlpatterns.append(path(f"tickets/<int:ticket_id>/{action}/", views.ticket_retention, {"action": action}, name=f"ticket_{action}"))
 
 urlpatterns += [path("tickets/<int:ticket_id>/details/", views.ticket_details_edit, name="ticket_details_edit")]
+
+urlpatterns += [path("tickets/<int:ticket_id>/conversation/export/", views.conversation_export, name="conversation_export")]

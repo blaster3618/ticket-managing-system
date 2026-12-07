@@ -1,4 +1,11 @@
 (() => {
+  const pageSize = document.getElementById('entries-per-page');
+  if (pageSize) {
+    const originalValue = pageSize.value;
+    pageSize.addEventListener('change', () => {
+      if (pageSize.value !== originalValue && pageSize.reportValidity()) pageSize.form.requestSubmit();
+    });
+  }
   const form = document.getElementById('case-filters');
   if (!form) return;
   // Enter submits search; selects apply immediately. The submit button stays usable without JS.

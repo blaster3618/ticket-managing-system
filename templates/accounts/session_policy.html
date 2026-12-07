@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<header class="page-header"><h1>Session timeout</h1></header>
+<section class="card narrow">
+  <h2>Automatic logout</h2>
+  <p>Sign users out after this period of inactivity. This applies to all users, including administrators. Activity in any portal tab keeps the session active.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Save timeout</button>
+    <button type="submit" name="action" value="reset" class="secondary" formnovalidate>Restore default for all users</button>
+  </form>
+  <p class="helptext">Changes apply on the next page load or activity request. Unsaved drafts may be lost when a session expires.</p>
+</section>
+{% endblock %}

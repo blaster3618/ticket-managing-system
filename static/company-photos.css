@@ -1,0 +1,13 @@
+.sidebar-heading .brand .company-photo { max-height:48px; width:auto; max-width:180px; object-fit:contain; border-radius:4px; display:block; }
+.company-photo-preview { display:block; width:128px; height:128px; object-fit:contain; background:#fff; border:1px solid #ddd; border-radius:6px; padding:4px; }
+.company-photo-preview[hidden] { display:none; }
+.policy-timeout-layout { display:grid; grid-template-columns:minmax(0, 1fr) minmax(220px, 280px); gap:16px; align-items:start; margin-bottom:16px; }
+.policy-timeout-inputs { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; }
+.policy-timeout-inputs p { margin:0; }
+.policy-impact-box { padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--soft); }
+.policy-impact-box strong { display:block; font-size:1.25rem; margin:4px 0; }
+.policy-impact-label { font-size:.75rem; font-weight:600; color:var(--body); }
+.policy-impact-box p { margin:0; font-size:.75rem; }
+.expected-closure-caption { margin:8px 0 0; font-size:.75rem; line-height:1.5; }
+.expected-closure-caption > span { display:block; }
+@media (max-width: 720px) { .policy-timeout-layout { grid-template-columns:1fr; } }

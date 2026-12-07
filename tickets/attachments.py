@@ -1,8 +1,6 @@
-"""Private local storage; scanner errors always leave files unavailable."""
+"""Validated attachments in private local storage; no antivirus scanning."""
 import io
 import re
-import subprocess
-import time
 import uuid
 import warnings
 import zipfile
@@ -21,7 +19,6 @@ from .workflow import _case_actor
 
 from .upload_policies import effective_policy, MB
 from .file_types import MIMES, PREVIEW_TYPES
-
 
 def enforce_file_policy(name, size, policy):
     if Path(name).suffix.lower() not in policy["accept"].split(","):
@@ -92,23 +89,6 @@ def validate_file(uploaded, policy=None):
     return name,expected,data
 
 
-def scan_file(path):
-    command=[settings.CLAMSCAN_PATH,"--no-summary","--infected","--alert-encrypted=yes","--alert-exceeds-max=yes"]
-    if settings.CLAMAV_DATABASE:
-        database=Path(settings.CLAMAV_DATABASE)
-        definitions=list(database.glob("daily.c?d"))
-        if not definitions or max(item.stat().st_mtime for item in definitions)<time.time()-7*86400:return "scan_failed"
-        command += ["--database",str(database)]
-    if settings.CLAMDSCAN_PATH:
-        if not settings.CLAMD_CONFIG: return "scan_failed"
-        command = [settings.CLAMDSCAN_PATH, "--config-file", settings.CLAMD_CONFIG, "--stream", "--no-summary", "--infected"]
-    command += [str(path)]
-    try:
-        result=subprocess.run(command,capture_output=True,timeout=settings.ATTACHMENT_SCAN_TIMEOUT,check=False,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-    except (OSError,subprocess.TimeoutExpired):return "scan_failed"
-    return {0:"approved",1:"rejected"}.get(result.returncode,"scan_failed")
-
-
 def private_path(key):
     if not re.fullmatch(r"[0-9a-f]{32}",key):raise ValueError("Invalid private storage key")
     return Path(settings.PRIVATE_ATTACHMENT_ROOT)/key
@@ -124,9 +104,9 @@ def visible_attachments(actor):
     return items if is_support(actor) else items.filter(Q(message__isnull=True)|Q(message__visibility="public"))
 
 
-def _finish_scan(item):
+def _finish_upload(item, actor):
     path=private_path(item.storage_key)
-    status=scan_file(path)
+    status="approved" if path.is_file() and path.stat().st_size == item.size else "storage_failed"
     try:
         updated = Attachment.objects.filter(pk=item.pk,scan_status="pending").update(scan_status=status)
         if not updated:
@@ -135,7 +115,13 @@ def _finish_scan(item):
         path.unlink(missing_ok=True)
         raise
     item.scan_status=status
-    if status=="rejected":path.unlink(missing_ok=True)
+    if status=="storage_failed":path.unlink(missing_ok=True)
+    if updated:
+        from accounts.audit import record
+        record('file_uploaded' if status == 'approved' else 'file_upload_failed', actor=actor,
+            target_type='attachment', target_id=item.pk, ticket_id=item.ticket_id,
+            outcome='success' if status == 'approved' else 'failure',
+            details={'filename': item.original_filename, 'size': item.size, 'status': status})
     return item
 
 
@@ -149,13 +135,15 @@ def upload_attachment(actor,ticket_id,message_id_or_none,uploaded_file):
     name,mime,data=validate_file(uploaded_file, effective_policy(visible_ticket))
     with transaction.atomic():
         actor,ticket=_case_actor(actor,ticket_id)
-        if ticket.is_finished: raise ValidationError("This case is finished. Create a new ticket for further help.")
+        if ticket.is_finished: raise ValidationError("This case is closed. Create a new case for further assistance.")
         policy = effective_policy(ticket)
         enforce_file_policy(name, len(data), policy)
         stored = Attachment.objects.filter(ticket=ticket).exclude(scan_status__in=["rejected","storage_failed"])
-        siblings = stored.filter(message_id=message_id_or_none)
-        if siblings.count() >= policy["max_files"] or (siblings.aggregate(total=Sum("size"))["total"] or 0) + len(data) > policy["max_batch_mb"] * MB:
-            raise ValidationError(f'At most {policy["max_files"]} files and {policy["max_batch_mb"]} MB are allowed per submission or message.')
+        # Case-level batches are checked by the caller; only a message has persistent siblings.
+        if message_id_or_none is not None:
+            siblings = stored.filter(message_id=message_id_or_none)
+            if siblings.count() >= policy["max_files"] or (siblings.aggregate(total=Sum("size"))["total"] or 0) + len(data) > policy["max_batch_mb"] * MB:
+                raise ValidationError(f'At most {policy["max_files"]} files and {policy["max_batch_mb"]} MB are allowed per message.')
         if policy["max_case_mb"] and (stored.aggregate(total=Sum("size"))["total"] or 0) + len(data) > policy["max_case_mb"] * MB:
             raise ValidationError("This case has reached its storage quota. Ask support to review its upload policy.")
         item=Attachment.objects.create(ticket=ticket,message_id=message_id_or_none,uploader=actor,storage_key=uuid.uuid4().hex,original_filename=name,content_type=mime,size=len(data))
@@ -164,11 +152,12 @@ def upload_attachment(actor,ticket_id,message_id_or_none,uploaded_file):
     except OSError:
         path.unlink(missing_ok=True)
         item.scan_status="storage_failed";item.save(update_fields=["scan_status"])
+        from accounts.audit import record
+        record('file_upload_failed', actor=actor, target_type='attachment', target_id=item.pk,
+            ticket_id=item.ticket_id, outcome='failure',
+            details={'filename': item.original_filename, 'size': item.size, 'status': item.scan_status})
         return item
-    item = _finish_scan(item)
-    if item.scan_status in {"approved", "scan_failed", "pending"}:
-        from .workflow import customer_attachment_activity
-        customer_attachment_activity(actor, ticket_id)
+    item = _finish_upload(item, actor)
     return item
 
 
@@ -178,9 +167,9 @@ def retry_attachment(actor,attachment_id):
     if item.ticket.archived_at:raise ValidationError("Restore the archived case before retrying its files.")
     if not private_path(item.storage_key).is_file():raise ValidationError("File data is unavailable. Select and upload the file again.")
     if not Attachment.objects.filter(pk=item.pk,scan_status="scan_failed").update(scan_status="pending"):
-        raise ValidationError("Only unavailable scans may be retried.")
+        raise ValidationError("Only unavailable uploads may be retried.")
     item.scan_status="pending"
-    return _finish_scan(item)
+    return _finish_upload(item, actor)
 
 
 def download_attachment(actor,attachment_id, *, preview=False):
@@ -194,4 +183,8 @@ def download_attachment(actor,attachment_id, *, preview=False):
     response["Cache-Control"]="private, no-store"
     if preview:
         response["Content-Security-Policy"]="sandbox; default-src 'none'; frame-ancestors 'self'"
+    from accounts.audit import record
+    record('file_previewed' if preview else 'file_downloaded', actor=actor,
+        target_type='attachment', target_id=item.pk, ticket_id=item.ticket_id,
+        details={'filename': item.original_filename, 'size': item.size})
     return response

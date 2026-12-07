@@ -72,7 +72,7 @@
     const execute = (command, value = null) => {
       editor.focus();
       if (selection && editor.contains(selection.commonAncestorContainer)) { const current = window.getSelection(); current.removeAllRanges(); current.addRange(selection); }
-      // ponytail: native commands preserve undo; use an editor library if supported browsers drop execCommand.
+      // shortcut: native commands preserve undo; use an editor library if supported browsers drop execCommand.
       document.execCommand('styleWithCSS', false, false); document.execCommand(command, false, value); sync();
     };
     const tools = () => { const section = document.createElement('span'); section.className = 'editor-tool-group'; toolbar.append(section); return section; };

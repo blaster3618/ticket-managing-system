@@ -3,15 +3,14 @@ import csv
 import json
 from datetime import date,datetime,timezone
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count,Q
-from django.http import Http404,StreamingHttpResponse
+from django.http import Http404,StreamingHttpResponse,HttpResponseBadRequest
 from accounts.models import Company
 from accounts.permissions import is_support
 from .models import Ticket,Message,TicketEvent,Attachment,Category,Component,ExportEvent
 from .queries import filtered_tickets,FILTER_KEYS
 
 SCHEMAS = {
-    "tickets": ["id","reference","requester_id","created_by_id","company_id","requester_name_at_submission","company_name_at_submission","subject","category_id","component_id","category_label","component_label","scenario","expected_result","actual_result","issue_date","requester_priority","staff_priority_override","effective_priority","status","owner_id","archived_at","created_at","public_updated_at","internal_updated_at","first_response_at","last_requester_activity_at","last_staff_response_at","unanswered_since","resolved_at","closed_at","resolved_by_id","duplicate_of_id","first_response_seconds","latest_resolution_seconds","reopen_count"],
+    "tickets": ["id","reference","requester_id","created_by_id","company_id","requester_name_at_submission","company_name_at_submission","entity_id","entity_name_at_submission","subject","category_id","component_id","category_label","component_label","scenario","expected_result","actual_result","issue_date","requester_priority","staff_priority_override","effective_priority","status","owner_id","archived_at","created_at","public_updated_at","internal_updated_at","first_response_at","last_requester_activity_at","last_staff_response_at","unanswered_since","resolved_at","closed_at","resolved_by_id","duplicate_of_id","first_response_seconds","latest_resolution_seconds"],
     "messages": ["id","ticket_id","author_id","body","visibility","created_at"],
     "events": ["id","ticket_id","actor_id","kind","visibility","before","after","reason","created_at"],
     "attachments": ["id","ticket_id","message_id","uploader_id","original_filename","content_type","size","scan_status","created_at"],
@@ -19,7 +18,7 @@ SCHEMAS = {
     "categories": ["id","name","active"],
     "components": ["id","name","sort_order","active","is_fallback"],
 }
-SCHEMA_VERSION="5"
+SCHEMA_VERSION="7"
 
 
 def can_export(user):
@@ -43,12 +42,16 @@ class Echo:
 def export_dataset(actor,dataset_name,filters):
     if not can_export(actor):raise PermissionDenied
     if dataset_name not in SCHEMAS:raise Http404
+    from .forms import CreatedDateFilterForm
+    dates = CreatedDateFilterForm(filters)
+    if not dates.is_valid():
+        return HttpResponseBadRequest("Invalid created date range. Check the dates in the queue and try again.")
     filters={key:str(filters.get(key,""))[:200] for key in FILTER_KEYS if filters.get(key,"")}
     # Freeze membership once per download; child rows never reapply changing joins.
     ticket_ids=list(filtered_tickets(actor,filters).values_list("pk",flat=True))
     selected=Ticket.objects.filter(pk__in=ticket_ids)
     if dataset_name=="tickets":
-        records=selected.annotate(reopen_count=Count("events",filter=Q(events__kind="reopened"))).order_by("pk")
+        records=selected.order_by("pk")
     elif dataset_name=="messages":records=Message.objects.filter(ticket_id__in=ticket_ids).order_by("pk")
     elif dataset_name=="events":records=TicketEvent.objects.filter(ticket_id__in=ticket_ids).order_by("pk")
     elif dataset_name=="attachments":records=Attachment.objects.filter(ticket_id__in=ticket_ids).order_by("pk")

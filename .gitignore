@@ -11,7 +11,7 @@ media/
 staticfiles/
 
 .local/
-.superpowers/
+.portable/
 
 private-attachments/
 ~$*.docx

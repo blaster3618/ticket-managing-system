@@ -1,16 +1,19 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core import signing
+from collections import Counter
+from hashlib import file_digest
 from django.db import DatabaseError
 from .attachments import upload_attachment, visible_attachments, retry_attachment, download_attachment
 from django.core.paginator import Paginator
 from django.db.models import Q, Count
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.shortcuts import get_object_or_404, redirect, render
 from django.http import JsonResponse
 from django.urls import reverse
-from accounts.models import User
+from accounts.models import Company, User
 from accounts.permissions import is_support
 from .forms import ComponentForm, TicketForm, ClassificationForm, PriorityOverrideForm, HandoverForm, MessageForm, TransitionForm, DuplicateForm
 from .models import Category, Component, Ticket
@@ -24,13 +27,19 @@ def ticket_list(request):
     from .queries import filtered_tickets,FILTER_KEYS
     filters={key:request.GET.get(key,"") for key in FILTER_KEYS}
     tickets=filtered_tickets(request.user,filters,organisation_table=True)
-    page=Paginator(tickets,25).get_page(request.GET.get("page"))
+    from .forms import CreatedDateFilterForm
+    date_filters = CreatedDateFilterForm(filters)
+    date_filters.is_valid()
+    try: per_page = int(request.GET.get("per_page", "30"))
+    except (ValueError, TypeError): per_page = 30
+    if not 1 <= per_page <= 500: per_page = 30
+    page=Paginator(tickets,per_page).get_page(request.GET.get("page"))
     if not is_support(request.user): tickets = tickets.filter(requester=request.user)
     metrics=tickets.filter(archived_at__isnull=True).aggregate(active=Count("id",filter=~Q(status__in=["closed","closed_without_response"])),needs_response=Count("id",filter=Q(status="pending_support")),unassigned=Count("id",filter=~Q(status__in=["closed","closed_without_response"]) & Q(owner__isnull=True)),waiting=Count("id",filter=Q(status="pending_customer")),completed=Count("id",filter=Q(status__in=["closed","closed_without_response"])))
     params=request.GET.copy();params.pop("page",None)
-    columns=[("subject","Case / Subject"),("category","Category"),("component","Functional Module")]
-    if is_support(request.user):columns += [("company","Company"),("owner","Owner"),("age","Age"),("response","Awaiting response")]
-    columns += [("status","Status"),("priority","Priority"),("updated","Updated")]
+    columns=[("subject","Case"),("category","Category"),("component","Functional module"),("entity","Company"),("company","Group")]
+    if is_support(request.user):columns += [("owner","Owner"),("age","Age"),("response","Support response")]
+    columns += [("status","Status"),("priority","Priority"),("updated","Last updated")]
     selected_sort=filters["sort"]
     if selected_sort.removeprefix("-") not in dict(columns):
         selected_sort="-response" if is_support(request.user) and filters["queue"]=="needs_response" else "-updated"
@@ -40,29 +49,34 @@ def ticket_list(request):
         descending=active and selected_sort.startswith("-")
         sort_params=params.copy();sort_params["sort"]="-"+key if active and not descending else key
         headers.append({"key":key,"label":label,"query":sort_params.urlencode(),"direction":("descending" if descending else "ascending") if active else "none"})
-    from accounts.models import Company
+    from accounts.models import Company, Entity
     advanced=[{"name":"status","label":"Status","options":Ticket.Status.choices,"selected":filters["status"]}]
+    companies = Company.objects.all() if is_support(request.user) else Company.objects.filter(Q(pk__in=request.user.support_companies()) | Q(ticket__requester=request.user)).distinct()
+    entities = Entity.objects.all() if is_support(request.user) else Entity.objects.filter(Q(company__in=request.user.support_companies()) | Q(tickets__requester=request.user)).distinct()
+    company_options = [(f"group:{item.pk}", item.name) for item in companies.order_by("name")]
+    company_options += [(str(item.pk), f"{item.company.name} — {item.name}") for item in entities.select_related("company")]
+    advanced.append({"name":"entity","label":"Company","options":company_options,"selected":filters["entity"]})
+    advanced.append({"name":"company","label":"Group","options":[(str(item.pk),item.name) for item in companies.order_by("name")],"selected":filters["company"]})
     if is_support(request.user):
-        advanced += [{"name":"company","label":"Company","options":[(str(item.pk),item.name) for item in Company.objects.order_by("name")],"selected":filters["company"]}, {"name":"owner","label":"Owner","options":[(str(item.pk),item.get_full_name() or item.username) for item in User.objects.filter(Q(groups__name="Support")|Q(is_superuser=True)).distinct().order_by("first_name","username")],"selected":filters["owner"]}]
-    advanced_count=sum(bool(field["selected"]) for field in advanced)
+        advanced.append({"name":"owner","label":"Owner","options":[(str(item.pk),item.get_full_name() or item.username) for item in User.objects.filter(Q(groups__name="Support")|Q(is_superuser=True)).distinct().order_by("first_name","username")],"selected":filters["owner"]})
+    advanced_count=sum(bool(field["selected"]) for field in advanced) + int(bool(filters["date_from"] or filters["date_to"]))
     clear_params=params.copy()
-    for key in ["q","category","component","priority","status","company","owner"]:clear_params.pop(key,None)
-    return render(request,"tickets/list.html",{"metrics":metrics,"page_obj":page,"query":filters["q"],"sort":filters["sort"],"queue":filters["queue"] or "all","categories":Category.objects.all(),"category_filter":filters["category"],"components":Component.objects.all(),"priorities":Ticket.Priority.choices,"component_filter":filters["component"],"priority_filter":filters["priority"],"advanced_filters":advanced,"advanced_count":advanced_count,"has_filters":bool(filters["q"] or filters["category"] or filters["component"] or filters["priority"] or advanced_count),"clear_query":clear_params.urlencode(),"table_headers":headers,"pagination_query":params.urlencode()})
+    for key in ["q","category","component","priority","status","company","entity","owner","date_from","date_to"]:clear_params.pop(key,None)
+    return render(request,"tickets/list.html",{"date_filters":date_filters,"per_page":per_page,"metrics":metrics,"page_obj":page,"query":filters["q"],"sort":filters["sort"],"queue":filters["queue"] or "all","categories":Category.objects.all(),"category_filter":filters["category"],"components":Component.objects.all(),"priorities":Ticket.Priority.choices,"component_filter":filters["component"],"priority_filter":filters["priority"],"advanced_filters":advanced,"advanced_count":advanced_count,"has_filters":bool(filters["q"] or filters["category"] or filters["component"] or filters["priority"] or advanced_count or filters["date_from"] or filters["date_to"]),"clear_query":clear_params.urlencode(),"table_headers":headers,"pagination_query":params.urlencode()})
 
 @login_required
 @xframe_options_sameorigin
 def ticket_create(request):
     support = is_support(request.user)
-    form = TicketForm(request.POST if request.method == "POST" else None, actor=request.user)
+    form = TicketForm(request.POST if request.method == "POST" else None, actor=request.user, requester_id=request.GET.get("requester"))
     requester = request.user
-    customers = list(form.fields["requester"].queryset) if support else []
+    customers = list(form.fields["requester"].queryset) if support else [request.user]
     if support:
         selected = request.POST.get("requester") if request.method == "POST" else request.GET.get("requester")
         requester = next((user for user in customers if str(user.pk) == selected), None)
-        if selected is None and request.method == "GET": requester = next(iter(customers), None)
         form.initial["requester"] = requester
     if request.method == "GET" and requester:
-        form.initial.update(requester_name=requester.get_full_name(), company_name=str(requester.company or ""), **{field:getattr(requester,field) for field in ["email","phone","position","department"]})
+        form.initial.update(requester_name=requester.get_full_name(), **{field:getattr(requester,field) for field in ["email","phone","position","department"]})
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data.copy()
         data["requester"] = data.get("requester", request.user)
@@ -73,10 +87,17 @@ def ticket_create(request):
         except ValidationError as error:
             form.add_error(None, error) if not hasattr(error, "error_dict") else add_form_errors(form, error)
         else:
-            messages.success(request, f"{ticket.reference} saved. Your support team can now review it.")
+            messages.success(request, f"Case {ticket.reference} submitted for support review.")
             if request.FILES: save_uploads(request,ticket.pk,None)
             return upload_response(request, ticket.pk)
-    return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "upload_policy":effective_policy(), "requester_details": {str(user.pk): {"name": user.get_full_name() or user.username, "company": str(user.company or "Company not configured"), **{field:getattr(user,field) for field in ["email","phone","position","department"]}} for user in customers}})
+    requester_details = {}
+    for user in customers:
+        companies = []
+        for company in (Company.objects.order_by("name", "pk") if support else user.support_companies()).prefetch_related("entities"):
+            entities = list(company.entities.all())
+            companies.append({"id": company.pk, "name": company.name, "entities": [{"id": item.pk, "name": item.name} for item in entities if item.active]})
+        requester_details[str(user.pk)] = {"name": user.get_full_name() or user.username, "company_id": user.company_id, "companies": companies, **{field:getattr(user,field) for field in ["email","phone","position","department"]}}
+    return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "upload_policy":effective_policy(), "requester_details": requester_details})
 
 def add_form_errors(form, error):
     for field, errors in error.error_dict.items():
@@ -87,11 +108,7 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
     events = ticket.events.select_related("actor")
     support = is_support(request.user)
     context = {"ticket": ticket, "conversation": visible_messages(request.user, ticket), "events": events if support else events.filter(visibility="public"), "action_error": action_error, "attachments":visible_attachments(request.user).filter(ticket=ticket), "upload_policy":effective_policy(ticket)}
-    context.update({"reply_form": MessageForm(initial={"visibility":"public", "next_status":"keep"}, auto_id="reply_%s"), "note_form": MessageForm(initial={"visibility":"internal"},auto_id="note_%s"), "transition_form": TransitionForm(ticket=ticket,support=support,initial={"expected_version":ticket.version}), "duplicate_form": DuplicateForm(initial={"expected_version":ticket.version})})
-    if ticket.status == Ticket.Status.SOLUTION_GIVEN:
-        context["reply_form"].fields["next_status"].choices = [("keep", "Await solution confirmation")]
-    elif ticket.status != Ticket.Status.PENDING_SUPPORT:
-        context["reply_form"].fields["next_status"].choices = [("pending_customer", "Request customer response"), ("keep", "Keep current status")]
+    context.update({"reply_form": MessageForm(initial={"visibility":"public"}, require_status=support, auto_id="reply_%s"), "note_form": MessageForm(initial={"visibility":"internal"},auto_id="note_%s"), "transition_form": TransitionForm(ticket=ticket,support=support,initial={"expected_version":ticket.version}), "duplicate_form": DuplicateForm(initial={"expected_version":ticket.version})})
     files = list(context["attachments"])
     context["conversation"] = list(context["conversation"])
     by_message = {}
@@ -103,7 +120,8 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
     from .forms import CaseDetailsForm
     context["details_form"] = CaseDetailsForm(initial={"expected_version":ticket.version,
         "requester_name":ticket.requester_name_at_submission, "company_name":ticket.company_name_at_submission,
-        "issue_date":ticket.issue_date, **{field:getattr(ticket, "contact_"+field) for field in ["email","phone","position","department"]}})
+        "issue_date":ticket.issue_date, **{field:getattr(ticket, "contact_"+field) for field in ["email","phone","position","department"]},
+        "email":', '.join(ticket.notification_emails)})
     context.update(bound_forms or {})
     if support:
         from .forms import CaseUploadPolicyForm
@@ -121,6 +139,41 @@ def detail_response(request, ticket, bound_forms=None, action_error=None, status
     if ticket.archived_at:
         context["transition_form"].fields["target_status"].choices = []
     return render(request, "tickets/detail.html", context, status=status)
+
+@login_required
+@require_GET
+def conversation_export(request, ticket_id):
+    if not is_support(request.user): raise PermissionDenied
+    ticket = get_object_or_404(visible_tickets(request.user), pk=ticket_id)
+    file_format = request.GET.get("format", "html")
+    if file_format not in {"html", "json"}:
+        return JsonResponse({"error": "Choose HTML or JSON."}, status=400)
+    conversation = visible_messages(request.user, ticket)
+    if file_format == "json":
+        response = JsonResponse({
+            "case": {
+                "id": ticket.pk, "reference": ticket.reference, "subject": ticket.subject,
+                "entity_id": ticket.entity_id, "entity_name": ticket.entity_name,
+                "status": ticket.status, "created_at": ticket.created_at,
+                "requester": ticket.requester_name_at_submission or ticket.requester.get_full_name() or ticket.requester.username,
+                "issue_format": ticket.issue_format, "scenario": ticket.scenario,
+                "expected_result": ticket.expected_result, "actual_result": ticket.actual_result,
+            },
+            "messages": [{
+                "id": entry.pk, "author": entry.author.get_full_name() or entry.author.username,
+                "created_at": entry.created_at, "visibility": entry.visibility,
+                "body_format": entry.body_format, "body": entry.body,
+            } for entry in conversation],
+        }, json_dumps_params={"ensure_ascii": False, "indent": 2})
+    else:
+        response = render(request, "tickets/conversation_export.html", {
+            "ticket": ticket, "conversation": conversation,
+        })
+    response["Content-Disposition"] = f'attachment; filename="{ticket.reference}-conversation.{file_format}"'
+    response["Cache-Control"] = "private, no-store"
+    from .models import ExportEvent
+    ExportEvent.objects.create(actor=request.user, dataset="conversation", filters={"ticket_id": ticket.pk}, ticket_count=1)
+    return response
 
 @login_required
 def ticket_detail(request, ticket_id):
@@ -156,7 +209,7 @@ def ticket_action(request, ticket_id, action):
                 return redirect("ticket_detail", ticket_id=ticket_id)
         ticket.refresh_from_db()
         return detail_response(request, ticket, {form_name: form}, status=409)
-    messages.success(request, "Case claimed. Teammates can still help update it.")
+    messages.success(request, "Case assigned to you. Other support team members can still contribute.")
     return redirect("ticket_detail", ticket_id=ticket_id)
 
 @login_required
@@ -182,7 +235,7 @@ def message_create(request,ticket_id):
     ticket=get_object_or_404(visible_tickets(request.user),pk=ticket_id)
     visibility=request.POST.get("visibility", "public")
     if visibility=="internal" and not is_support(request.user):raise PermissionDenied
-    form=MessageForm(request.POST,auto_id="note_%s" if visibility=="internal" else "reply_%s")
+    form=MessageForm(request.POST,require_status=is_support(request.user) and visibility=="public",auto_id="note_%s" if visibility=="internal" else "reply_%s")
     if form.is_valid():
         try: message=add_message(request.user,ticket_id,**form.cleaned_data)
         except ValidationError as error:form.add_error(None,error)
@@ -234,12 +287,19 @@ def save_uploads(request,ticket_id,message_id):
         result["upload_errors"].append(text)
         if request.headers.get("X-Requested-With") != "XMLHttpRequest":
             messages.error(request, text)
+    def allow_retries():
+        if result["failed_indexes"]:
+            result["retry_token"] = signing.dumps({"actor": request.user.pk, "ticket": ticket_id,
+                "message": message_id, "count": ticket.attachments.count(),
+                "files": [upload_fingerprint(files[index]) for index in result["failed_indexes"]]},
+                salt="ticket-upload-retry", compress=True)
     limit_error = "This case is archived. Ask support to restore it before uploading." if ticket.archived_at else "No files selected." if not files else ""
     if len(files)>policy["max_files"] or sum(item.size for item in files)>policy["max_batch_mb"]*MB:
         limit_error = f'Upload at most {policy["max_files"]} files and {policy["max_batch_mb"]} MB per batch.'
     if limit_error:
         for index in range(len(files)): failed(index, limit_error)
         if not files: result["upload_errors"].append(limit_error)
+        allow_retries()
         return
     for index, uploaded in enumerate(files):
         try:
@@ -252,19 +312,43 @@ def save_uploads(request,ticket_id,message_id):
             if item.scan_status in {"rejected", "storage_failed"}:
                 failed(index, f"{item.original_filename}: {item.get_scan_status_display()}.")
             else:
-                messages.info(request,f"{item.original_filename}: {item.get_scan_status_display()}.")
+                messages.add_message(request, messages.WARNING if item.scan_status == "scan_failed" else messages.INFO, f"{item.original_filename}: {item.get_scan_status_display()}.")
+    allow_retries()
+
+
+def upload_fingerprint(uploaded):
+    uploaded.seek(0)
+    digest = file_digest(uploaded.file, "sha256").hexdigest()
+    uploaded.seek(0)
+    return (uploaded.name, uploaded.size, digest)
 
 @login_required
 @require_POST
 def attachment_upload(request,ticket_id):
-    ticket=get_object_or_404(visible_tickets(request.user),pk=ticket_id)
-    message_id=request.POST.get("message_id") or None
-    if message_id is not None:
-        if not message_id.isdecimal() or len(message_id)>18:raise PermissionDenied
-        parent=visible_messages(request.user,ticket).filter(pk=int(message_id)).first()
-        if not parent:raise PermissionDenied
-        message_id=parent.pk
-    save_uploads(request,ticket_id,message_id)
+    from django.db import transaction
+    try:
+        retry = signing.loads(request.POST.get("retry_token", ""), salt="ticket-upload-retry", max_age=86400)
+    except (signing.BadSignature, TypeError, ValueError):
+        raise PermissionDenied
+    if (not isinstance(retry, dict) or retry.get("actor") != request.user.pk or
+            retry.get("ticket") != ticket_id or not isinstance(retry.get("files"), list) or
+            not isinstance(retry.get("count"), int) or retry.get("count") < 0 or
+            (retry.get("message") is not None and not isinstance(retry.get("message"), int))):
+        raise PermissionDenied
+    files = request.FILES.getlist("files")
+    if any(not isinstance(item, (list, tuple)) or len(item) != 3 or
+           not isinstance(item[0], str) or not isinstance(item[1], int) or
+           not isinstance(item[2], str) for item in retry["files"]):
+        raise PermissionDenied
+    allowed = Counter(tuple(item) for item in retry["files"])
+    if not files or Counter(upload_fingerprint(item) for item in files) - allowed:
+        raise PermissionDenied
+    with transaction.atomic():
+        request.user = User.objects.select_for_update().get(pk=request.user.pk)
+        ticket=get_object_or_404(visible_tickets(request.user).select_related(None).select_for_update(),pk=ticket_id)
+        if ticket.attachments.count() != retry["count"]:
+            raise PermissionDenied
+        save_uploads(request,ticket_id,retry["message"])
     return upload_response(request, ticket_id)
 
 @login_required
@@ -277,19 +361,19 @@ def attachment_retry(request,attachment_id):
     item=get_object_or_404(visible_attachments(request.user),pk=attachment_id)
     try:
         item=retry_attachment(request.user,attachment_id)
-        messages.info(request,f"{item.original_filename}: {item.get_scan_status_display()}.")
+        messages.add_message(request, messages.WARNING if item.scan_status in {"scan_failed", "rejected", "storage_failed"} else messages.INFO, f"{item.original_filename}: {item.get_scan_status_display()}.")
     except ValidationError as error:messages.error(request," ".join(error.messages))
     return redirect("ticket_detail",ticket_id=item.ticket_id)
 
 
 @login_required
 def reports(request):
-    from .reporting import can_export,SCHEMAS
+    from .reporting import can_export
     from .queries import FILTER_KEYS
     if not can_export(request.user):raise PermissionDenied
     filters={key:request.GET.get(key,"") for key in FILTER_KEYS}
     params=request.GET.copy()
-    return render(request,"tickets/reports.html",{"datasets":SCHEMAS,"export_query":params.urlencode(),"filters":{key:value for key,value in filters.items() if value}})
+    return render(request,"tickets/reports.html",{"datasets":{"tickets":"Cases","messages":"Messages","events":"Activity history","attachments":"Attachments","companies":"Groups","categories":"Categories","components":"Functional modules"},"export_query":params.urlencode(),"filters":{key:value for key,value in filters.items() if value}})
 
 @login_required
 def report_download(request,dataset):
@@ -332,11 +416,12 @@ def category_settings(request, category_id=None):
 @login_required
 @require_POST
 def category_remove(request, category_id):
-    from .workflow import save_category
     if not is_support(request.user): raise PermissionDenied
     get_object_or_404(Category, pk=category_id)
     from .workflow import delete_choice
-    delete_choice(request.user, category_id, category=True)
+    try: delete_choice(request.user, category_id, category=True)
+    except ValidationError as error:
+        return render(request,"tickets/component_remove_error.html",{"error":" ".join(error.messages),"category":True},status=409)
     messages.success(request, "Category permanently deleted. Existing case labels are preserved.")
     return redirect("category_settings")
 
