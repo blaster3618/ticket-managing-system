@@ -1,0 +1,62 @@
+:root { color-scheme: light; }
+.topbar-actions { display:flex; align-items:center; gap:12px; flex-shrink:0; }
+.theme-toggle { width:44px; min-width:44px; height:44px; padding:10px; border:1px solid var(--line); background:var(--canvas); color:var(--body); border-radius:50%; }
+.theme-toggle:hover { background:var(--strong); color:var(--ink); }
+.theme-toggle .theme-sun { display:none; }
+:root[data-theme=dark] .theme-toggle .theme-sun { display:block; }
+:root[data-theme=dark] .theme-toggle .theme-moon { display:none; }
+
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --primary:#8bb5ff;
+  --active:#abcaff;
+  --ink:#edf0f5;
+  --body:#b0bac9;
+  --canvas:#151b25;
+  --soft:#1b2431;
+  --strong:#273347;
+  --line:#3b485b;
+  --danger:#ffaaa3;
+  --theme-blue:#233958;
+  --theme-amber:#3d301e;
+  --theme-amber-ink:#ffd18a;
+}
+:root[data-theme=dark] body { background:var(--canvas); }
+:root[data-theme=dark] :is(dialog,.case-dialog-close,.case-policy-dialog>header,.rich-editor,.editor-toolbar,.issue-editor>h2,.case-embedded .ticket-create .page-header,.case .metadata details form,.case .metadata .case-details dl,.case .case-quick-actions button,.case .metadata .claim-case-button,.case-filters .advanced-filter-fields select,.skip:focus) { background:var(--canvas); color:var(--ink); }
+:root[data-theme=dark] .ticket-create #description-tabs { background:var(--canvas); }
+:root[data-theme=dark] :is(.shell>.sidebar,.metadata,.case .metadata,.table-card th,.case-table th,.queue-page .case-table thead,.ticket-create .identity,.case-embedded .ticket-create .identity,.ticket-create .issue-editor,.upload-dropzone,.attachment-card,.selected-files li,.editor-toolbar select) { background:var(--soft); border-color:var(--line); }
+:root[data-theme=dark] :is(.topbar,.metrics,.queue-page .case-table td) { border-color:var(--line); }
+:root[data-theme=dark] :is(.queue-page .case-subject .mono,.queue-page .case-table td:last-child,.queue-page .case-table td::before,.owner-unassigned,.attachment-info,.upload-caption,.priority-guide,.case-policy-dialog .policy-dialog-body>p,.case .metadata h2,.case .metadata dt,.case .metadata .case-details dt) { color:var(--body); }
+:root[data-theme=dark] :is(.ticket-create .field>label,.case .metadata details>summary,.case .metadata .case-policy-trigger) { color:var(--ink); }
+:root[data-theme=dark] :is(.case-table tbody tr:hover:not(.urgent-case),.case-table tbody tr:focus-within:not(.urgent-case),.sidebar nav[aria-label=Main] a:hover,.sidebar-control:hover,.case-dialog-close:hover,.sign-out:hover,.waiting-navigation>summary:hover,.waiting-navigation>summary:focus-visible,.editor-toolbar button:hover,.editor-toolbar button[aria-pressed=true],.editor-color:hover,.edit-identity:hover) { background:var(--strong); }
+:root[data-theme=dark] :is(.account-role,.profile-avatar,.contact-avatar,.message-avatar,.badge) { background:var(--theme-blue); color:var(--primary); }
+:root[data-theme=dark] :is(.settings-link:hover,.settings-link[aria-current=page],.more-filters[open] summary,.case .metadata .next-step,.case .case-quick-actions button:hover,.case .metadata .claim-case-button:hover) { background:var(--theme-blue); color:var(--primary); }
+:root[data-theme=dark] .case .case-quick-actions button:first-child { color:var(--primary); border-color:var(--primary); }
+:root[data-theme=dark] .upload-dropzone input::file-selector-button { background:var(--strong); color:var(--ink); }
+:root[data-theme=dark] .drag-over .upload-dropzone { background:var(--theme-blue); }
+:root[data-theme=dark] .case .conversation>.message .message-content { background:var(--soft); border-color:var(--line); }
+:root[data-theme=dark] .case .conversation>.message-self .message-content { background:var(--theme-blue); }
+:root[data-theme=dark] .case .conversation>.message.internal .message-content { background:var(--theme-amber); border-color:#75603d; }
+:root[data-theme=dark] .case .composer.internal-mode { --note-surface:var(--theme-amber); --note-border:#75603d; --note-ink:var(--theme-amber-ink); }
+:root[data-theme=dark] .case .composer.internal-mode :is(.composer-tabs,.editor-toolbar,.rich-editor,.composer-footer,.upload-dropzone) { background:var(--note-surface); border-color:var(--note-border); }
+:root[data-theme=dark] .composer.internal-mode .composer-tabs button[aria-selected=true] { background:#574224; }
+:root[data-theme=dark] :is(.message.internal .message-audience,.message-avatar.requester-avatar,.response-wait) { color:var(--theme-amber-ink); }
+:root[data-theme=dark] .message-avatar.requester-avatar { background:var(--theme-amber); }
+:root[data-theme=dark] .sidebar nav a { --nav-accent:var(--primary); --nav-tint:var(--theme-blue); }
+:root[data-theme=dark] .sidebar nav a[data-queue=unassigned] { --nav-accent:var(--body); --nav-tint:var(--strong); }
+:root[data-theme=dark] .sidebar nav :is(a[data-queue=needs_response],a[data-queue=waiting],a[data-queue=pending_customer]) { --nav-accent:var(--theme-amber-ink); --nav-tint:var(--theme-amber); }
+:root[data-theme=dark] .sidebar nav a[data-queue=completed] { --nav-accent:#7de0b5; --nav-tint:#1c3b32; }
+:root[data-theme=dark] .sidebar nav a[data-queue=waiting_third_party] { --nav-accent:#ceb5ff; --nav-tint:#35284b; }
+:root[data-theme=dark] .sidebar .waiting-navigation>summary .nav-symbol { color:var(--theme-amber-ink); background:var(--theme-amber); }
+:root[data-theme=dark] .sidebar nav .waiting-children a[aria-current=page] { background:var(--strong); }
+:root[data-theme=dark] :is(.case-status.status-pending_support,.case-status.status-new,.case-priority[data-priority=normal]) { color:var(--primary); background:var(--theme-blue); border-color:#526d96; }
+:root[data-theme=dark] :is(.case-status.status-pending_customer,.case-priority[data-priority=high]) { color:var(--theme-amber-ink); background:var(--theme-amber); border-color:#75603d; }
+:root[data-theme=dark] .case-status.status-waiting_third_party { color:#ceb5ff; background:#35284b; }
+:root[data-theme=dark] .case-status.status-solution_given { color:#7de0b5; background:#1c3b32; }
+:root[data-theme=dark] :is(.case-status.status-closed,.case-status.status-closed_without_response,.case-priority[data-priority=low],.owner-unassigned .contact-avatar) { color:var(--body); background:var(--strong); border-color:var(--line); }
+:root[data-theme=dark] .case-priority[data-priority=urgent] { color:#ffb4ab; background:#4a2529; border-color:#a65d63; }
+/* Keep white action labels readable while links use a lighter blue. */
+:root[data-theme=dark] :is(button,.button,.brand-mark,.filter-count,.queue-tabs a[aria-current=page],.tabs button[aria-selected=true],.mail-page .tabs [aria-current=page],.case-policy-dialog .actions button[value=save]) { --primary:#155bd7; --active:#2471ed; }
+:root[data-theme=dark] :is(.editor-toolbar button,.ticket-create #description-tabs button,.theme-toggle,.sidebar-control,.case .case-quick-actions button,.case .metadata .claim-case-button) { --primary:#8bb5ff; --active:#abcaff; }
+:root[data-theme=dark] .more-filters svg circle { fill:var(--canvas); }
+@media(max-width:480px) { .topbar-actions { gap:6px; } }

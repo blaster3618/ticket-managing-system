@@ -1,1 +1,58 @@
-{% extends 'base.html' %}{% block content %}<header class="page-header"><h1>Case lifecycle</h1></header><section class="card narrow"><h2>Solution confirmation timeout</h2><p>Only admins can change this policy. Automatic closure is off until a value is set.</p><form method="post">{% csrf_token %}{{ form.as_p }}<button>Save policy</button></form><p class="muted">Customer replies or accepted files return the case to Pending Support and cancel its deadline. Closed cases remain finished.</p></section>{% endblock %}
+{% extends 'base.html' %}
+{% load static tz %}
+{% block content %}
+<header class="page-header"><h1>Case lifecycle</h1></header>
+<section class="card narrow">
+  <h2>Solution confirmation period</h2>
+  <p>Set how long customers have to confirm a proposed solution. Cases without a response are automatically moved to <strong>Closed without response</strong>. Stage 2 and Stage 3 reminders are measured in whole days before closure; enter 0 to disable either reminder.</p>
+  {% get_current_timezone as policy_timezone %}
+  <form method="post" id="case-policy-form" data-timezone="{{ policy_timezone }}">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="errorlist">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="policy-timeout-layout">
+      <div class="policy-timeout-inputs">
+        <p>
+          <label for="{{ form.solution_timeout_days.id_for_label }}">{{ form.solution_timeout_days.label }}</label>
+          {{ form.solution_timeout_days }}
+          {% if form.solution_timeout_days.errors %}<span class="errorlist">{{ form.solution_timeout_days.errors }}</span>{% endif %}
+          <span class="helptext">{{ form.solution_timeout_days.help_text }}</span>
+        </p>
+        <p>
+          <label for="{{ form.solution_timeout_hours.id_for_label }}">{{ form.solution_timeout_hours.label }}</label>
+          {{ form.solution_timeout_hours }}
+          {% if form.solution_timeout_hours.errors %}<span class="errorlist">{{ form.solution_timeout_hours.errors }}</span>{% endif %}
+          <span class="helptext">{{ form.solution_timeout_hours.help_text }}</span>
+        </p>
+      </div>
+      <div class="policy-reminder-inputs">
+        <p>
+          <label for="{{ form.reminder_stage2_days.id_for_label }}">{{ form.reminder_stage2_days.label }}</label>
+          {{ form.reminder_stage2_days }}
+          {% if form.reminder_stage2_days.errors %}<span class="errorlist">{{ form.reminder_stage2_days.errors }}</span>{% endif %}
+          <span class="helptext">{{ form.reminder_stage2_days.help_text }}</span>
+        </p>
+        <p>
+          <label for="{{ form.reminder_stage3_days.id_for_label }}">{{ form.reminder_stage3_days.label }}</label>
+          {{ form.reminder_stage3_days }}
+          {% if form.reminder_stage3_days.errors %}<span class="errorlist">{{ form.reminder_stage3_days.errors }}</span>{% endif %}
+          <span class="helptext">{{ form.reminder_stage3_days.help_text }}</span>
+        </p>
+      </div>
+      <div class="policy-impact">
+        <aside class="policy-impact-box" aria-labelledby="policy-impact-label">
+          <span id="policy-impact-label" class="policy-impact-label">Cases affected</span>
+          <strong>{{ affected_case_count }} case{{ affected_case_count|pluralize }}</strong>
+          <p class="muted">Active cases awaiting solution confirmation. Saving updates their closure deadlines.</p>
+        </aside>
+        <p class="expected-closure-caption muted" aria-live="polite">
+          <span>Expected closure: <span id="expected-closure-time">{% if expected_closure_at %}{{ expected_closure_at|date:"d M Y, H:i" }} ({{ policy_timezone }}){% else %}Automatic closure disabled{% endif %}</span></span>
+          <span id="expected-closure-summary">{% if preview_hours %}For a solution proposed now. Existing cases use their original proposal time.{% else %}Enter a period to preview the closure time.{% endif %}</span>
+        </p>
+      </div>
+    </div>
+    <button type="submit">Save policy</button>
+  </form>
+  <p class="muted">Customer replies return the case to Awaiting support and cancel its deadline. Retrying a failed attachment does not change the case status or deadline. Closed cases remain closed.</p>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'case-policy.js' %}?v=20261103-caption" defer></script>{% endblock %}

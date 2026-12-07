@@ -1,17 +1,47 @@
 {% extends 'base.html' %}{% block content %}<div class="mail-page">
-<header class="page-header"><h1>Email</h1><span class="badge">{% if enabled %}Enabled{% else %}Not connected{% endif %}</span></header>
+<header class="page-header"><h1>Email</h1><span class="badge">{% if mail_paused %}Paused by host{% elif enabled %}Enabled{% else %}Disabled{% endif %}</span></header>
 {% if user.is_superuser %}<section class="card">
-  <h2>Mailbox connection</h2><p class="muted">SMTP sends password resets, acknowledgements and public replies. IMAP receives customer messages.</p>
-  <dl><dt>Sending server</dt><dd>{{ smtp_host|default:'Not configured' }}</dd><dt>Receiving server</dt><dd>{{ imap_host|default:'Not configured' }}</dd><dt>Support address</dt><dd>{{ mail_from }}</dd><dt>Portal address</dt><dd>{{ portal_url }}</dd><dt>Incoming processing</dt><dd>{% if automatic %}Verified customers with trusted sender authentication{% else %}Staff review required{% endif %}</dd></dl>
-  <p class="muted">Connection credentials are configured on the server. Run the email worker after setup; enabling mail alone does not start it.</p>
+  <h2>Email configuration</h2><p class="muted">Configure automatic account messages and case notifications. Only administrators can change these settings.</p>
+  {% if configuration_error %}<p class="notice" role="alert">{{ configuration_error }}</p>{% endif %}
+  {% if mail_paused %}<p class="notice">The host has paused email for maintenance. Remove PORTAL_MAIL_PAUSED from the host configuration when sending can safely resume.</p>{% endif %}
+  <details {% if configuration_form.is_bound or not enabled %}open{% endif %}><summary>Edit email configuration</summary>
+    <form method="post" autocomplete="off">{% csrf_token %}{{ configuration_form.non_field_errors }}
+      <p class="helptext">* Required. SMTP hostname is required when automatic email is enabled. A username requires a password or OAuth token; saved credentials can be left blank. For an optional inbox, a username and credential are required only when a server hostname is entered.</p>
+      {% for title, fields in configuration_form.sections %}<fieldset class="mail-configuration-group"><legend>{{ title }}</legend><div class="grid">
+        {% for field in fields %}<div class="field">{{ field.label_tag }}{{ field }}{% if field.help_text %}<span class="helptext" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</span>{% endif %}{{ field.errors }}</div>{% endfor %}
+      </div></fieldset>{% endfor %}
+      <p class="muted">Leave a receiving server blank to disable that inbox. Incoming replies require staff review before being added to a case. Saved passwords and tokens are never displayed.</p>
+      <button type="submit">Save email configuration</button>
+    </form>
+  </details>
+  <dl><dt>Sending server</dt><dd>{{ smtp_host|default:'Not configured' }}</dd><dt>Receiving server</dt><dd>{{ imap_host|default:'Not configured' }} ({{ imap_security|upper }}, port {{ imap_port }})</dd><dt>Sending address</dt><dd>{{ mail_from }}</dd><dt>Support notifications</dt><dd>{{ support_address|default:'Not configured' }}</dd><dt>Portal address</dt><dd>{{ portal_url }}</dd><dt>Incoming email processing</dt><dd>Staff review required for every incoming message</dd></dl>
+  <p class="muted">The portal launcher runs the email worker automatically. It checks the queue every 30 seconds; mailbox delivery time depends on your email provider.</p>
+</section>
+<section class="card">
+  <h2>Worker and mailbox health</h2>
+  <dl><dt>Mail worker</dt><dd>{% if worker_healthy %}Healthy{% elif worker_stale %}Stale{% else %}Unavailable{% endif %}{% if worker.checked_at %} · last check {{ worker.checked_at }}{% endif %}{% if worker.last_error %}<br>{{ worker.last_error }}{% endif %}</dd>
+  <dt>IMAP inbox</dt><dd>{% if imap_host %}Configured{% else %}Not configured{% endif %}{% if support_imap_configured %}; support mailbox configured{% endif %}</dd></dl>
+  {% for cursor in cursors %}<p class="notice">IMAP cursor: {% if cursor.checked_at %}last checked {{ cursor.checked_at }}{% else %}not checked yet{% endif %}{% if cursor.error %}<br>{{ cursor.error }}{% endif %}</p>{% empty %}<p class="notice">The inbox has not been checked yet.</p>{% endfor %}
+</section>
+<section class="card">
+  <h2>Delivery status</h2>
+  <p class="muted">{{ delivery_counts.pending }} pending · {{ delivery_counts.sending }} sending · {{ delivery_counts.sent }} sent · {{ delivery_counts.failed }} failed · {{ delivery_counts.uncertain }} uncertain · {{ delivery_counts.cancelled }} cancelled</p>
+</section>
+<section class="card">
+  <h2>Sent-folder synchronization</h2><p class="muted">Sent messages are copied with their original MIME bytes. Retrying this operation does not resend the email.</p><p class="muted">{{ sent_sync_counts.pending|default:0 }} pending · {{ sent_sync_counts.syncing|default:0 }} syncing · {{ sent_sync_counts.synced|default:0 }} synced · {{ sent_sync_counts.failed|default:0 }} failed · {{ sent_sync_counts.expired|default:0 }} expired</p>
+  {% for mail in sent_sync_failures %}<div class="component-row"><div><strong>{{ mail.subject }}</strong><p class="muted">{{ mail.recipient }} · {{ mail.sent_sync_status|capfirst }} · {{ mail.sent_sync_attempts }} attempts</p>{% if mail.sent_sync_error %}<p>{{ mail.sent_sync_error }}</p>{% endif %}<form method="post" action="{% url 'retry_email' mail.pk %}">{% csrf_token %}<input type="hidden" name="action" value="sent_sync"><button class="secondary">Retry Sent-folder sync</button></form></div></div>{% empty %}<p>No failed Sent-folder synchronizations.</p>{% endfor %}
+</section>
+<section class="card">
+  <h2>Reminder settings</h2>
+  {% if case_policy %}<p>Solution period: {{ case_policy.solution_timeout_hours|default:'Disabled' }} hours. Stage 2: {% if case_policy.reminder_stage2_days %}{{ case_policy.reminder_stage2_days }} days before closure{% else %}disabled{% endif %}. Stage 3: {% if case_policy.reminder_stage3_days %}{{ case_policy.reminder_stage3_days }} days before closure{% else %}disabled{% endif %}.</p>{% else %}<p>No case policy has been configured.</p>{% endif %}
+  <a class="button secondary" href="{% url 'case_policy_settings' %}">Review reminder settings</a>
 </section>{% endif %}
-{% for cursor in cursors %}<p class="notice">Last successful inbox check: {{ cursor.checked_at|default:'Not yet connected' }}{% if cursor.error %}<br>{{ cursor.error }}{% endif %}</p>{% empty %}<p class="notice">The inbox has not been checked yet.</p>{% endfor %}
-<section class="card"><h2>Incoming mail</h2><p class="muted">Uncertain senders and unmatched replies need review before they can update a case.</p>
+<section class="card"><h2>Incoming mail</h2><p class="muted">Every incoming email requires staff review before it can be added to a case.</p>
 <div class="tabs" aria-label="Email status"><a class="button secondary" href="?state=review" {% if state == 'review' %}aria-current="page"{% endif %}>Needs review</a><a class="button secondary" href="?state=accepted" {% if state == 'accepted' %}aria-current="page"{% endif %}>Accepted</a><a class="button secondary" href="?state=ignored" {% if state == 'ignored' %}aria-current="page"{% endif %}>Ignored</a><a class="button secondary" href="?state=rejected" {% if state == 'rejected' %}aria-current="page"{% endif %}>Rejected</a></div>
-{% for mail in incoming %}<div class="component-row"><div><a href="{% url 'review_email' mail.pk %}"><strong>{{ mail.subject|default:'Email without subject' }}</strong></a><p class="muted">{{ mail.sender|default:'Unknown sender' }} · {{ mail.created_at }}</p><p>{{ mail.reason }}</p></div></div>{% empty %}<p>No emails in this view.</p>{% endfor %}
+{% for mail in incoming %}<div class="component-row"><div><a href="{% url 'review_email' mail.pk %}"><strong>{{ mail.subject|default:'No subject' }}</strong></a><p class="muted">{{ mail.sender|default:'Unknown sender' }} · {{ mail.created_at }}</p><p>{{ mail.reason }}</p></div></div>{% empty %}<p>No emails in this view.</p>{% endfor %}
 <nav class="pagination" aria-label="Incoming mail pages">{% if incoming.has_previous %}<a href="?state={{ state }}&amp;page={{ incoming.previous_page_number }}">Previous</a>{% endif %}<span>Page {{ incoming.number }} of {{ incoming.paginator.num_pages }}</span>{% if incoming.has_next %}<a href="?state={{ state }}&amp;page={{ incoming.next_page_number }}">Next</a>{% endif %}</nav>
 </section>
-<section class="card"><h2>Recent deliveries</h2><p class="muted">Sent means accepted by the mail server. Unconfirmed deliveries are held to avoid sending duplicates.</p>
-{% for mail in deliveries %}<div class="component-row"><div><strong>{{ mail.subject }}</strong><p class="muted">{{ mail.recipient }} · {{ mail.created_at }} · {{ mail.status|capfirst }}</p>{% if mail.last_error %}<p>{{ mail.last_error }}</p>{% endif %}
-{% if user.is_superuser %}{% if mail.status == 'failed' or mail.status == 'uncertain' %}<form method="post" action="{% url 'retry_email' mail.pk %}">{% csrf_token %}<label><input type="checkbox" name="confirm" value="yes" required> I checked delivery; retrying may send a duplicate.</label><button class="secondary">Retry delivery</button></form>{% endif %}{% endif %}</div></div>{% empty %}<p>No emails queued yet.</p>{% endfor %}
-</section></div>{% endblock %}
+<section class="card" id="deliveries"><h2>Deliveries</h2><p class="muted">Sent means accepted by the mail server. Unconfirmed deliveries are held to avoid sending duplicates.</p>
+<div class="tabs" aria-label="Delivery status"><a class="button secondary" href="?state={{ state }}&amp;delivery_state=all#deliveries" {% if delivery_state == 'all' %}aria-current="page"{% endif %}>All deliveries</a><a class="button secondary" href="?state={{ state }}&amp;delivery_state=attention#deliveries" {% if delivery_state == 'attention' %}aria-current="page"{% endif %}>Failed or uncertain</a></div>{% for mail in deliveries %}<div class="component-row"><div><strong>{{ mail.subject }}</strong><p class="muted">{{ mail.recipient }} · {{ mail.created_at }} · {{ mail.status|capfirst }}{% if mail.sent_sync_status %} · Sent folder: {{ mail.sent_sync_status }}{% endif %}</p>{% if mail.last_error %}<p>{{ mail.last_error }}</p>{% endif %}
+{% if user.is_superuser %}{% if mail.status == 'failed' or mail.status == 'uncertain' %}<form method="post" action="{% url 'retry_email' mail.pk %}">{% csrf_token %}<label><input type="checkbox" name="confirm" value="yes" required> I checked delivery; retrying may send a duplicate.</label><button class="secondary">Retry delivery</button></form>{% endif %}{% endif %}</div></div>{% empty %}<p>No outgoing emails yet.</p>{% endfor %}
+<nav class="pagination" aria-label="Delivery pages">{% if deliveries.has_previous %}<a href="?state={{ state }}&amp;delivery_state={{ delivery_state }}&amp;delivery_page={{ deliveries.previous_page_number }}#deliveries">Previous</a>{% endif %}<span>Page {{ deliveries.number }} of {{ deliveries.paginator.num_pages }}</span>{% if deliveries.has_next %}<a href="?state={{ state }}&amp;delivery_state={{ delivery_state }}&amp;delivery_page={{ deliveries.next_page_number }}#deliveries">Next</a>{% endif %}</nav></section></div>{% endblock %}

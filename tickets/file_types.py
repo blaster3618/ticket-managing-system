@@ -1,4 +1,4 @@
-"""Supported support attachments; all remain private and malware-scanned."""
+"""Supported support attachments; all remain private and validated."""
 TYPES = [("png", "PNG"), ("jpeg", "JPEG"), ("pdf", "PDF"), ("txt", "Text / logs"),
     ("images", "GIF, WebP, BMP, TIFF"), ("word", "Word / RTF"), ("excel", "Excel / CSV"),
     ("powerpoint", "PowerPoint"), ("opendocument", "OpenDocument"), ("data", "JSON / XML"),

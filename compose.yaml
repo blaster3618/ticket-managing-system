@@ -1,0 +1,63 @@
+name: aureus-portal
+x-app: &app
+  build: .
+  image: aureus-portal:local
+  init: true
+  env_file:
+    - path: .portable/portal.env
+      required: false
+  logging:
+    driver: json-file
+    options: {max-size: '10m', max-file: '3'}
+services:
+  setup:
+    <<: *app
+    profiles: [tools]
+    command: [python, deploy/setup_portable.py]
+    environment:
+      PORTAL_HOSTS: ${PORTAL_HOSTS:-localhost,127.0.0.1}
+    volumes: ['./.portable:/state']
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    env_file:
+      - path: .portable/portal.env
+        required: false
+    volumes: [database:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging:
+      driver: json-file
+      options: {max-size: '10m', max-file: '3'}
+  app:
+    <<: *app
+    restart: unless-stopped
+    stop_grace_period: 45s
+    ports: ['${PORTAL_PORT:-8080}:8080']
+    environment:
+      PGHOST: db
+      PGPORT: '5432'
+      DJANGO_SETTINGS_MODULE: config.pilot
+      DJANGO_DEBUG: '0'
+      PORTAL_BACKUP_AGE: /usr/bin/age
+      PORTAL_BACKUP_RECIPIENTS: /run/backup-recipient.txt
+      PORTAL_PG_BIN: /usr/lib/postgresql/17/bin
+    volumes:
+      - attachments:/app/private-attachments
+      - runtime:/app/.local
+      - ./.portable/backup-recipient.txt:/run/backup-recipient.txt:ro
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/accounts/login/', timeout=5)"]
+      interval: 5s
+      timeout: 6s
+      start_period: 20s
+      retries: 20
+volumes:
+  database:
+  attachments:
+  runtime:

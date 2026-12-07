@@ -1,37 +1,35 @@
 # Case lifecycle
 
-Submitted tickets start in **Pending Support**. Claiming, reassignment, classification, priority changes and internal notes do not change the status.
+Cases use the labels shown in the portal: **Awaiting support**, **Awaiting customer**, **Awaiting third party**, **Solution proposed**, **Closed**, and **Closed without response**. New cases start in **Awaiting support**. Claiming, reassignment, classification, priority changes, and internal notes do not change the status.
 
-The sidebar's collapsible **Waiting** group contains **Pending Support**, **Pending Customer** and **Pending for third party**. Staff can select Pending for third party with a public explanation, then return the case to Pending Support when work resumes. Customer replies or accepted files also return it to Pending Support. Third-party waiting does not start a solution deadline.
+The sidebar's collapsible **Waiting** group contains **Awaiting support**, **Awaiting customer**, and legacy **Awaiting third party** cases. Existing third-party cases remain readable and can move to supported statuses; new transitions into that status are unavailable. Staff can request a customer response or return a case to Awaiting support when work resumes. Customer replies also return it to Awaiting support.
 
 | Event | Result |
 | --- | --- |
-| Staff requests a customer response | Pending Customer |
-| Staff follows up while Pending Customer | Pending Customer |
-| Customer replies or supplies accepted files | Pending Support |
-| Staff proposes a solution on an owned Pending Support case | Solution Given |
+| Support requests a customer response | Awaiting customer |
+| Support returns the case to its queue | Awaiting support |
+| Customer replies, with or without attachments | Awaiting support |
+| Support chooses **Propose a solution** on a public reply | Solution proposed |
 | Customer confirms the solution | Closed |
-| Customer selects Not solved or replies to a proposed solution | Pending Support |
-| The configured solution deadline passes without a response | Closed Without Response |
+| Customer selects **Issue not resolved** or replies to a proposed solution | Awaiting support |
+| The configured solution deadline passes without a response | Closed without response |
 
-The **After reply** control defaults to **Keep current status**. Staff can choose another state when the public reply requests a response or proposes a solution. A follow-up on Solution Given preserves its deadline. Staff may record the customer's confirmation or Not solved feedback with a public explanation. Closed and Closed Without Response are final: further replies or uploads require a new ticket. The existing duplicate-case closure and archive/restore workflows remain available; restoring an archive does not reopen a finished case.
+For every active case, a support public reply must choose one action: **Request customer response** or **Propose a solution**. The action field starts blank, and submitting without a choice is rejected. Internal notes are staff-only and do not change status. A proposed solution starts the configured confirmation deadline; customer confirmation closes the case, while **Issue not resolved** returns it to Awaiting support. Closed and Closed without response are final: further replies or uploads require a new ticket. The existing duplicate-case closure and archive/restore workflows remain available; restoring an archive does not reopen a finished case.
+
+Attach files when creating a case, reply, or internal note. There is no standalone upload action. Failed files can be retried against the saved submission without creating another message, status change, or notification.
 
 ## Admin configuration
 
-Settings → **Case lifecycle** contains an optional timeout in calendar days. It starts blank: automatic closure is disabled. Only an active admin can change it. Setting or changing the value recalculates deadlines for current Solution Given cases from the latest proposal time; clearing it cancels those deadlines. A shorter value may make an existing case immediately due. Customer replies and accepted files cancel the deadline. Archived cases are not automatically closed.
+### Groups and companies
 
-Run the application worker alongside the web server:
+A **group** may have multiple **companies**. Manage them together in **Django administration → Accounts → Groups → select a group**. Add company names in the **Companies** section and keep **Active** selected for companies that may receive new cases. The group itself is automatically available as a company choice; do not add a duplicate company with the group's name. Business groups are separate from the role groups used for account permissions.
 
-```powershell
-powershell -File .\start-local.ps1 -AutomationWorker
-```
+A customer can open cases only for the group assigned to their profile, choosing the group itself or one of its active companies. Administrators assign the profile group when managing the user. Customers cannot change their group assignment in their profile. Support staff creating a case on a customer's behalf can choose any group and one of its active companies, including that group itself.
 
-It checks deadlines every 60 seconds, including when email is disabled. Keep this second terminal open; Ctrl+C stops the worker. On deployment, supervise `python manage.py process_mail --interval 60` as an application service. This does not depend on a Codex automation.
+When a customer creates a case, **Group** is filled from their profile and cannot be changed. They choose **Company requiring support** from the group itself or its active companies. Support staff can choose another group on behalf of the customer; switching the group resets the company choices and affects only this new case. Reviewed incoming emails follow the same staff selection rules for new cases; replies to existing cases retain their saved group and company.
 
-## Existing data and reports
+A group remains available for cases even when it has no active companies. Deactivate retired companies instead of deleting those already referenced by cases.
 
-Migration 0020 (after schema migration 0019) maps New, In progress and Waiting for third party to Pending Support; Waiting for requester to Pending Customer; Resolved to Solution Given. Closed stays Closed. It preserves users, cases, messages and historical event values. No timeout is assigned during migration. Take an encrypted backup before applying this irreversible status consolidation.
+A customer's assigned group permits summaries of that group's cases in the organisation table, but does not grant access to another customer's conversation. Customers retain full access to their own historical cases after their profile group changes. To/Cc email addresses do not grant group or conversation permissions.
 
-The existing export field names remain stable: `resolved_at` and `resolved_by_id` identify the latest proposed solution; `closed_at` identifies final closure. `latest_resolution_seconds` measures time to that proposal on Solution Given or finished cases. `reopen_count` includes historical reopen events and new Not solved events; it does not mean a finished case was reopened. Current status values are `pending_support`, `pending_customer`, `waiting_third_party`, `solution_given`, `closed`, and `closed_without_response`.
-
-Incoming email uses the same customer-reply rules. Email for finished cases enters review; staff can create a new ticket. Customer confirmation uses the portal button, not an interpretation of email text.
+Each case stores its selected group, company and submitted names. Existing cases are not reassigned when a profile group changes. Renaming or deactivating a company preserves its name on historical cases, emails and exports. Cases for the group itself display its saved group name as the company. The database and CSV schema keep their existing technical identifiers; see the data dictionary for the display-name mapping. Back up and apply migrations before restarting the portal.

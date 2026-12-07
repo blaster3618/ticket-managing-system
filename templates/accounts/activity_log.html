@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block content %}
+<header class="page-header"><div><h1>Activity log</h1><p class="muted">Recorded activity across all users.</p></div><div class="actions">{% if can_report %}<a href="{% url 'reports' %}">Data exports</a>{% endif %}<a href="{% url 'portal_settings' %}">Back to settings</a></div></header>
+<section class="card">
+  <form method="get">
+    {{ form.non_field_errors }}
+    <div class="grid field activity-filters">{% for field in form %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}</div>
+    <p class="actions"><button>Apply filters</button><a href="{% url 'activity_log' %}">Clear filters</a>{% if not form.errors %}<a class="button secondary" href="{% url 'activity_export' %}?{{ filter_query }}">Download filtered activity (CSV)</a>{% endif %}</p>
+    <p class="muted">Times shown in {{ activity_timezone }}. CSV downloads use UTC.</p>
+  </form>
+</section>
+<section class="card table-card activity-log-table">
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Activity log, scroll for more columns">
+    <table>
+      <thead><tr><th scope="col">Time</th><th scope="col">User</th><th scope="col">Action</th><th scope="col">Record</th><th scope="col">Result</th><th scope="col">Details</th></tr></thead>
+      <tbody>{% for event in page_obj %}<tr>
+        <td data-label="Time">{{ event.created_at|date:'d M Y, H:i:s' }}</td>
+        <td data-label="User">{{ event.actor_name|default:'System' }}</td>
+        <td data-label="Action">{{ event.action_label }}</td>
+        <td data-label="Record">{{ event.record_label|default:'—' }}{% if event.case_reference and event.target_type != 'case' %}<br><span class="muted">{{ event.case_reference }}</span>{% endif %}</td>
+        <td data-label="Result">{{ event.outcome_label }}</td>
+        <td data-label="Details">{% if event.details %}<details><summary>View details</summary>{% if event.detail_changes %}<table><thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>{% for label,before,after in event.detail_changes %}<tr><th scope="row">{{ label }}</th><td class="prewrap">{{ before }}</td><td class="prewrap">{{ after }}</td></tr>{% endfor %}</tbody></table>{% endif %}{% if event.detail_metadata %}<dl>{% for label,value in event.detail_metadata %}<dt>{{ label }}</dt><dd class="prewrap">{{ value }}</dd>{% endfor %}</dl>{% endif %}</details>{% else %}—{% endif %}</td>
+      </tr>{% empty %}<tr><td colspan="6" class="empty">{% if form.errors %}Correct the filters to view activity.{% else %}No activity matches these filters.{% endif %}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <div class="table-footer"><span class="muted">{{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}</span>{% if page_obj.has_other_pages %}<nav class="pagination" aria-label="Activity pagination">{% if page_obj.has_previous %}<a href="?{{ filter_query }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}<span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{{ filter_query }}&amp;page={{ page_obj.next_page_number }}">Next</a>{% endif %}</nav>{% endif %}</div>
+</section>
+{% endblock %}

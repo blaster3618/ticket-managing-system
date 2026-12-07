@@ -1,0 +1,19 @@
+.notifications { margin:0 0 12px; padding:0; border:1px solid var(--line); border-radius:10px; background:var(--canvas); overflow:hidden; }
+.notifications > summary { display:flex; align-items:center; gap:10px; min-height:44px; margin:0; padding:0 8px 0 12px; font-size:.75rem; cursor:pointer; }
+.notifications > summary::before { content:'\203a'; font-size:1.25rem; }
+.notifications[open] > summary::before { transform:rotate(90deg); }
+.notifications > summary::-webkit-details-marker { display:none; }
+.notification-count { flex-shrink:0; }
+.notification-preview { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:400; }
+.notifications[data-attention] > summary { color:var(--danger); }
+.notification-list { max-height:144px; overflow:auto; overscroll-behavior:contain; border-top:1px solid var(--line); }
+.case-embedded .notifications { margin:12px 80px 8px 24px; }
+.notification { display:flex; align-items:flex-start; gap:12px; padding:4px 8px 4px 12px; font-size:.8125rem; border-bottom:1px solid var(--line); }
+.notification:last-child { border-bottom:0; }
+.notification > span { flex:1; min-width:0; padding:9px 0; overflow-wrap:anywhere; }
+.notification[data-level=error],.notification[data-level=warning] { border-left:3px solid var(--danger); }
+.notifications button { min-height:36px; padding:6px 10px; border-radius:6px; color:var(--ink); background:transparent; flex-shrink:0; font-size:.75rem; }
+.notifications button:hover { background:var(--strong); }
+.notifications .notification-dismiss { min-width:36px; font-size:1.25rem; line-height:1; }
+@media(max-width:640px) { .notifications button { min-height:44px; } .notifications .notification-dismiss { min-width:44px; } .notification-preview { display:none; } .notifications .notification-dismiss-all { margin-left:auto; font-size:0; } .notification-dismiss-all::after { content:'\00d7'; font-size:1.25rem; } .notifications > summary { gap:6px; } }
+@media(max-width:760px) { .case-embedded .notifications { margin:8px 64px 8px 16px; } }

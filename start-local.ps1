@@ -1,46 +1,85 @@
 param(
     [string]$Runtime = $PSScriptRoot,
-    [int]$Port = 8000,
+    [ValidateRange(1,65535)][int]$Port = 8080,
     [switch]$CheckOnly,
+    [switch]$Lan,
     [Alias('AutomationWorker')][switch]$MailWorker
 )
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
-# Reuse this machine's existing data until its runtime is relocated.
-if (!(Test-Path -LiteralPath "$Runtime/.local/dev-env.ps1")) {
-    $Runtime = Join-Path $env:USERPROFILE '.codex/worktrees/support-stages-one-to-three/Ticket Managing System'
-}
-if (!(Test-Path -LiteralPath "$Runtime/.local/dev-env.ps1")) {
-    throw 'Local runtime not found. Pass -Runtime with the folder containing .local/dev-env.ps1.'
-}
-. "$Runtime/.local/dev-env.ps1"
-if (Test-Path -LiteralPath "$PSScriptRoot/.local/mail-env.ps1") { . "$PSScriptRoot/.local/mail-env.ps1" }
-$env:DJANGO_SETTINGS_MODULE = 'config.settings'
-$env:DJANGO_ALLOWED_HOSTS = 'localhost,127.0.0.1'
-$env:PRIVATE_ATTACHMENT_ROOT = "$PSScriptRoot/private-attachments"
-$env:PGCONNECT_TIMEOUT = '5'
-$pg = "$Runtime/.local/pgsql/bin"
-& "$pg/pg_isready.exe" -h $env:PGHOST -p $env:PGPORT -t 3
-if ($LASTEXITCODE -ne 0) {
-    & "$pg/pg_ctl.exe" -D "$Runtime/.local/pgdata" -l "$Runtime/.local/postgres.log" -o "-h 127.0.0.1 -p $env:PGPORT" -w start
-    if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL did not start. Check .local/postgres.log.' }
-}
-& $env:CLAMDSCAN_PATH --config-file $env:CLAMD_CONFIG --ping 1:1
-if ($LASTEXITCODE -ne 0) {
-    $scanner = Join-Path (Split-Path $env:CLAMDSCAN_PATH) 'clamd.exe'
-    Start-Process -FilePath $scanner -ArgumentList ('--config-file="' + $env:CLAMD_CONFIG + '"') -WindowStyle Hidden
-    & $env:CLAMDSCAN_PATH --config-file $env:CLAMD_CONFIG --ping 45:1
-    if ($LASTEXITCODE -ne 0) { throw 'Virus scanner did not start. Uploads cannot be approved until it is available.' }
-}
-& "$Runtime/.venv/Scripts/python.exe" manage.py check
-if ($LASTEXITCODE -ne 0) { throw 'Django checks failed.' }
-& "$Runtime/.venv/Scripts/python.exe" manage.py migrate --check
-if ($LASTEXITCODE -ne 0) { throw 'Database migrations are pending. Back up the database and run manage.py migrate first.' }
-if (!$CheckOnly) {
-    if ($MailWorker) {
-        & "$Runtime/.venv/Scripts/python.exe" manage.py process_mail --interval 60
-    } else {
-        Write-Host "Running main project at http://127.0.0.1:$Port (Ctrl+C to stop)"
-        & "$Runtime/.venv/Scripts/python.exe" manage.py runserver "127.0.0.1:$Port"
+$logFolder = Join-Path $PSScriptRoot '.local/logs'
+New-Item -ItemType Directory -Path $logFolder -Force | Out-Null
+$launcherLog = Join-Path $logFolder ("launcher-" + (Get-Date -Format 'yyyy-MM-dd_HHmmss') + "-$PID.log")
+Start-Transcript -LiteralPath $launcherLog -Append | Out-Null
+try {
+    if (!$MailWorker -and !$CheckOnly) {
+        $bindAddress = if ($Lan) { [System.Net.IPAddress]::Any } else { [System.Net.IPAddress]::Loopback }
+        $listener = [System.Net.Sockets.TcpListener]::new($bindAddress, $Port)
+        try {
+            $listener.Server.ExclusiveAddressUse = $true
+            $listener.Start()
+        } catch {
+            throw "Web port $Port is unavailable (already in use or reserved by Windows). Close the other portal or run start-local.ps1 -Port 18080."
+        } finally { $listener.Stop() }
     }
+    # Use the configured local runtime when this project has no runtime of its own.
+    if (!$PSBoundParameters.ContainsKey('Runtime') -and !(Test-Path -LiteralPath "$Runtime/.local/dev-env.ps1")) {
+        $Runtime = Join-Path $PSScriptRoot '.local/user-runtime'
+    }
+    if (!(Test-Path -LiteralPath "$Runtime/.local/dev-env.ps1")) {
+        throw 'Local runtime not found. Pass -Runtime with the folder containing .local/dev-env.ps1.'
+    }
+    $Runtime = (Resolve-Path -LiteralPath $Runtime).Path
+    $python = (Resolve-Path -LiteralPath "$Runtime/.venv/Scripts/python.exe").Path
+    . "$Runtime/.local/dev-env.ps1"
+    if (Test-Path -LiteralPath "$PSScriptRoot/.local/mail-env.ps1") { . "$PSScriptRoot/.local/mail-env.ps1" }
+    if (Test-Path -LiteralPath "$PSScriptRoot/.local/backup-env.ps1") { . "$PSScriptRoot/.local/backup-env.ps1" }
+    $env:DJANGO_SETTINGS_MODULE = 'config.pilot'
+    $env:DJANGO_ALLOWED_HOSTS = 'localhost,127.0.0.1'
+    if ($Lan) {
+        . (Join-Path $PSScriptRoot 'scripts/lan-addresses.ps1')
+        $lanAddresses = @(Get-PortalLanAddresses)
+        $hosts = @('localhost', '127.0.0.1', [System.Net.Dns]::GetHostName()) + $lanAddresses
+        $env:DJANGO_ALLOWED_HOSTS = ($hosts | Select-Object -Unique) -join ','
+        Write-Host "Detected LAN addresses: $($lanAddresses -join ', ')"
+        Write-Host "Allowed hosts: $env:DJANGO_ALLOWED_HOSTS"
+    }
+    $env:PRIVATE_ATTACHMENT_ROOT = "$PSScriptRoot/private-attachments"
+    $env:PGCONNECT_TIMEOUT = '5'
+    $pg = "$Runtime/.local/pgsql/bin"
+    & "$pg/pg_isready.exe" -q -h $env:PGHOST -p $env:PGPORT -t 3
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host 'Starting the local PostgreSQL database...'
+        & "$pg/pg_ctl.exe" -D "$Runtime/.local/pgdata" -l "$Runtime/.local/postgres.log" -o "-h 127.0.0.1 -p $env:PGPORT" -w start
+        if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL did not start. Check .local/postgres.log.' }
+    }
+    & $python manage.py check
+    if ($LASTEXITCODE -ne 0) { throw 'Django checks failed.' }
+    & $python manage.py migrate --check
+    if ($LASTEXITCODE -ne 0) { throw 'Database migrations are pending. Back up the database and run manage.py migrate first.' }
+    if (!$CheckOnly) {
+        $supervisorArgs = @('-u', (Join-Path $PSScriptRoot 'scripts/local_runtime.py'), '--runtime', $Runtime, '--port', "$Port", '--parent-pid', "$PID")
+        if ($MailWorker) { $supervisorArgs += '--mail-worker' }
+        else { Write-Host 'Email and deadline worker starts with the portal. Configure email in Settings > Email.' }
+        if ($Lan) { $supervisorArgs += '--lan' }
+        Write-Host "Starting Ticket Support System at http://127.0.0.1:$Port (Ctrl+C to stop)"
+        if ($Lan) {
+            Write-Host 'On another device connected to the same network, open a host address below (not 127.0.0.1):'
+            foreach ($address in $lanAddresses) { Write-Host "  http://${address}:$Port/" }
+            if (!$lanAddresses.Count) { Write-Warning 'No active physical LAN connection with a gateway was found. Connect Wi-Fi or Ethernet and restart.' }
+        }
+        Write-Host "Runtime logs: $logFolder"
+        do {
+            & $python @supervisorArgs
+            $runtimeExit = $LASTEXITCODE
+            if ($runtimeExit -in @(0, 3, 130, -1073741510)) { break }
+            Write-Warning "Runtime stopped with exit code $runtimeExit. Restarting in 5 seconds; logs are retained."
+            Start-Sleep -Seconds 5
+        } while ($true)
+    } elseif (!$MailWorker) {
+        & $python scripts/weekly_backup.py --runtime $Runtime --check-config
+        if ($LASTEXITCODE -ne 0) { throw 'Weekly backup configuration is incomplete. Check the runtime log and backup settings.' }
+    }
+} finally {
+    Stop-Transcript | Out-Null
 }

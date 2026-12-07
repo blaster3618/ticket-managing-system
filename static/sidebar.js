@@ -12,6 +12,7 @@
   }
   const key = 'support-sidebar-hidden';
   const setCollapsed = collapsed => {
+    if (collapsed && waiting) waiting.open = false;
     sidebar.hidden = false; sidebar.inert = false; sidebar.removeAttribute('aria-hidden');
     shell.classList.toggle('sidebar-hidden', collapsed);
     button.hidden = false;

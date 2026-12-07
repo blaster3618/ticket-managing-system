@@ -1,15 +1,16 @@
-"""Bounded MIME intake; only authenticated, unambiguous customer mail is automatic."""
+"""Bounded MIME intake for staff review; email never changes tickets automatically."""
 import hashlib
 import re
 from contextlib import suppress
 from email import policy
 from email.parser import BytesParser
-from django.conf import settings
+from .configuration import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.validators import validate_email
 from django.db import transaction
 from django.utils import timezone
+from accounts.models import User
 from accounts.permissions import is_support
 from tickets import workflow
 from tickets.attachments import upload_attachment, validate_file
@@ -17,7 +18,6 @@ from tickets.models import Component, Ticket, TicketEvent
 from tickets.rich_text import IssueHTML
 from tickets.upload_policies import effective_policy, MB
 from .models import InboundMail, MailboxCursor, OutboundMail
-from .services import unique_user, verified
 
 
 def parse(raw):
@@ -61,17 +61,19 @@ def referenced_ticket(mail):
 
 
 @transaction.atomic
-def accept(row_id, requester, *, reviewer=None, ticket=None, body=None, omit_files=False):
+def accept(row_id, requester, *, reviewer=None, ticket=None, company=None, entity=None, body=None, omit_files=False):
+    # Re-read the actor inside the transaction so a deactivated staff account
+    # cannot approve mail using a stale request object.
+    reviewer = (User.objects.select_for_update().filter(pk=reviewer.pk, is_active=True).first()
+                if reviewer else None)
+    if reviewer is None or not is_support(reviewer): raise PermissionDenied
     row = InboundMail.objects.select_for_update().get(pk=row_id)
     if row.status != 'review': raise ValidationError('This email has already been handled.')
-    if reviewer and not is_support(reviewer): raise PermissionDenied
     if not requester.is_active or is_support(requester): raise ValidationError('Select an active customer.')
     if not row.raw: raise ValidationError('This message was too large or its source expired. Handle it in the mailbox.')
     mail = parse(bytes(row.raw))
-    if reviewer is None and (not verified(requester) or requester.email.casefold() != row.sender.casefold() or not authenticated(mail, row.sender)):
-        raise ValidationError('Sender identity needs staff verification.')
     if ticket and (ticket.requester_id != requester.pk or ticket.archived_at or ticket.status in workflow.COMPLETED):
-        raise ValidationError('Choose an active case belonging to this customer. Restore an archived case, or create a new ticket for a finished case.')
+        raise ValidationError('Choose an active case belonging to this customer. Restore an archived case, or create a new case if the original is closed.')
     text = row.body if body is None else body
     if not text.strip(): text = 'Email received with attachments.'
     if len(text) > 10000: raise ValidationError('The email exceeds 10,000 characters. Shorten it during review.')
@@ -85,14 +87,14 @@ def accept(row_id, requester, *, reviewer=None, ticket=None, body=None, omit_fil
     else:
         component = Component.objects.filter(active=True, is_fallback=True).first()
         if not component: raise ValidationError('Configure an active General / Not sure functional module.')
-        ticket = workflow.create_ticket(reviewer or requester, requester, row.subject[:200] or 'Email support request', component, text, '', '', None, 'normal')
+        ticket = workflow.create_ticket(reviewer, requester, row.subject[:200] or 'Email support request', component, text, '', '', None, 'normal', company=company, entity=entity)
         message = None
     for item in uploads:
         upload_attachment(requester, ticket.pk, message.pk if message else None, item)
     row.status, row.ticket, row.message, row.reviewed_by = 'accepted', ticket, message, reviewer
     row.reason = 'Accepted without attachments by staff.' if omit_files else 'Accepted from email.'
     row.save()
-    TicketEvent.objects.create(ticket=ticket, actor=reviewer or requester, kind='email_received', visibility='internal',
+    TicketEvent.objects.create(ticket=ticket, actor=reviewer, kind='email_received', visibility='internal',
                                after={'inbound_email_id':row.pk, 'reviewed':bool(reviewer), 'files_omitted':omit_files})
     return row
 
@@ -128,63 +130,96 @@ def ingest(raw, source):
           sender.casefold() == settings.MAIL_FROM.casefold() or sender.split('@')[0].casefold() in {'mailer-daemon','postmaster'}):
         row.status, row.reason = 'ignored', 'Automatic, list, bounce or own-mailbox message.'
     else:
-        user = unique_user(sender)
-        ticket = referenced_ticket(mail)
-        if not user or is_support(user) or not verified(user) or not authenticated(mail, sender):
-            row.reason = 'Sender is not a unique verified customer, or trusted DMARC evidence is missing.'
-        elif not ticket and (mail.get('In-Reply-To') or mail.get('References') or re.search(r'(^\s*(re|fw|fwd)\s*:|TKT-\d+)', subject, re.I)):
-            row.reason = 'Reply could not be matched to one case. A subject number alone is not sufficient.'
-        elif not body.strip() and not any(part.get_filename() for part in mail.walk()):
-            row.reason = 'The email contains no readable message or files.'
-        else:
-            try: return accept(row.pk, user, ticket=ticket)
-            except ValidationError as error: row.reason = ' '.join(error.messages)[:250]
+        row.reason = 'Incoming email requires staff review. Verify the sender before converting it to a case or reply.'
     row.save(update_fields=['status','reason'])
     return row
 
 
-def poll_inbox(limit=25):
-    from .transport import open_inbox
-    if not settings.PORTAL_MAIL_ENABLED or not settings.MAIL_IMAP_HOST: return 0
-    identity = '|'.join([settings.MAIL_IMAP_HOST, str(settings.MAIL_IMAP_PORT), settings.MAIL_IMAP_USER, settings.MAIL_IMAP_FOLDER])
-    cursor, _ = MailboxCursor.objects.get_or_create(key=hashlib.sha256(identity.encode()).hexdigest())
+def poll_inbox(limit=25, *, mailbox=None):
+    """Poll unread-to-us IMAP UIDs without setting the mailbox Seen flag."""
+    from .transport import mailbox_settings, open_inbox
+    mailbox = mailbox or mailbox_settings()
+    if not settings.PORTAL_MAIL_ENABLED or not mailbox['host']:
+        return 0
+    identity = '|'.join([
+        'imap', mailbox['host'], str(mailbox['port']), mailbox['user'], mailbox['folder'],
+    ])
+    cursor, _ = MailboxCursor.objects.get_or_create(
+        key=hashlib.sha256(identity.encode()).hexdigest()
+    )
     connection, count = None, 0
     try:
-        connection = open_inbox()
-        status, _ = connection.select('"'+settings.MAIL_IMAP_FOLDER.replace('\\','\\\\').replace('"','\\"')+'"', readonly=True)
-        if status != 'OK': raise ValueError('Mailbox unavailable')
-        validity = connection.response('UIDVALIDITY')[1][0].decode()
-        if not validity.isdigit(): raise ValueError('Missing UIDVALIDITY')
-        status, result = connection.uid('search', None, 'UID', f'{cursor.uid+1 if cursor.validity == validity else 1}:*')
-        if status != 'OK': raise ValueError('Search failed')
-        uids = sorted(int(value) for value in result[0].split())
-        if not cursor.validity:
-            # Start at the current mailbox boundary: never turn years of old mail into cases.
+        connection = open_inbox(mailbox)
+        folder = '"' + mailbox['folder'].replace('\\', '\\\\').replace('"', '\\"') + '"'
+        status, _ = connection.select(folder, readonly=True)
+        if status != 'OK':
+            raise ValueError('IMAP mailbox unavailable')
+        response = connection.response('UIDVALIDITY')[1]
+        validity = response[0].decode('ascii') if response and response[0] else ''
+        if not validity.isdecimal():
+            raise ValueError('Missing IMAP UIDVALIDITY')
+        start = cursor.uid + 1 if cursor.validity == validity else 1
+        status, result = connection.uid('search', None, 'UID', f'{start}:*')
+        if status != 'OK' or not result:
+            raise ValueError('IMAP UID search failed')
+        # UID ranges can return the last UID even when it precedes start.
+        uids = sorted({int(value) for value in (result[0] or b'').split()
+                       if value.isdigit() and int(value) >= start})
+        if cursor.checked_at is None:
+            # On first connection, establish a cutover boundary without importing old mail.
             cursor.uid = max(uids, default=0)
         else:
-            if cursor.validity != validity: cursor.uid = 0
-            for uid in [uid for uid in uids if uid > cursor.uid][:limit]:
+            if cursor.validity != validity:
+                cursor.uid = 0
+            for uid in [value for value in uids if value > cursor.uid][:limit]:
                 source = f'{cursor.key}:{validity}:{uid}'
                 status, result = connection.uid('fetch', str(uid), '(RFC822.SIZE)')
-                if status != 'OK': raise ValueError('Size fetch failed')
-                size = re.search(rb'RFC822.SIZE (\d+)', b' '.join(value for value in result if isinstance(value, bytes)))
-                if not size: raise ValueError('Missing size')
-                if int(size[1]) > settings.MAIL_MAX_BYTES:
-                    InboundMail.objects.get_or_create(dedup_key=hashlib.sha256(source.encode()).hexdigest(), defaults={'reason':'Email exceeds the 10 MB intake limit. Handle it in the mailbox.'})
+                if status != 'OK':
+                    raise ValueError('IMAP size fetch failed')
+                size_parts = [value for value in result if isinstance(value, bytes)]
+                match = re.search(rb'RFC822.SIZE\s+(\d+)', b' '.join(size_parts))
+                if not match:
+                    raise ValueError('IMAP message size missing')
+                if int(match.group(1)) > settings.MAIL_MAX_BYTES:
+                    InboundMail.objects.get_or_create(
+                        dedup_key=hashlib.sha256(source.encode()).hexdigest(),
+                        defaults={'reason': 'Email exceeds the intake limit. Handle it in the mailbox.'},
+                    )
                 else:
-                    status, result = connection.uid('fetch', str(uid), f'(BODY.PEEK[]<0.{settings.MAIL_MAX_BYTES+1}>)')
-                    if status != 'OK': raise ValueError('Body fetch failed')
-                    chunks = [value[1] for value in result if isinstance(value, tuple)]
-                    if len(chunks) != 1: raise ValueError('Missing body')
+                    status, result = connection.uid(
+                        'fetch', str(uid), f'(BODY.PEEK[]<0.{settings.MAIL_MAX_BYTES + 1}>)'
+                    )
+                    if status != 'OK':
+                        raise ValueError('IMAP body fetch failed')
+                    chunks = [part[1] for part in result if isinstance(part, tuple)
+                              and len(part) >= 2 and isinstance(part[1], bytes)]
+                    if len(chunks) != 1:
+                        raise ValueError('IMAP message body missing')
                     ingest(chunks[0], source)
                 cursor.uid, cursor.validity = uid, validity
-                cursor.save(update_fields=['uid','validity'])
+                cursor.save(update_fields=['uid', 'validity'])
                 count += 1
         cursor.validity, cursor.checked_at, cursor.error = validity, timezone.now(), ''
     except Exception as error:
-        cursor.error = f'Inbox check failed ({type(error).__name__}). Check TLS, credentials and mailbox access; the next run will retry.'
+        cursor.error = (
+            f'Inbox check failed ({type(error).__name__}). '
+            'Check TLS, credentials and mailbox access; the next run will retry.'
+        )
     finally:
         cursor.save()
         if connection:
-            with suppress(Exception): connection.logout()
+            with suppress(Exception):
+                connection.logout()
+            with suppress(Exception):
+                connection.shutdown()
     return count
+
+
+def poll_inboxes(limit=25):
+    from .transport import mailbox_settings
+    primary, support = mailbox_settings(), mailbox_settings(support=True)
+    received = poll_inbox(limit, mailbox=primary)
+    identity = ('host', 'port', 'security', 'user', 'folder')
+    if support['host'] and any(support[key] != primary[key] for key in identity):
+        received += poll_inbox(limit, mailbox=support)
+    return received

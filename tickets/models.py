@@ -30,15 +30,17 @@ class Ticket(models.Model):
         HIGH = "high", "High"
         URGENT = "urgent", "Urgent"
     class Status(models.TextChoices):
-        PENDING_SUPPORT = "pending_support", "Pending Support"
-        PENDING_CUSTOMER = "pending_customer", "Pending Customer"
-        WAITING_THIRD_PARTY = "waiting_third_party", "Pending for third party"
-        SOLUTION_GIVEN = "solution_given", "Solution Given"
+        PENDING_SUPPORT = "pending_support", "Awaiting support"
+        PENDING_CUSTOMER = "pending_customer", "Awaiting customer"
+        WAITING_THIRD_PARTY = "waiting_third_party", "Awaiting third party"
+        SOLUTION_GIVEN = "solution_given", "Solution proposed"
         CLOSED = "closed", "Closed"
-        CLOSED_WITHOUT_RESPONSE = "closed_without_response", "Closed Without Response"
+        CLOSED_WITHOUT_RESPONSE = "closed_without_response", "Closed without response"
     requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="requested_tickets")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_tickets")
     company = models.ForeignKey("accounts.Company", null=True, blank=True, on_delete=models.SET_NULL)
+    entity = models.ForeignKey("accounts.Entity", null=True, blank=True, on_delete=models.PROTECT, related_name="tickets")
+    entity_name_at_submission = models.CharField(max_length=200, blank=True)
     requester_name_at_submission = models.CharField(max_length=301)
     company_name_at_submission = models.CharField(max_length=200)
     contact_details = models.JSONField(default=dict, blank=True)
@@ -59,6 +61,7 @@ class Ticket(models.Model):
     staff_priority_override = models.CharField(max_length=10, choices=Priority.choices, null=True, blank=True)
     status = models.CharField(max_length=25, choices=Status.choices, default=Status.PENDING_SUPPORT)
     solution_expires_at = models.DateTimeField(null=True, blank=True, editable=False, db_index=True)
+    solution_cycle = models.UUIDField(null=True, blank=True, editable=False)
     version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     public_updated_at = models.DateTimeField(default=timezone.now, editable=False)
@@ -74,9 +77,27 @@ class Ticket(models.Model):
     class Meta:
         ordering = ["-public_updated_at", "-id"]
         permissions = [("export_reports", "Can export support reporting datasets")]
+        constraints = [models.CheckConstraint(
+            condition=models.Q(entity__isnull=True) | models.Q(company__isnull=False),
+            name="ticket_entity_has_group")]
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and "email" not in self.contact_details:
+            self.contact_details = {**self.contact_details, "email": self.requester.email}
+        return super().save(*args, **kwargs)
+
+    @property
+    def entity_name(self):
+        return self.entity_name_at_submission or self.company_name_at_submission
+
     @property
     def contact_email(self):
-        return self.contact_details.get("email", self.requester.email)
+        return self.contact_details.get("email", "")
+
+    @property
+    def notification_emails(self):
+        return list(dict.fromkeys(address.strip().casefold() for address in
+            [self.contact_email, *self.contact_details.get('additional_emails', [])] if address and address.strip()))
 
     @property
     def contact_phone(self):
@@ -97,8 +118,8 @@ class Ticket(models.Model):
     def component_label(self):
         return str(self.component or self.deleted_component_name or "Not specified")
     @property
-    def age_hours(self):
-        return max(0,(timezone.now()-self.created_at).total_seconds()/3600)
+    def age_days(self):
+        return max(0,(timezone.now()-self.created_at).total_seconds()/86400)
     @property
     def response_wait_hours(self):
         return None if self.unanswered_since is None or self.status != self.Status.PENDING_SUPPORT else max(0,(timezone.now()-self.unanswered_since).total_seconds()/3600)
@@ -108,13 +129,13 @@ class Ticket(models.Model):
     @property
     def response_wait_label(self):
         hours = self.response_wait_hours
-        if hours is None: return "Up to date"
+        if hours is None: return "No response pending"
         minutes = int(hours * 60)
         duration = f"{minutes // 60}h {minutes % 60}m" if minutes >= 60 else f"{minutes}m" if minutes else "Under 1m"
         return f"{duration} awaiting reply"
     @property
     def reference(self):
-        return f"TKT-{self.pk:06d}"
+        return f"TKT-{self.pk:05d}"
     def __str__(self):
         return self.reference
 
@@ -127,6 +148,7 @@ class Message(models.Model):
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     class Meta:
         ordering = ["created_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["id", "ticket"], name="message_id_ticket_uniq")]
 
 class TicketEvent(models.Model):
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="events")
@@ -139,6 +161,7 @@ class TicketEvent(models.Model):
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     class Meta:
         ordering = ["created_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["id", "ticket"], name="event_id_ticket_uniq")]
 
 
     @property
@@ -155,7 +178,7 @@ class TicketEvent(models.Model):
         if self.kind == "restored":
             return "Case restored to the workspace."
         if self.kind == "created":
-            return "Ticket submitted."
+            return "Case submitted."
         if self.kind == "claimed":
             return f"Claimed by {after.get('owner_name', 'a support member')}."
         if self.kind == "reassigned":
@@ -163,7 +186,7 @@ class TicketEvent(models.Model):
         if self.kind == "owner_deactivated":
             return f"{before.get('owner_name', 'The owner')} was deactivated. Returned to the unassigned queue."
         if self.kind in ["status_changed", "reopened", "auto_closed"]:
-            labels = {"new":"New", "in_progress":"In progress", "waiting_requester":"Waiting for requester", "waiting_third_party":"Pending for third party", "resolved":"Resolved", **dict(Ticket.Status.choices)}
+            labels = {"new":"New", "in_progress":"In progress", "waiting_requester":"Waiting for requester", "waiting_third_party":"Awaiting third party", "resolved":"Resolved", **dict(Ticket.Status.choices)}
             return f"Status: {labels.get(before.get('status'), 'Unknown')} → {labels.get(after.get('status'), 'Unknown')}."
         if self.kind == "priority_override":
             labels = dict(Ticket.Priority.choices)
@@ -171,7 +194,7 @@ class TicketEvent(models.Model):
             new = labels.get(after.get('staff_priority_override'), 'Use requester priority')
             return f"Internal priority: {old} → {new}."
         if self.kind == "classification_changed":
-            return (f"Category: {before.get('category_name', 'Uncategorised')} → {after.get('category_name', 'Uncategorised')}. " if "category_id" in after else "") + f"Functional Module: {before.get('component_name', 'previous choice')} → {after.get('component_name', 'updated choice')}."
+            return (f"Category: {before.get('category_name', 'Uncategorised')} → {after.get('category_name', 'Uncategorised')}. " if "category_id" in after else "") + f"Functional module: {before.get('component_name', 'previous choice')} → {after.get('component_name', 'updated choice')}."
         if self.kind == "upload_policy_changed":
             return "Default upload limits restored." if self.after.get("uses_defaults") else "Case upload limits updated."
         return "Case updated."
@@ -194,7 +217,7 @@ class Attachment(models.Model):
     content_type = models.CharField(max_length=100)
     size = models.PositiveIntegerField()
     created_at = models.DateTimeField(default=timezone.now,editable=False)
-    scan_status = models.CharField(max_length=20,choices=[("pending","Scanning"),("approved","Ready"),("scan_failed","Scan unavailable — retry"),("rejected","Rejected"),("storage_failed","Upload failed — select file again")],default="pending")
+    scan_status = models.CharField(max_length=20,choices=[("pending","Saving"),("approved","Ready"),("scan_failed","Upload unavailable — retry"),("rejected","Rejected"),("storage_failed","Upload failed — select file again")],default="pending")
     class Meta:
         ordering=["created_at","id"]
 
@@ -222,4 +245,6 @@ class UploadPolicy(models.Model):
 
 
 class CasePolicy(models.Model):
-    solution_timeout_days = models.PositiveIntegerField(null=True, blank=True)
+    solution_timeout_hours = models.PositiveIntegerField(null=True, blank=True)
+    reminder_stage2_days = models.PositiveIntegerField(default=0)
+    reminder_stage3_days = models.PositiveIntegerField(default=0)

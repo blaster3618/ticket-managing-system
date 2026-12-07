@@ -11,9 +11,15 @@ import re
 import subprocess
 import tarfile
 import tempfile
+import sys
 from datetime import datetime, timezone
 import psycopg
 from psycopg import sql
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from config.maintenance import exclusive_access, MaintenanceBusy
+
+MAIL_SETTINGS = Path(__file__).resolve().parent.parent / '.local/mail-settings.json'
 
 
 def digest(path):
@@ -28,7 +34,7 @@ def database_state(database):
         tables = connection.execute("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").fetchall()
         for (name,) in tables:
             checksum, count = hashlib.sha256(), 0
-            # ponytail: database sorts full rows for a small pilot; use PK streaming for large datasets.
+            # shortcut: database sorts full rows for a small pilot; use PK streaming for large datasets.
             with connection.cursor(name="backup_rows") as cursor:
                 cursor.execute(sql.SQL("SELECT row_to_json(t)::text FROM {} t ORDER BY 1").format(sql.Identifier(name)))
                 for (row,) in cursor:
@@ -55,14 +61,24 @@ def checked_attachments(root, database):
 
 
 def backup(args):
-    if not args.quiesced:
-        raise ValueError("Stop app, scanner retry and cleanup writers first; then pass --quiesced.")
+    if not args.quiesced and not getattr(args, 'coordinated', False):
+        raise ValueError("Use --coordinated for running portal writers, or stop all writers and use --quiesced.")
+    with psycopg.connect(dbname=os.environ['PGDATABASE'], connect_timeout=5, autocommit=True) as connection:
+        with exclusive_access(connection):
+            _backup(args)
+
+
+def _backup(args):
     root = args.files.resolve()
     if not root.is_dir(): raise ValueError("Private attachment directory is missing.")
     output = args.output.resolve()
     if output.exists(): raise ValueError("Refusing to overwrite an existing backup.")
     output.parent.mkdir(parents=True, exist_ok=True)
     database = os.environ["PGDATABASE"]
+    mail_settings = Path(getattr(args, 'mail_settings', MAIL_SETTINGS))
+    if mail_settings.is_symlink() or (mail_settings.exists() and not mail_settings.is_file()):
+        raise ValueError('Mail settings must be a regular file.')
+    mail_source = mail_settings.read_bytes() if mail_settings.exists() else None
     with tempfile.TemporaryDirectory(prefix="portal-backup-", dir=output.parent) as folder:
         temp = Path(folder)
         before = database_state(database)
@@ -75,6 +91,11 @@ def backup(args):
         archive_path = temp / "backup.tar"
         with tarfile.open(archive_path,"w") as archive:
             archive.add(temp / "database.dump", arcname="database.dump")
+            if mail_source is not None:
+                mail_copy = temp / 'mail-settings.json'
+                mail_copy.write_bytes(mail_source)
+                manifest['files']['mail-settings.json'] = digest(mail_copy)
+                archive.add(mail_copy, arcname='mail-settings.json')
             for file in files:
                 name = "attachments/" + file.name
                 manifest["files"][name] = digest(file)
@@ -83,6 +104,8 @@ def backup(args):
             archive.add(temp / "manifest.json",arcname="manifest.json")
         if before != database_state(database) or files != sorted(root.iterdir()) or any(digest(file) != manifest["files"]["attachments/"+file.name] for file in files):
             raise ValueError("Data changed during backup. Stop writers and retry.")
+        if mail_source != (mail_settings.read_bytes() if mail_settings.exists() else None):
+            raise ValueError('Mail settings changed during backup. Retry the backup.')
         encrypted = temp / "backup.age"
         subprocess.run([str(args.age),"--encrypt","--recipients-file",str(args.recipients),"--output",str(encrypted),str(archive_path)],check=True)
         encrypted.rename(output)
@@ -99,14 +122,23 @@ def restore(args):
         temp = Path(folder)
         subprocess.run([str(args.age),"--decrypt","--identity",str(args.identity),"--output",str(temp / "backup.tar"),str(args.backup)],check=True)
         with tarfile.open(temp / "backup.tar") as archive:
+            names = set()
             for member in archive.getmembers():
-                if not member.isfile() or not (member.name in {"database.dump","manifest.json"} or re.fullmatch(r"attachments/[0-9a-f]{32}",member.name)):
+                if member.name in names or not member.isfile() or not (member.name in {"database.dump","manifest.json","mail-settings.json"} or re.fullmatch(r"attachments/[0-9a-f]{32}",member.name)):
                     raise ValueError("Unexpected backup member.")
+                names.add(member.name)
             archive.extractall(temp / "data", filter="data")
         root = temp / "data"
         manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
         if manifest["version"] != 1: raise ValueError("Unsupported backup version.")
         checked_files(root,manifest)
+        mail_copy = root / 'mail-settings.json'
+        has_mail_settings = mail_copy.exists()
+        if has_mail_settings != ('mail-settings.json' in manifest['files']):
+            raise ValueError('Mail settings are missing from the backup manifest.')
+        recovered_mail = args.files.parent / (args.database + '-mail-settings.json')
+        if mail_copy.exists() and (recovered_mail.exists() or recovered_mail.is_symlink()):
+            raise ValueError('Recovered mail settings already exist; choose an unused restore target.')
         with psycopg.connect(dbname="postgres",autocommit=True,connect_timeout=5) as connection:
             connection.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(sql.Identifier(args.database)))
         subprocess.run([str(args.pg_bin / "pg_restore"),"--exit-on-error","--single-transaction","--no-owner","--no-acl","--dbname",args.database,str(root / "database.dump")],check=True)
@@ -116,8 +148,14 @@ def restore(args):
         source.mkdir(exist_ok=True)
         checked_attachments(source, args.database)
         source.rename(args.files)
+        if mail_copy.exists():
+            # Restore credentials separately so a rehearsal cannot activate a second sender.
+            with os.fdopen(os.open(recovered_mail, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as output:
+                output.write(mail_copy.read_bytes())
         (args.files.parent / (args.database + "-verified.json")).write_text(json.dumps(manifest,indent=2),encoding="utf-8")
     print("Verified isolated restore:",args.database,"files:",args.files)
+    if has_mail_settings:
+        print('Recovered private mail settings (not activated):', recovered_mail)
 
 
 def main():
@@ -129,7 +167,9 @@ def main():
     save.add_argument("--files",type=Path,required=True)
     save.add_argument("--output",type=Path,required=True)
     save.add_argument("--recipients",type=Path,required=True)
+    save.add_argument('--mail-settings', type=Path, default=MAIL_SETTINGS)
     save.add_argument("--quiesced",action="store_true")
+    save.add_argument("--coordinated",action="store_true",help="Pause cooperating portal writers during backup; stop manual SQL and migrations first.")
     load = sub.add_parser("restore")
     load.add_argument("--backup",type=Path,required=True)
     load.add_argument("--identity",type=Path,required=True)
@@ -138,7 +178,7 @@ def main():
     args = parser.parse_args()
     try:
         (backup if args.command == "backup" else restore)(args)
-    except (ValueError, OSError, subprocess.CalledProcessError, psycopg.Error) as error:
+    except (ValueError, OSError, subprocess.CalledProcessError, psycopg.Error, MaintenanceBusy) as error:
         raise SystemExit(str(error))
 
 if __name__ == "__main__": main()

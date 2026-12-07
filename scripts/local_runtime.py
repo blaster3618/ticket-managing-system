@@ -1,0 +1,190 @@
+"""Supervise the local portal, workers and weekly encrypted backups."""
+import argparse
+from datetime import datetime, timedelta, timezone
+import logging
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+PROJECT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT))
+from config.runtime_guard import single_instance, AlreadyRunning
+from scripts import weekly_backup
+
+log = logging.getLogger('local-runtime')
+
+
+def restart_delay(failures):
+    return min(60, 5 * 2 ** min(max(failures - 1, 0), 4))
+
+
+def next_backup_due():
+    try:
+        return weekly_backup.due_at(PROJECT)
+    except (OSError, ValueError) as error:
+        log.error('Backup history is unavailable (%s); retry in one hour.', type(error).__name__)
+        return datetime.now(timezone.utc) + timedelta(hours=1)
+
+
+class Child:
+    def __init__(self, name, command, project, logs):
+        self.name, self.command, self.project = name, command, project
+        self.log_path = logs / f'{name}.log'
+        self.process = None
+        self.next_start = 0
+        self.started_at = 0
+        self.failures = 0
+
+    def start(self, now):
+        with self.log_path.open('ab', buffering=0) as output:
+            output.write(f'\n[{datetime.now(timezone.utc).isoformat()}] Starting {self.name}\n'.encode())
+            command = [sys.executable, '-u', str(PROJECT / 'scripts/runtime_child.py'), *self.command] if os.name == 'nt' else self.command
+            self.process = subprocess.Popen(command, cwd=self.project, stdout=output, stderr=subprocess.STDOUT,
+                                            start_new_session=os.name != 'nt',
+                                            creationflags=getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0))
+        self.started_at = now
+        log.info('%s started (PID %s). Log: %s', self.name, self.process.pid, self.log_path)
+
+    def tick(self, now):
+        if self.process is not None and self.process.poll() is not None:
+            code = self.process.returncode
+            self.stop()
+            self.failures = (0 if now - self.started_at >= 300 else self.failures) + 1
+            self.next_start = now + restart_delay(self.failures)
+            log.error('%s exited with code %s; restarting in %ss', self.name, code, restart_delay(self.failures))
+        if self.process is None and now >= self.next_start:
+            try:
+                self.start(now)
+            except OSError as error:
+                self.failures += 1
+                self.next_start = now + restart_delay(self.failures)
+                log.error('%s could not start (%s); retrying in %ss', self.name, type(error).__name__, restart_delay(self.failures))
+
+    def stop(self):
+        if self.process is None:
+            return
+        if os.name != 'nt':
+            try:
+                os.killpg(self.process.pid, signal.SIGTERM)
+                self.process.wait(timeout=10)
+            except ProcessLookupError:
+                pass
+            except subprocess.TimeoutExpired:
+                pass
+            finally:
+                try:
+                    os.killpg(self.process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                self.process.wait(timeout=10)
+        if self.process.poll() is None:
+            try:
+                self.process.send_signal(getattr(signal, 'CTRL_BREAK_EVENT', signal.SIGTERM))
+                self.process.wait(timeout=10)
+            except (OSError, subprocess.TimeoutExpired):
+                self.process.kill()
+                self.process.wait(timeout=10)
+        log.info('%s stopped (exit %s)', self.name, self.process.returncode)
+        self.process = None
+
+
+def supervise(args, logs):
+    if os.name == 'nt':
+        from scripts.windows_processes import OwnedProcesses
+        owner = OwnedProcesses(args.parent_pid)
+    else:
+        owner = None  # Docker owns the process tree; SIGTERM runs the cleanup below.
+    manage = [sys.executable, '-u', str(PROJECT / 'manage.py')]
+    address = '0.0.0.0' if getattr(args, 'lan', False) else '127.0.0.1'
+    workers = [Child('mail', manage + ['process_mail', '--interval', '30'], PROJECT, logs)] if args.mail_worker else [
+        Child('web', [sys.executable, '-u', '-m', 'waitress', f'--listen={address}:{args.port}',
+                      'config.pilot_wsgi:application'], PROJECT, logs),
+        Child('mail', manage + ['process_mail', '--interval', '30'], PROJECT, logs)]
+    backup = Child('backup', [sys.executable, '-u', str(PROJECT / 'scripts/weekly_backup.py'), '--runtime', str(args.runtime)], PROJECT, logs)
+    next_backup = next_backup_due() if not args.mail_worker else None
+    if next_backup:
+        log.info('Next backup due: %s (runs now if overdue)', next_backup.isoformat())
+    try:
+        while (owner.parent_alive() if owner else os.getppid() == args.parent_pid):
+            now = time.monotonic()
+            for worker in workers:
+                worker.tick(now)
+            if backup.process is not None:
+                code = backup.process.poll()
+                if code is not None or now - backup.started_at > 1800:
+                    backup.stop()
+                    if code == 0:
+                        next_backup = next_backup_due()
+                        log.info('Backup completed; next due %s', next_backup.isoformat())
+                    else:
+                        next_backup = datetime.now(timezone.utc) + timedelta(hours=1)
+                        log.error('Backup failed or timed out (exit %s); retry at %s. Previous successful copies retained.', code, next_backup.isoformat())
+                    try:
+                        with single_instance('weekly-backup:' + weekly_backup.database_key()):
+                            weekly_backup.cleanup_incomplete(PROJECT)
+                    except AlreadyRunning:
+                        log.info('Another backup owns temporary-file cleanup.')
+                    except (OSError, ValueError) as error:
+                        log.error('Backup temporary-file cleanup failed (%s); retained for the next attempt.', type(error).__name__)
+            elif next_backup and datetime.now(timezone.utc) >= next_backup:
+                try:
+                    backup.start(now)
+                except OSError as error:
+                    log.error('Backup could not start (%s); retry in one hour.', type(error).__name__)
+                    next_backup = datetime.now(timezone.utc) + timedelta(hours=1)
+            time.sleep(1)
+        log.info('Launcher closed; stopping owned processes.')
+    except KeyboardInterrupt:
+        log.info('Stop requested; stopping owned processes.')
+    finally:
+        for child in [backup, *reversed(workers)]:
+            child.stop()
+        # Only the web supervisor owns backups; standalone mail mode leaves them alone.
+        if not args.mail_worker:
+            try:
+                with single_instance('weekly-backup:' + weekly_backup.database_key()):
+                    weekly_backup.cleanup_incomplete(PROJECT)
+            except AlreadyRunning:
+                pass
+            except (OSError, ValueError) as error:
+                log.error('Backup temporary-file cleanup failed (%s); retained for the next attempt.', type(error).__name__)
+
+
+def main():
+    if os.name != 'nt':
+        def stop(signum, frame):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGTERM, stop)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--runtime', type=Path, required=True)
+    parser.add_argument('--port', type=int, default=8080)
+    parser.add_argument('--parent-pid', type=int, required=True)
+    parser.add_argument('--mail-worker', action='store_true')
+    parser.add_argument('--with-mail', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--lan', action='store_true')
+    args = parser.parse_args()
+    logs = PROJECT / '.local/logs' / (datetime.now(timezone.utc).strftime('%Y-%m-%d_%H%M%SZ') + '-' + str(os.getpid()))
+    logs.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s',
+                        handlers=[logging.FileHandler(logs / 'supervisor.log', encoding='utf-8'), logging.StreamHandler(sys.stdout)])
+    key = 'supervisor:' + ('mail:' if args.mail_worker else 'web:') + weekly_backup.database_key()
+    try:
+        with single_instance(key):
+            log.info('Runtime starting. Press Ctrl+C to stop. Logs: %s', logs)
+            supervise(args, logs)
+    except AlreadyRunning:
+        log.error('Another launcher for this database and mode is already running. Use its window.')
+        return 3
+    except Exception as error:
+        log.error('Supervisor failed (%s)', type(error).__name__)
+        import traceback
+        traceback.print_tb(error.__traceback__)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

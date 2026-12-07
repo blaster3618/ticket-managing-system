@@ -4,7 +4,7 @@ from .models import User
 
 @transaction.atomic
 def set_user_active(actor, user_id, active):
-    users = {user.pk: user for user in User.objects.select_for_update().filter(pk__in={actor.pk, user_id}).order_by("pk")}
+    users = {user.pk: user for user in User.objects.select_for_update(no_key=True).filter(pk__in={actor.pk, user_id}).order_by("pk")}
     actor = users.get(actor.pk)
     if not actor or not actor.is_active or not actor.is_superuser:
         raise PermissionDenied

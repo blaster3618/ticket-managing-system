@@ -1,0 +1,17 @@
+{% if messages %}
+<details class="notifications" aria-label="Notifications">
+  <summary>
+    <strong class="notification-count">{{ messages|length }} notification{{ messages|length|pluralize }}</strong>
+    <span class="notification-preview">{% for message in messages %}{% if forloop.first %}{{ message }}{% endif %}{% endfor %}</span>
+    <button type="button" class="notification-dismiss-all" aria-label="Dismiss all" title="Dismiss all notifications" data-dismiss-notifications hidden>Dismiss all</button>
+  </summary>
+  <div class="notification-list" tabindex="0" role="group" aria-label="Notification messages">
+    {% for message in messages %}
+    <div class="notification" data-level="{{ message.level_tag }}">
+      <span role="{% if message.level >= DEFAULT_MESSAGE_LEVELS.ERROR %}alert{% else %}status{% endif %}">{{ message }}</span>
+      <button type="button" class="notification-dismiss" aria-label="Dismiss notification" data-dismiss-notification hidden>&times;</button>
+    </div>
+    {% endfor %}
+  </div>
+</details>
+{% endif %}

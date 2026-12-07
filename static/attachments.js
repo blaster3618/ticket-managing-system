@@ -9,7 +9,7 @@ document.querySelectorAll('.upload-picker').forEach(picker => {
     list.replaceChildren();
     picker.querySelector('.upload-progress').hidden = !input.files.length;
     picker.querySelector('progress').value = 0;
-    picker.querySelector('.upload-status').textContent = input.files.length ? 'Ready to upload when you send or submit.' : '';
+    picker.querySelector('.upload-status').textContent = input.files.length ? 'Files will upload when you submit.' : '';
     [...input.files].forEach((file,index) => {
       const row = document.createElement('li'), remove = document.createElement('button');
       row.append(document.createTextNode(`${file.name} · ${sizeLabel(file.size)} · Ready to upload `));
@@ -28,6 +28,20 @@ document.querySelectorAll('.upload-picker').forEach(picker => {
     input.setCustomValidity(error); render();
     if (error) picker.querySelector('.upload-status').textContent = error;
   });
+  const appendFiles = files => {
+    if (form.dataset.uploading) return;
+    const next = new DataTransfer();
+    for (const file of [...input.files, ...files]) next.items.add(file);
+    input.files = next.files; reveal(); input.dispatchEvent(new Event('change', {bubbles:true}));
+  };
+  form.addEventListener('paste', event => {
+    if (!event.target.closest('.rich-editor, textarea[data-rich-editor]')) return;
+    const files = [...(event.clipboardData?.files || [])];
+    if (!files.length) return;
+    // Capture binary content before the rich-text editor handles pasted text.
+    event.preventDefault(); event.stopPropagation();
+    appendFiles(files);
+  }, true);
   for (const name of ['dragenter','dragover']) target.addEventListener(name, event => {
     if (!isFileDrag(event) || form.dataset.uploading) return;
     event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; reveal(); picker.classList.add('drag-over');
@@ -37,10 +51,7 @@ document.querySelectorAll('.upload-picker').forEach(picker => {
     if (!isFileDrag(event)) return;
     // Handle files before the rich-text editor's text-only drop handler.
     event.preventDefault(); event.stopPropagation(); picker.classList.remove('drag-over');
-    if (input.form.dataset.uploading) return;
-    const next = new DataTransfer();
-    for (const file of [...input.files, ...event.dataTransfer.files]) next.items.add(file);
-    input.files = next.files; reveal(); input.dispatchEvent(new Event('change', {bubbles:true}));
+    appendFiles(event.dataTransfer.files);
   }, true);
 });
 // Run after the form's rich-text validation has synchronized its fields.
@@ -73,11 +84,11 @@ document.addEventListener('submit', event => {
   const xhr = new XMLHttpRequest();
   xhr.open('POST', form.action); xhr.setRequestHeader('X-Requested-With','XMLHttpRequest');
   xhr.upload.addEventListener('progress', event => {
-    if (event.lengthComputable) { const percent = Math.round(event.loaded/event.total*100); show(percent === 100 ? 'Uploaded. Scanning and saving…' : `Uploading ${percent}%`,percent); }
+    if (event.lengthComputable) { const percent = Math.round(event.loaded/event.total*100); show(percent === 100 ? 'Uploaded. Saving…' : `Uploading ${percent}%`,percent); }
   });
   xhr.timeout = 300000;
-  xhr.addEventListener('timeout', () => restore('Upload timed out. Check the case before retrying; your text is kept.'));
-  xhr.upload.addEventListener('load', () => show('Uploaded. Scanning and saving…',null));
+  xhr.addEventListener('timeout', () => restore('Upload timed out. Check the case before retrying; your text has been retained.'));
+  xhr.upload.addEventListener('load', () => show('Uploaded. Saving…',null));
   xhr.addEventListener('load', () => {
     if (xhr.status === 200 && xhr.getResponseHeader('Content-Type')?.includes('application/json')) {
       try {
@@ -90,6 +101,9 @@ document.addEventListener('submit', event => {
           let parent = form.querySelector('[name=message_id]');
           if (!parent) { parent = document.createElement('input'); parent.type='hidden'; parent.name='message_id'; form.append(parent); }
           parent.value = result.message_id || '';
+          let retryToken = form.querySelector('[name=retry_token]');
+          if (!retryToken) { retryToken = document.createElement('input'); retryToken.type='hidden'; retryToken.name='retry_token'; form.append(retryToken); }
+          retryToken.value = result.retry_token;
           pickers.forEach(picker => {
             const input = picker.querySelector('input[type=file]'), remaining = new DataTransfer();
             [...input.files].forEach((file,index) => { if (result.failed_indexes.includes(index)) remaining.items.add(file); });
@@ -97,7 +111,7 @@ document.addEventListener('submit', event => {
           });
           form.querySelectorAll('.rich-editor').forEach(editor => editor.contentEditable='false');
           if (event.submitter) event.submitter.textContent = 'Retry failed files';
-          restore('Case/message saved. Retry only the remaining files. ' + [...new Set(result.upload_errors)].join(' '));
+          restore('Your submission was saved. Retry only the remaining files. ' + [...new Set(result.upload_errors)].join(' '));
           let link = form.querySelector('.upload-saved-link');
           if (!link) { link = document.createElement('a'); link.className='upload-saved-link'; link.textContent='View saved case'; form.append(link); }
           link.href=target.href;
@@ -108,9 +122,9 @@ document.addEventListener('submit', event => {
     }
     const page = new DOMParser().parseFromString(xhr.responseText,'text/html');
     const errors = [...page.querySelectorAll('.errorlist')].map(e=>e.textContent.trim()).join(' ');
-    restore(errors || 'Unable to finish. Your draft is kept. Check the case before retrying; it may already be saved.');
+    restore(errors || 'Unable to complete the upload. Your draft has been retained. Check the case before retrying; it may already be saved.');
   });
-  xhr.addEventListener('error', () => restore('Connection interrupted. Your draft is kept. Check the case before retrying; it may already be saved.'));
+  xhr.addEventListener('error', () => restore('Connection interrupted. Your draft has been retained. Check the case before retrying; it may already be saved.'));
   xhr.addEventListener('abort', () => restore('Upload interrupted. Check the case before retrying.'));
   show('Starting upload…',0); xhr.send(data);
 });

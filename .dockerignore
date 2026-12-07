@@ -1,0 +1,16 @@
+**
+!requirements.txt
+!manage.py
+!accounts/**
+!config/**
+!mail_integration/**
+!tickets/**
+!scripts/**
+!static/**
+!templates/**
+!deploy/**
+**/__pycache__/**
+**/test_*
+**/test-*
+**/tests.py
+**/*.test.cjs
