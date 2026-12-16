@@ -6,7 +6,7 @@
 :root{font-family:Segoe UI,Arial,sans-serif;color:#173041;background:#f3f6f8;color-scheme:light}*{box-sizing:border-box}body{max-width:1000px;margin:auto;padding:32px 20px;line-height:1.65}main{background:white;border:1px solid #dce3e8;border-radius:8px;padding:32px 40px}h1{line-height:1.2}h2{margin-top:36px;border-top:1px solid #dce3e8;padding-top:24px}a{color:#0a6088;text-underline-offset:3px}nav{display:flex;gap:18px;flex-wrap:wrap}code{font-family:Consolas,monospace;font-size:.9em;overflow-wrap:anywhere}pre{padding:14px;background:#eef3f6;white-space:pre-wrap;overflow-wrap:anywhere}li{margin:8px 0}.note{color:#526877;font-size:.9em}@media(max-width:650px){body{padding:10px}main{padding:22px 16px}}@media print{body{padding:0;background:white}main{border:0;padding:0}nav{display:none}h2{break-after:avoid}pre{break-inside:avoid}}
 </style></head><body><main>
 <p><a href="../START-HERE.html">← Start here</a></p>
-<p class="note">Aureus Support · Operator reference · 1 December 2026</p>
+<p class="note">Aureus Support Portal · Operator reference</p>
 <h1>Handover and maintenance</h1>
 <p>For everyday tasks, use the checklist in <a href="../START-HERE.html#maintenance">Start here</a>. This reference is for the person maintaining the installation. Run commands from the project folder, replace example paths and stop at the first error. Windows native and Docker installations have separate databases and backup keys.</p>
 <nav aria-label="Maintenance sections"><a href="#handover">Handover</a><a href="#running">Start/stop</a><a href="#native-terminal">Windows terminal</a><a href="#accounts">Accounts</a><a href="#backups">Backups</a><a href="#updates">Updates</a><a href="#native-restore">Windows restore</a><a href="#docker-transfer">Docker transfer</a><a href="#email">Email</a><a href="#troubleshooting">Troubleshooting</a><a href="#checks">Checks</a></nav>
@@ -44,7 +44,7 @@ if (Test-Path -LiteralPath '.local/backup-env.ps1') { . ./.local/backup-env.ps1 
 <pre><code>&amp; ./.venv/Scripts/python.exe manage.py shell -c "from django.conf import settings; d=settings.DATABASES['default']; print(d['HOST'], d['PORT'], d['NAME']); print(settings.PRIVATE_ATTACHMENT_ROOT)"</code></pre>
 
 <h2 id="accounts">Accounts and credentials</h2>
-<p>Administrators change a customer's assigned group in <strong>Settings &rarr; Customer groups</strong>. A customer must have one group; they can see their assignment in Profile but cannot change it. Reassign all accounts before deleting their group. Reassignment changes the available group case summaries and companies for future submissions. Existing cases keep their recorded group/company, and the customer retains access to their own cases.</p>
+<p>Administrators change a customer's assigned group in <strong>Settings &rarr; Customer groups</strong>. A customer must have one group; they can see their assignment in Profile but cannot change it. Each group has a protected active parent company. Rename it independently under <strong>Accounts &rarr; Groups &rarr; Companies</strong>. Deactivate retired subsidiaries to keep their case history. Reassignment changes the available group case summaries and companies for future submissions. Existing cases keep their recorded group/company, and the customer retains access to their own cases.</p>
 <p>Use Django administration to manage groups, companies, users and roles. Use Forgot password when email works. There is no universal default administrator password, and database credentials are separate from portal accounts.</p>
 <p>Creating a user automatically queues the username and generated temporary password to that user's registered email address, without Cc recipients. The confirmation page identifies the recipient and shows the same password once. Delivery requires configured, enabled email and a running worker; otherwise the message remains queued until it expires. The user must change the temporary password at first login. If email is unavailable, share the displayed credentials securely.</p>
 <p>If no administrator can sign in, an authorized operator can reset a known administrator password after preparing the native terminal:</p>
@@ -75,6 +75,7 @@ if (Test-Path -LiteralPath '.local/backup-env.ps1') { . ./.local/backup-env.ps1 
 <p>Use a destination filename that does not already exist. Keep the matching application release and a record of the archive date/key location. Periodically verify recovery using an isolated restore below.</p>
 
 <h2 id="updates">Apply an update or make a later change</h2>
+<p>Before upgrading to mandatory company links, review the <a href="developer.md#upgrade-an-existing-database">migration checks</a> on a restored copy. Resolve cases without a group and conflicting company names before updating the live installation.</p>
 <p>Keep a copy of the current code and private configuration outside the working release. Run relevant tests against an isolated test database before applying a code change. Keep database migrations and tests with the code; never replace live data/configuration folders with files from a fresh installation.</p>
 <h3>Existing Windows installation</h3>
 <ol>

@@ -15,13 +15,14 @@ class UpgradeMigrationTests(TransactionTestCase):
             executor.migrate(previous)
             apps = executor.loader.project_state(previous).apps
             user = apps.get_model('accounts', 'User').objects.create(username='migration-user', email='old@example.com')
+            group = apps.get_model('accounts', 'Company').objects.create(name='Original company')
             ticket = apps.get_model('tickets', 'Ticket').objects.create(requester_id=user.pk,
-                created_by_id=user.pk, subject='Historical case', scenario='Original description',
+                company_id=group.pk, created_by_id=user.pk, subject='Historical case', scenario='Original description',
                 requester_name_at_submission='Original customer', company_name_at_submission='Original company',
                 requester_priority='normal', status='waiting_third_party',
                 contact_details={'additional_emails': ['copy@example.com'], 'phone': '11111'})
             explicit_tickets = [apps.get_model('tickets', 'Ticket').objects.create(
-                requester_id=user.pk, created_by_id=user.pk, subject='Explicit case contact',
+                requester_id=user.pk, company_id=group.pk, created_by_id=user.pk, subject='Explicit case contact',
                 scenario='Original description', requester_priority='normal',
                 contact_details={'email': address, 'additional_emails': ['copy@example.com']})
                 for address in ['', 'case@example.com']]

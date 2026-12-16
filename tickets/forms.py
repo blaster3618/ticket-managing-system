@@ -51,7 +51,7 @@ def clean_case_emails(data):
 class TicketForm(forms.Form):
     requester = forms.ModelChoiceField(queryset=User.objects.none(), empty_label="Select a requester")
     company = forms.ModelChoiceField(label="Group", queryset=Company.objects.none(), required=False, empty_label="Select a group", help_text="Choose the group this case concerns.")
-    entity = forms.ModelChoiceField(label="Company requiring support", queryset=Entity.objects.none(), required=False, empty_label="Select a group first", help_text="Choose the group itself or an active company within it.")
+    entity = forms.ModelChoiceField(label="Company requiring support", queryset=Entity.objects.none(), required=False, empty_label="Select a group first", help_text="The parent company is selected by default.")
     issue_format = forms.ChoiceField(choices=[("plain", "Plain text"), ("html", "Formatted")], required=False, initial="plain", widget=forms.HiddenInput)
     requester_name = forms.CharField(label="Requester", max_length=200, required=False)
     email = EmailListField(label='Email')
@@ -91,7 +91,8 @@ class TicketForm(forms.Form):
         self.selected_company = company
         if company:
             self.fields["entity"].queryset = company.entities.filter(active=True)
-            self.fields["entity"].empty_label = company.name
+            self.fields["entity"].empty_label = None
+            self.initial["entity"] = company.entities.get(is_parent=True).pk
         self.show_entity = True
 
     def clean(self):

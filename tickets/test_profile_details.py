@@ -17,10 +17,11 @@ class TicketProfileDetailsTests(TestCase):
         admin = User.objects.create_superuser('company-admin', email='admin@example.com',
             password='admin-secret', must_change_password=False)
         ticket = Ticket.objects.create(requester=customer, created_by=customer, company=company,
-            company_name_at_submission='Alpha original', subject='Company rename case',
+            entity=company.entities.get(is_parent=True), company_name_at_submission='Alpha original', subject='Company rename case',
             scenario='Problem', requester_priority='normal')
+        middle = Company.objects.create(name="Middle company")
         other = Ticket.objects.create(requester=customer, created_by=customer,
-            company=Company.objects.create(name='Middle company'), company_name_at_submission='Middle company',
+            company=middle, entity=middle.entities.get(is_parent=True), company_name_at_submission='Middle company',
             subject='Other case', scenario='Problem', requester_priority='normal')
         self.client.force_login(admin)
         response = self.client.post(reverse('admin:accounts_company_change', args=[company.pk]),
@@ -39,10 +40,9 @@ class TicketProfileDetailsTests(TestCase):
         self.assertEqual(ticket.company_name_at_submission, 'Alpha original')
         customer.company = other.company
         customer.save(update_fields=['company'])
-        company.delete()
-        response = self.client.get(reverse('home'))
-        self.assertContains(response,
-            '<td class="case-company" data-label="Group">Alpha original</td>', html=True)
+        from django.db.models import ProtectedError
+        with self.assertRaises(ProtectedError):
+            company.delete()
 
     def test_direct_creation_snapshots_to_without_overwriting_explicit_contacts(self):
         customer = User.objects.create_user('snapshot-owner', email='original@example.com')
@@ -51,7 +51,8 @@ class TicketProfileDetailsTests(TestCase):
             {'email': '', 'additional_emails': ['copy@example.com']},
             {'email': 'case@example.com', 'additional_emails': ['copy@example.com']},
         ]
-        tickets = [Ticket.objects.create(requester=customer, created_by=customer,
+        group = Company.objects.create(name="Contact group")
+        tickets = [Ticket.objects.create(company=group, entity=group.entities.get(is_parent=True), requester=customer, created_by=customer,
             subject='Saved recipients', scenario='Problem', requester_priority='normal',
             contact_details=details) for details in contacts]
         customer.email = 'changed@example.com'

@@ -56,7 +56,7 @@ class EntityOutputTests(TestCase):
         self.assertEqual(rows[0]['schema_version'], '7')
 
     def test_legacy_cases_display_group_name_and_preserve_empty_entity_export(self):
-        self.ticket.entity = None
+        self.ticket.entity = self.company.entities.get(is_parent=True)
         self.ticket.entity_name_at_submission = ''
         self.ticket.save(update_fields=['entity', 'entity_name_at_submission'])
         self.client.force_login(self.staff)
@@ -66,7 +66,7 @@ class EntityOutputTests(TestCase):
         self.assertContains(response, f'Company: {self.company.name}')
         response = self.client.get(reverse('report_download', args=['tickets']))
         row = next(csv.DictReader(StringIO(b''.join(response.streaming_content).decode('utf-8-sig'))))
-        self.assertEqual(row.get('entity_id'), '')
+        self.assertEqual(row.get('entity_id'), str(self.ticket.entity_id))
         self.assertEqual(row.get('entity_name_at_submission'), '')
 
     @override_settings(PORTAL_MAIL_ENABLED=True, MAIL_FROM='no-reply@example.com',
@@ -92,7 +92,7 @@ class EntityOutputTests(TestCase):
     @override_settings(PORTAL_MAIL_ENABLED=True, MAIL_FROM='no-reply@example.com',
         MAIL_SUPPORT_ADDRESS='support@example.com', PORTAL_BASE_URL='https://portal.example.com')
     def test_legacy_notifications_display_the_group_name_as_company(self):
-        self.ticket.entity = None
+        self.ticket.entity = self.company.entities.get(is_parent=True)
         self.ticket.entity_name_at_submission = ''
         self.ticket.save(update_fields=['entity', 'entity_name_at_submission'])
         EmailProof.objects.create(user=self.customer, address=self.customer.email)

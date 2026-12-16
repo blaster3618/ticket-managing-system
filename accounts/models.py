@@ -1,5 +1,8 @@
 from django.contrib.auth.models import AbstractUser
-from django.db import models
+from django.db import models, transaction
+from django.db.models.functions import Trim
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
 from django.db.models.functions import Upper
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.core.exceptions import ValidationError
@@ -11,6 +14,13 @@ class SessionPolicy(models.Model):
 
 class Company(models.Model):
     name = models.CharField(max_length=200, unique=True, verbose_name="group name")
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        creating = self._state.adding
+        super().save(*args, **kwargs)
+        if creating:
+            self.entities.get_or_create(is_parent=True, defaults={'name': self.name})
+
     photo = models.BinaryField(blank=True, default=bytes, editable=False, verbose_name="group photo")
 
     class Meta:
@@ -21,6 +31,7 @@ class Company(models.Model):
         return self.name
 
 class Entity(models.Model):
+    is_parent = models.BooleanField(default=False, editable=False)
     name = models.CharField(max_length=200, verbose_name="company name")
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="entities", verbose_name="group")
     active = models.BooleanField(default=True)
@@ -29,7 +40,9 @@ class Entity(models.Model):
         verbose_name = "company"
         verbose_name_plural = "companies"
         ordering = ["company__name", "name", "pk"]
-        constraints = [models.UniqueConstraint(fields=["company", "name"], name="entity_company_name_unique"),
+        constraints = [models.UniqueConstraint(Upper(Trim("name")), "company", name="entity_group_normal_name"),
+                       models.UniqueConstraint(fields=["company"], condition=models.Q(is_parent=True), name="one_parent_per_group"),
+                       models.CheckConstraint(condition=models.Q(is_parent=False) | models.Q(active=True), name="parent_always_active"),
                        models.UniqueConstraint(fields=["id", "company"], name="entity_id_group_uniq")]
 
     def __str__(self):
@@ -40,6 +53,12 @@ class Entity(models.Model):
         if self.pk and type(self).objects.filter(pk=self.pk).exclude(company_id=self.company_id).exists():
             if self.tickets.exists():
                 raise ValidationError({"company": "An entity used by cases cannot change group."})
+
+@receiver(pre_delete, sender=Entity)
+def protect_parent(sender, instance, **kwargs):
+    if instance.is_parent:
+        raise models.ProtectedError("The parent company cannot be deleted.", [instance])
+
 
 class User(AbstractUser):
     pending_email = models.EmailField(blank=True)
@@ -52,10 +71,12 @@ class User(AbstractUser):
     time_zone = models.CharField(max_length=100, default="Asia/Kuala_Lumpur")
     font_family = models.CharField(max_length=20, default="system", choices=[("system", "System default"), ("segoe", "Segoe UI"), ("arial", "Arial"), ("verdana", "Verdana"), ("georgia", "Georgia")])
     font_size = models.PositiveSmallIntegerField(default=16, choices=[(14, "Small"), (16, "Default"), (18, "Large"), (20, "Extra large")])
+    cases_per_page = models.PositiveSmallIntegerField(default=30, editable=False)
     must_change_password = models.BooleanField(default=True)
 
     class Meta(AbstractUser.Meta):
         constraints = [
+            models.CheckConstraint(condition=models.Q(cases_per_page__range=(1, 500)), name="user_cases_per_page_range"),
             models.UniqueConstraint(Upper("username"), name="user_username_ci_uniq"),
             models.UniqueConstraint(Upper("email"), condition=~models.Q(email=""), name="user_email_ci_uniq"),
         ]

@@ -64,9 +64,9 @@ class EntityAccountTests(TestCase):
 
     def test_profile_company_authorises_all_current_and_future_active_entities(self):
         self.assertQuerySetEqual(self.customer.support_companies(), [self.company])
-        self.assertQuerySetEqual(self.customer.support_entities(), [self.second, self.entity])
+        self.assertQuerySetEqual(self.customer.support_entities().filter(is_parent=False), [self.second, self.entity])
         future = Entity.objects.create(company=self.company, name='New office')
-        self.assertQuerySetEqual(self.customer.support_entities(), [self.second, self.entity, future])
+        self.assertQuerySetEqual(self.customer.support_entities().filter(is_parent=False), [self.second, self.entity, future])
         self.assertFalse(self.customer.support_entities(self.other_company.pk).exists())
 
     def test_support_companies_ignores_grants_and_filters_to_profile_company(self):
@@ -101,7 +101,7 @@ class EntityAccountTests(TestCase):
         })
         self.assertEqual(response.status_code, 302)
         company = Company.objects.get(name='New group')
-        self.assertEqual(company.entities.get().name, 'New company')
+        self.assertEqual(company.entities.get(is_parent=False).name, 'New company')
         self.assertFalse(self.customer.allowed_companies.exists())
 
     def test_company_admin_creates_renames_and_deactivates_inline_entities(self):
@@ -158,7 +158,7 @@ class EntityAccountTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'admin/accounts/initial_password.html')
         user = User.objects.get(username='new-entity-customer')
-        self.assertQuerySetEqual(user.support_entities(), [self.second, self.entity])
+        self.assertQuerySetEqual(user.support_entities().filter(is_parent=False), [self.second, self.entity])
         self.assertTrue(user.check_password(response.context['initial_password']))
         self.assertEqual(user.role, 'customer')
         welcome.assert_called_once()
@@ -193,8 +193,8 @@ class EntityAccountTests(TestCase):
             company.delete()
         self.customer.company = self.other_company
         self.customer.save(update_fields=['company'])
-        company.delete()
-        self.assertFalse(Company.objects.filter(pk=company.pk).exists())
+        with self.assertRaises(ProtectedError):
+            company.delete()
 
     def test_customer_profile_displays_assigned_group_without_an_edit_control(self):
         self.client.force_login(self.customer)
@@ -233,6 +233,26 @@ class EntityAccountTests(TestCase):
             self.assertEqual(self.client.post(url, self.company_data(name='Forbidden')).status_code, 302)
         self.company.refresh_from_db()
         self.assertEqual(self.company.name, 'Entity customer')
+
+    def test_admin_parent_is_independent_and_protected(self):
+        group = Company.objects.create(name='Head office')
+        parent = group.entities.get(is_parent=True)
+        self.assertEqual(parent.name, group.name)
+        url = reverse('admin:accounts_company_change', args=[group.pk])
+        data = self.company_data(company=group, name='New group name')
+        data.update({'entities-0-name': 'Parent Ltd', 'entities-0-DELETE': 'on'})
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        parent.refresh_from_db()
+        group.refresh_from_db()
+        self.assertEqual((parent.name, group.name), ('Parent Ltd', 'New group name'))
+        from django.db import transaction, IntegrityError
+        with self.assertRaises(ProtectedError), transaction.atomic():
+            parent.delete()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Entity.objects.create(company=group, name=" parent LTD ")
+        data = self.company_data(company=group, entities=[parent, Entity(name=' parent ltd ')])
+        self.assertEqual(self.client.post(url, data).status_code, 200)
+        self.assertEqual(group.entities.count(), 1)
 
     def test_entity_name_is_unique_per_company(self):
         with self.assertRaises(ValidationError):

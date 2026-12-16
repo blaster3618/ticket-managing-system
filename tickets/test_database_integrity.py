@@ -99,7 +99,9 @@ class DatabaseIntegrityTests(TransactionTestCase):
 
     def test_company_parent_and_missing_group_rejected(self):
         self.rejected('ticket_entity_group_fk', lambda: Ticket.objects.filter(pk=self.ticket.pk).update(entity=self.other_company))
-        self.rejected('ticket_entity_has_group', lambda: Ticket.objects.filter(pk=self.ticket.pk).update(company=None))
+        for field in ('company', 'entity'):
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                Ticket.objects.filter(pk=self.ticket.pk).update(**{field: None})
         self.rejected('ticket_entity_group_fk', lambda: Entity.objects.filter(pk=self.company.pk).update(company=self.other_group))
 
     def test_attachments_and_mail_cannot_reference_another_case(self):
@@ -123,7 +125,7 @@ class DatabaseIntegrityTests(TransactionTestCase):
         self.outbound(kind='verify', ticket=None, message=None, event=None, audience='')
         self.outbound(message=None, event=None)
         group_self = self.case(self.customer)
-        self.assertIsNone(group_self.entity_id)
+        self.assertTrue(group_self.entity.is_parent)
         on_behalf = self.case(self.customer, self.other_company, actor=self.admin, group=self.other_group)
         self.assertEqual(on_behalf.company_id, self.other_group.pk)
         User.objects.filter(pk=self.customer.pk).update(company=self.other_group)

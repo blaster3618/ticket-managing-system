@@ -54,7 +54,7 @@ def filtered_tickets(user,filters, *, organisation_table=False):
             if key == "entity" and value.startswith("group:"):
                 group_id = value.removeprefix("group:")
                 if not group_id.isdecimal() or len(group_id) > 18:return tickets.none()
-                tickets = tickets.filter(company_id=int(group_id), entity__isnull=True)
+                tickets = tickets.filter(company_id=int(group_id), entity__is_parent=True)
                 continue
             if not value.isdecimal() or len(value)>18:return tickets.none()
             tickets=tickets.filter(**{key+"_id":int(value)})

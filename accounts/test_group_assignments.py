@@ -111,7 +111,7 @@ class CustomerGroupAssignmentTests(TestCase):
             (self.new_colleague, self.other_company, None),
         ):
             tickets.append(Ticket.objects.create(
-                requester=requester, created_by=requester, company=company, entity=entity,
+                requester=requester, created_by=requester, company=company, entity=entity or company.entities.get(is_parent=True),
                 requester_name_at_submission=requester.username,
                 company_name_at_submission=company.name,
                 entity_name_at_submission=entity.name if entity else company.name,
@@ -217,14 +217,11 @@ class CustomerGroupAssignmentTests(TestCase):
             User.objects.filter(pk=self.admin.pk).update(**{field: True})
         self.assertFalse(self.account_updates().exists())
 
-    def test_deleted_group_is_rechecked_after_validation(self):
+    def test_parent_protects_group_from_deletion(self):
+        from django.db.models import ProtectedError
         unused_group = Company.objects.create(name="Unused assignment target")
-        response = self.post_after_validation(unused_group.delete, company=unused_group.pk)
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("company", response.context["form"].errors)
-        self.customer.refresh_from_db()
-        self.assertEqual(self.customer.company_id, self.company.pk)
-        self.assertFalse(self.account_updates().exists())
+        with self.assertRaises(ProtectedError):
+            unused_group.delete()
 
     def test_csrf_is_required_and_valid_token_allows_assignment(self):
         client = Client(enforce_csrf_checks=True)

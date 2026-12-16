@@ -11,15 +11,15 @@
   const updateState = () => {
     company.disabled = entity.disabled = Boolean(ticket.value);
     company.required = !company.disabled;
-    entity.required = false;
+    entity.required = !company.disabled;
   };
   const updateEntities = (selected = '') => {
     const selectedCompanyData = selectedCompany();
     const choices = selectedCompanyData?.entities || [];
-    entity.replaceChildren(new Option(selectedCompanyData?.name || 'Select a group first', ''));
+    entity.replaceChildren(...(choices.length ? [] : [new Option('Select a group first', '')]));
     choices.forEach(choice => entity.add(new Option(choice.name, String(choice.id))));
     entity.value = choices.some(choice => String(choice.id) === selected)
-      ? selected : '';
+      ? selected : String(choices.find(item => item.parent)?.id ?? '');
     updateState();
   };
   const updateCompanies = (selected = '', selectedEntity = '') => {

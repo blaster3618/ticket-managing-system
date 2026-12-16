@@ -1,3 +1,4 @@
+from django.forms import BaseInlineFormSet
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from .models import Company, Entity, User
@@ -141,9 +142,36 @@ class PortalUserAdmin(UserAdmin):
             protected.insert(0, "Case and audit history must be preserved. Clear Active on the user profile to disable this account and release its active cases.")
         return deleted, counts, lacking, protected
 
+
+
+class CompanyRows(BaseInlineFormSet):
+    def add_fields(self, form, index):
+        super().add_fields(form, index)
+        if form.instance.is_parent:
+            form.fields['active'].disabled = True
+            if 'DELETE' in form.fields:
+                form.fields['DELETE'].disabled = True
+
+    def clean(self):
+        super().clean()
+        names = set() if self.instance.pk else {self.instance.name.strip().upper()}
+        for form in self.forms:
+            data = form.cleaned_data
+            if data.get('DELETE') or not data.get('name'):
+                continue
+            key = data['name'].strip().upper()
+            if key in names:
+                form.add_error('name', 'Company names must be unique within this group, including the parent company.')
+            names.add(key)
+
+
 class EntityInline(admin.TabularInline):
+    verbose_name_plural = "Companies"
+    formset = CompanyRows
+    readonly_fields = ('is_parent',)
+    ordering = ('-is_parent', 'name')
     model = Entity
-    fields = ("name", "active")
+    fields = ("name", "is_parent", "active")
     extra = 1
 
 

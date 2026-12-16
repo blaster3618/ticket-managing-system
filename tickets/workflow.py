@@ -24,7 +24,9 @@ def create_ticket(actor, requester, subject, component, scenario, expected_resul
     company = Company.objects.select_for_update().filter(pk=company_id).first()
     if company is None or (not is_support(actor) and company_id != requester.company_id):
         raise ValidationError({"company": "Select an available group."})
-    if entity is not None:
+    if entity is None:
+        entity = company.entities.get(is_parent=True)
+    else:
         entity = Entity.objects.select_for_update().filter(pk=entity.pk, company=company, active=True).first()
         if entity is None:
             raise ValidationError({"entity": "Select an active company within the selected group."})
@@ -43,7 +45,7 @@ def create_ticket(actor, requester, subject, component, scenario, expected_resul
         try: descriptions[field] = clean_description(value, issue_format, required=field == "scenario")
         except ValidationError as error: raise ValidationError({field: error.messages})
     now = timezone.now()
-    ticket = Ticket(requester=requester, created_by=actor, company=company, entity=entity, entity_name_at_submission=entity.name if entity else company.name, requester_name_at_submission=requester_name.strip() or requester.get_full_name().strip(), company_name_at_submission=company_name.strip() or company.name, subject=subject.strip(), category=category, component=component, issue_format=issue_format, **descriptions, issue_date=issue_date, requester_priority=requester_priority, created_at=now, public_updated_at=now, internal_updated_at=now, unanswered_since=now)
+    ticket = Ticket(requester=requester, created_by=actor, company=company, entity=entity, entity_name_at_submission=entity.name, requester_name_at_submission=requester_name.strip() or requester.get_full_name().strip(), company_name_at_submission=company_name.strip() or company.name, subject=subject.strip(), category=category, component=component, issue_format=issue_format, **descriptions, issue_date=issue_date, requester_priority=requester_priority, created_at=now, public_updated_at=now, internal_updated_at=now, unanswered_since=now)
     from .forms import CaseDetailsForm
     contacts = {key:value for key,value in {"email":requester.email if email is None else email,"phone":phone,"position":position,"department":department,"additional_emails":additional_emails or []}.items() if value is not None}
     contact_form = CaseDetailsForm({"expected_version":1,"requester_name":ticket.requester_name_at_submission,"company_name":ticket.company_name_at_submission,"issue_date":issue_date, **contacts})

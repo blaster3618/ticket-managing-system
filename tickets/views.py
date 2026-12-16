@@ -26,13 +26,21 @@ from .workflow import create_ticket, save_component, claim_ticket, update_ticket
 def ticket_list(request):
     from .queries import filtered_tickets,FILTER_KEYS
     filters={key:request.GET.get(key,"") for key in FILTER_KEYS}
+    per_page = request.user.cases_per_page
+    data = request.POST if request.method == "POST" else request.GET
+    size = data.get("per_page", "")
+    if size.isdecimal() and len(size) <= 3 and 1 <= int(size) <= 500:
+        per_page = int(size)
+    if request.method == "POST":
+        if per_page != request.user.cases_per_page:
+            User.objects.filter(pk=request.user.pk).update(cases_per_page=per_page)
+        query = {key: value for key, value in filters.items() if value}
+        return redirect(reverse(request.resolver_match.view_name, query=query))
+
     tickets=filtered_tickets(request.user,filters,organisation_table=True)
     from .forms import CreatedDateFilterForm
     date_filters = CreatedDateFilterForm(filters)
     date_filters.is_valid()
-    try: per_page = int(request.GET.get("per_page", "30"))
-    except (ValueError, TypeError): per_page = 30
-    if not 1 <= per_page <= 500: per_page = 30
     page=Paginator(tickets,per_page).get_page(request.GET.get("page"))
     if not is_support(request.user): tickets = tickets.filter(requester=request.user)
     metrics=tickets.filter(archived_at__isnull=True).aggregate(active=Count("id",filter=~Q(status__in=["closed","closed_without_response"])),needs_response=Count("id",filter=Q(status="pending_support")),unassigned=Count("id",filter=~Q(status__in=["closed","closed_without_response"]) & Q(owner__isnull=True)),waiting=Count("id",filter=Q(status="pending_customer")),completed=Count("id",filter=Q(status__in=["closed","closed_without_response"])))
@@ -53,8 +61,7 @@ def ticket_list(request):
     advanced=[{"name":"status","label":"Status","options":Ticket.Status.choices,"selected":filters["status"]}]
     companies = Company.objects.all() if is_support(request.user) else Company.objects.filter(Q(pk__in=request.user.support_companies()) | Q(ticket__requester=request.user)).distinct()
     entities = Entity.objects.all() if is_support(request.user) else Entity.objects.filter(Q(company__in=request.user.support_companies()) | Q(tickets__requester=request.user)).distinct()
-    company_options = [(f"group:{item.pk}", item.name) for item in companies.order_by("name")]
-    company_options += [(str(item.pk), f"{item.company.name} — {item.name}") for item in entities.select_related("company")]
+    company_options = [(str(item.pk), f"{item.company.name} — {item.name}") for item in entities.select_related("company")]
     advanced.append({"name":"entity","label":"Company","options":company_options,"selected":filters["entity"]})
     advanced.append({"name":"company","label":"Group","options":[(str(item.pk),item.name) for item in companies.order_by("name")],"selected":filters["company"]})
     if is_support(request.user):
@@ -95,7 +102,7 @@ def ticket_create(request):
         companies = []
         for company in (Company.objects.order_by("name", "pk") if support else user.support_companies()).prefetch_related("entities"):
             entities = list(company.entities.all())
-            companies.append({"id": company.pk, "name": company.name, "entities": [{"id": item.pk, "name": item.name} for item in entities if item.active]})
+            companies.append({"id": company.pk, "name": company.name, "entities": [{"id": item.pk, "name": item.name, "parent": item.is_parent} for item in entities if item.active]})
         requester_details[str(user.pk)] = {"name": user.get_full_name() or user.username, "company_id": user.company_id, "companies": companies, **{field:getattr(user,field) for field in ["email","phone","position","department"]}}
     return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "upload_policy":effective_policy(), "requester_details": requester_details})
 

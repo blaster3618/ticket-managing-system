@@ -5,10 +5,11 @@
 <style>
 :root{font-family:Segoe UI,Arial,sans-serif;color:#173041;background:#f3f6f8;color-scheme:light}*{box-sizing:border-box}body{max-width:960px;margin:auto;padding:28px 18px;line-height:1.6}main{background:white;border:1px solid #dce3e8;border-radius:8px;padding:28px 36px}h1{line-height:1.2}h2{margin-top:30px;padding-top:22px;border-top:1px solid #dce3e8}a{color:#0a6088;text-underline-offset:3px}nav{display:flex;gap:16px;flex-wrap:wrap}code{font-family:Consolas,monospace;font-size:.9em;overflow-wrap:anywhere}pre{padding:12px;background:#eef3f6;white-space:pre-wrap;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}th,td{padding:10px;border:1px solid #dce3e8;text-align:left;vertical-align:top}li{margin:7px 0}.note{color:#526877;font-size:.9em}@media(max-width:650px){body{padding:10px}main{padding:20px 15px}table{font-size:.9em}}@media print{body{background:white;padding:0}main{border:0;padding:0}nav{display:none}h2{break-after:avoid}tr,pre{break-inside:avoid}}
 </style></head><body><main>
-<p class="note">Aureus Support · Handover guide · 1 December 2026</p>
+<p class="note">Aureus Support Portal · Handover guide</p>
 <h1>Start, set up and maintain</h1>
 <p>One computer runs the portal. Everyone else connects through a browser. Keep that computer awake while the portal is needed.</p>
 <nav aria-label="Guide sections"><a href="#handover">Handover</a><a href="#start">Start</a><a href="#new-host">New computer</a><a href="#maintenance">Maintenance</a><a href="#help">Help</a></nav>
+<p>Open a role guide for <a href="docs/customer.md">customers</a>, <a href="docs/support.md">support staff</a>, <a href="docs/administrator.md">administrators</a> or <a href="docs/developer.md">developers</a>. For a first installation, start with <a href="#new-host">new computer setup</a>.</p>
 
 <h2 id="handover">Before taking over</h2>
 <p>Agree who owns daily operation, administrator access, technical maintenance and backup recovery. One person may fill several roles. Record their names and contact details in your private handover record.</p>
@@ -20,7 +21,7 @@
 </ol>
 <p>The <a href="docs/maintenance.html#handover">operator handover checklist</a> names the files and recovery information to retain. This page covers everyday operation; the <a href="docs/maintenance.html">maintenance reference</a> contains commands.</p>
 
-<h2 id="start">Start on this Windows PC</h2>
+<h2 id="start">Start an existing native Windows installation</h2>
 <ol>
 <li>Double-click <strong>start-local.bat</strong> in this folder. Docker is not needed.</li>
 <li>Open <a href="http://127.0.0.1:8080/">http://127.0.0.1:8080/</a> and sign in with your existing account.</li>
@@ -28,7 +29,7 @@
 </ol>
 <p><strong>Another device:</strong> connect to the same trusted network and use the LAN address printed by the launcher. Do not use <code>127.0.0.1</code> on the other device. The batch launcher enables LAN access. Restart it after changing networks; check the host's private-network firewall if another device cannot connect.</p>
 <p>The existing Windows setup includes its own Python and PostgreSQL runtime. The launcher checks configuration and pending migrations, then starts the portal, a combined email/deadline worker and scheduled backups. Email sending stays idle until configured and enabled. A clean source copy does not include this native runtime; use the Docker setup below on a new computer.</p>
-<p><strong>Administrator setup:</strong> open <a href="http://127.0.0.1:8080/admin/">Administration</a> on the host, or add <code>/admin/</code> to its LAN address. Add groups/photos and their companies, then users with username, first name, group, email and role. Login credentials are automatically queued to the user's registered email; the user must change the temporary password at first login. If email is unavailable, share the password shown on the confirmation page securely. Use <strong>Settings &rarr; Customer groups</strong> to change a customer's assigned group. Customers can view their group in Profile; only administrators can change it. Existing cases keep their recorded group and company. Review upload limits and case lifecycle settings in the portal. Administrators configure the sending mailbox in <strong>Settings → Email</strong>; saved changes apply without restarting.</p>
+<p><strong>Administrator setup:</strong> open <a href="http://127.0.0.1:8080/admin/">Administration</a> on the host, or add <code>/admin/</code> to its LAN address. Create a group and save it to see its active parent in Companies. Rename the parent if needed and add any subsidiaries. Then add users with a username, first name, group, email and role. Login credentials are automatically queued to the user's registered email; the user must change the temporary password at first login. If email is unavailable, share the password shown on the confirmation page securely. Use <strong>Settings &rarr; Customer groups</strong> to change a customer's assigned group. Customers can view their group in Profile; only administrators can change it. Existing cases keep their recorded group and company. Review upload limits and case lifecycle settings in the portal. Administrators configure the sending mailbox in <strong>Settings → Email</strong>; saved changes apply without restarting.</p>
 <p><strong>Account details:</strong> signed-in users update their profile in Settings without entering the current password. New passwords need at least eight characters, with any combination allowed. Use <strong>Activate My Account</strong> to verify the account's current address. Email changes require the <strong>Verify New Email</strong> button sent to the new address and send alerts to the previous address. See <a href="docs/maintenance.html#accounts">account administration</a>.</p>
 <p><strong>Email format:</strong> outgoing messages use the Aureus logo and a consistent layout, with a relevant portal action button for account access, password reset, verification or case updates. A plain-text alternative retains usable links for mail readers that do not display HTML.</p>
 

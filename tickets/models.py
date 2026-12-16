@@ -38,8 +38,8 @@ class Ticket(models.Model):
         CLOSED_WITHOUT_RESPONSE = "closed_without_response", "Closed without response"
     requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="requested_tickets")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_tickets")
-    company = models.ForeignKey("accounts.Company", null=True, blank=True, on_delete=models.SET_NULL)
-    entity = models.ForeignKey("accounts.Entity", null=True, blank=True, on_delete=models.PROTECT, related_name="tickets")
+    company = models.ForeignKey("accounts.Company", on_delete=models.PROTECT)
+    entity = models.ForeignKey("accounts.Entity", on_delete=models.PROTECT, related_name="tickets")
     entity_name_at_submission = models.CharField(max_length=200, blank=True)
     requester_name_at_submission = models.CharField(max_length=301)
     company_name_at_submission = models.CharField(max_length=200)

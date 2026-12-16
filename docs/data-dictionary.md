@@ -1,6 +1,6 @@
 # Support reporting data dictionary: schema v7
 
-The portal calls the parent organisation a **Group** and each sub-organisation a **Company**. Existing database identifiers, URLs, CSV filenames and schema-v7 column names remain unchanged: `company`, `company_id`, `company_name_at_submission` and the `companies` dataset refer to groups; `entity`, `entity_id` and `entity_name_at_submission` refer to companies. Business groups are separate from authentication role groups.
+A **Group** is the customer organisation. Its **Companies** include one active parent and any subsidiaries. In the database and schema-v7 CSV files, `company`, `company_id`, `company_name_at_submission` and the `companies` dataset refer to groups. The fields `entity`, `entity_id` and `entity_name_at_submission` refer to companies. Business groups are separate from authentication role groups.
 
 ## Classification
 
@@ -32,7 +32,9 @@ Leading `=`, `+`, `-`, `@` (including after whitespace), or a leading tab/newlin
 
 Apply the same queue filters when downloading related datasets. Ticket IDs are materialized once per download; each child export is restricted to that selection and lookup exports include only referenced records. Each HTTP download is independent: concurrent edits between downloads may change selection or rows. For a point-in-time analysis, export during a quiet period or use a future read-only snapshot connection. `duplicate_of_id` can refer outside the current selection; export all cases if you need the original row. User IDs reference provisioned accounts; no user credential dataset is exported.
 
-`entity_id` references the configured company selected at submission; there is no separate company lookup export. Use `entity_name_at_submission` for its submitted name even after the company is renamed. When the group itself is selected, `entity_id` is empty and `entity_name_at_submission` stores the group name at submission. Legacy cases without a company keep both fields empty; human-readable pages and notifications then display `company_name_at_submission` as the company name. The customer's assigned group is fixed during case creation; they select the group itself or one of its active companies. Support staff can select any group when creating a case on behalf of a customer. Group access includes case summaries, but does not grant conversation access to another customer's case. Case selection does not change the requester's profile.
+Each ticket has a group and a company within that group, including cases for the parent itself. There is no separate company lookup export. Use `entity_id` for the link and `entity_name_at_submission` for the submitted name. Older cases without a company link now reference their group's parent. The migration leaves the original labels intact. When the submitted company name is empty, use `company_name_at_submission` for display.
+
+Customers can select active companies in their assigned group. Support staff can select any group when submitting on behalf of a customer. A group assignment allows summary access but does not grant access to another customer's conversation. Choosing a group for a case leaves the requester's profile unchanged.
 
 ## Metrics
 
@@ -53,11 +55,11 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 | reference | text | No | Human-readable TKT ticket reference. |
 | requester_id | integer | No | Account that owns the request. |
 | created_by_id | integer | No | Account that entered the initial case; may be staff acting on behalf. |
-| company_id | integer | Yes | Group recorded at submission; null after group deletion. The group-name snapshot is retained. |
+| company_id | integer | No | Protected group reference. The group name at submission is stored separately. |
 | requester_name_at_submission | text | No | Requester display-name snapshot. |
 | company_name_at_submission | text | No | Group-name snapshot. |
-| entity_id | integer | Yes | Company selected at submission; blank when the group itself was selected or on legacy cases without a company. Referenced companies cannot be deleted. |
-| entity_name_at_submission | text | Yes | Selected company-name snapshot, or the group name when the group itself is selected; retained after renames. Blank on legacy cases without a company. |
+| entity_id | integer | No | Protected company reference within the recorded group, including the parent company. |
+| entity_name_at_submission | text | Yes | Submitted company name, retained after renames. May be blank on older cases linked to the parent during migration. |
 | subject | text | No | Short issue summary. |
 | category_id | integer | Yes | Independent category lookup; blank on older unclassified cases. |
 | component_id | integer | Yes | Functional Module lookup; null when the choice is deleted. |
@@ -193,9 +195,11 @@ Upload defaults are stored in `tickets_uploadpolicy` (singleton ID 1): `allowed_
 
 The requester name can be entered when a ticket is created. Requester and group submission labels can be edited through **Edit details**. The `requester_id` and `company_id` remain linked to the selected customer account and case group; label edits do not change access or the account. Case contact details are copied from the requester profile at submission unless entered explicitly, and later case edits do not change the account profile. Contact details are not in the CSV schema; use the protected application data for case-level contacts.
 
-The support queue's Group column displays and sorts by the linked group's current name, falling back to the saved case group label if the group was deleted. Search matches both current and saved group names. The account-owner section shows the requester's current group; case contacts and historical exports retain their saved labels. The Company column displays the submitted company name, or the saved group name for a case concerning the group itself.
+The support queue's Group column displays and sorts by the linked group's current name. Search matches both current and saved group names. The account-owner section shows the requester's current group. Case contacts and historical exports retain their saved labels. The Company column displays the submitted company name, falling back to the saved group name when the original company label is blank.
 
 ## Activity log and settings
+
+Changing **entries per page** below the case list saves the preferred size in `accounts_user.cases_per_page` for that account across queues and devices. The default is 30, with a range of 1 to 500. A link with a `per_page` parameter overrides the size for that view without changing the saved preference.
 
 Settings groups personal preferences, system configuration, communications, audit/reports and administration. Categories, functional modules, session timeout, case lifecycle and upload/storage policies share the System configuration section. Existing permissions still govern each item.
 

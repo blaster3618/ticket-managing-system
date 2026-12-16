@@ -9,9 +9,9 @@
     const selectedCompany = person()?.companies.find(item => String(item.id) === company.value);
     const selected = reset ? '' : entity.value;
     const options = selectedCompany?.entities || [];
-    entity.replaceChildren(new Option(selectedCompany?.name || 'Select a group first', ''), ...options.map(item => new Option(item.name, String(item.id))));
-    entity.value = options.some(item => String(item.id) === selected) ? selected : '';
-    entity.required = false;
+    entity.replaceChildren(...(options.length ? [] : [new Option('Select a group first', '')]), ...options.map(item => new Option(item.name, String(item.id))));
+    entity.value = options.some(item => String(item.id) === selected) ? selected : String(options.find(item => item.parent)?.id ?? '');
+    entity.required = true;
     document.getElementById('case-entity-field').hidden = false;
   };
   const updateCompany = (reset = false) => {

@@ -1,52 +1,75 @@
-# Ticket Support System
+# Aureus Support Portal
 
-A Django 5.2 and PostgreSQL portal for customer support. Customers submit cases and review proposed solutions. Support teams manage queues, hand over cases and keep internal notes separate from public replies.
+Use the portal to report a problem, follow the conversation with support and confirm a solution. Support teams can assign cases, keep private notes and track unanswered requests.
 
-## Start the portal
+## Have a portal address already?
 
-For a new installation, use Docker with Linux containers and Compose. Start Docker, then run the launcher from the project folder. The first run needs internet access.
+Open the address your administrator gave you in a browser. Sign in with your username and temporary password, then choose a new password when prompted. You can use a computer, tablet or phone. Only the computer hosting the portal needs to run the software.
 
-| Installation | Start | Stop |
-| --- | --- | --- |
-| Docker on Windows | Double-click `start-portable.bat` | `docker compose down` |
-| Docker on macOS or Linux | `sh ./start-portable.sh` | `docker compose down` |
-| Existing Windows installation with a configured native runtime | Double-click `start-local.bat` | Press Ctrl+C in the launcher |
+| I want to… | Start here |
+| --- | --- |
+| Submit a case, attach a file or respond to a solution | [Customer guide](docs/customer.md) |
+| Manage a queue, reply, hand over a case or export a conversation | [Support guide](docs/support.md) |
+| Set up groups, users, email, policies and backups | [Administrator guide](docs/administrator.md) |
+| Run tests, check migrations or release an update | [Developer guide](docs/developer.md) |
 
-After the Docker launcher finishes, create the first administrator **only for an empty database**.
+## Set up a new portal
+
+These steps start an **empty installation on a trusted local network**. The host must stay on while people use the portal. This setup uses HTTP. Arrange HTTPS before allowing public access.
+
+**Moving or upgrading a portal with existing cases?** Start with [maintenance and recovery](docs/maintenance.html#updates). Copying the project folder alone leaves the database and attachments behind. Two copies on the same Docker engine share the default project volumes.
+
+### 1. Prepare the host
+
+1. Install Docker with Linux containers and Docker Compose on [Windows](https://docs.docker.com/desktop/setup/install/windows-install/), [macOS](https://docs.docker.com/desktop/setup/install/mac-install/) or [Linux](https://docs.docker.com/engine/install/). Start Docker. The first setup needs internet access.
+2. On [GitHub](https://github.com/blaster3618/ticket-managing-system), choose **Code → Download ZIP** and extract it, or clone the repository. Open a terminal in the folder containing `compose.yaml`.
+3. Run both checks. Wait until the first shows a running server and the second prints a version.
+
+```sh
+docker info
+docker compose version
+```
+
+### 2. Start the portal
+
+Use the launcher first. It prepares the private configuration and backup keys, builds the application and starts the database and portal.
+
+| Host | What to run from the project folder |
+| --- | --- |
+| Windows | Double-click `start-portable.bat` |
+| macOS or Linux | Run `sh ./start-portable.sh` |
+
+Wait for the launcher to print the portal address. Run `docker compose ps` to check that `app` and `db` are healthy.
+
+### 3. Create the first administrator
+
+Run this **once, on an empty installation**, and follow the prompts. Keep the credentials private.
 
 ```sh
 docker compose exec app python manage.py createsuperuser
 ```
 
-Open the [portal](http://127.0.0.1:8080/) or [Administration](http://127.0.0.1:8080/admin/) on the host. The launchers support LAN access. For local-only access on a configured native Windows installation, run `powershell -File .\start-local.ps1` without `-Lan`.
+Open [Administration](http://127.0.0.1:8080/admin/) on the host and sign in. Follow the [administrator checklist](docs/administrator.md) to create a group, configure email and add a staff member and customer.
 
-**Moving an existing installation?** Native Windows and Docker use separate storage. Copying the repository does not transfer cases or attachments. Two copies using the default Compose project on the same Docker engine share volumes. Follow the [maintenance guide](docs/maintenance.html) before moving or upgrading. Avoid `docker compose down --volumes` because it deletes stored data.
+### 4. Check access and send a first case
 
-## Set up the team
+- **On the host**, open [the portal](http://127.0.0.1:8080/).
+- **On another device**, join the same network and use the **Same-network devices** address printed by the launcher. `127.0.0.1` always points to the device you are using. If the host address changes, rerun the launcher and share the new address.
+- Sign in as a test customer, select **New case** and submit a harmless example. Have the staff member claim it and propose a solution. Confirm it as the customer and check **Closed**. Use test mailboxes if email is enabled.
 
-1. In Administration, create customer groups and companies, then add users and assign roles. New users must change their temporary password at first sign-in.
-2. In **Settings → Email**, configure the mailbox for onboarding, password recovery and case correspondence. If email is unavailable, securely share the temporary password shown when creating an account.
-3. Review upload limits, permitted file types and the deadline for confirming a proposed solution. Administrators can review changes under **Settings → Audit & reports → Activity log**.
+## Stop, restart and keep your data
 
-## Work a case
+Run `docker compose down` in the project folder to stop. Run the same launcher to restart. **Do not add `--volumes`**. It deletes stored data. Keep `.portable` private, store the matching `backup-identity.txt` separately and copy successful backups off the host.
 
-- **Customers** describe the scenario, expected result and actual result. They can open their own cases. Seeing another customer's row in a company queue does not grant access to its conversation or files.
-- **Support staff** claim cases, set classifications, add internal notes and hand work to another owner. A public reply must request a customer response or propose a solution.
-- **Customers** can confirm a solution to close the case or reply to return it to **Awaiting support**. A configured deadline can close unanswered proposals. Closed cases are final.
-- **Attachments** go with a new case, reply or internal note. A failed upload can be retried without resending the message.
+An **existing native Windows installation** with its own configured runtime uses `start-local.bat` and stops with Ctrl+C. A fresh download does not contain that runtime. Docker and native installations have separate data stores.
 
-See the [case lifecycle](docs/case-lifecycle.md) for transitions and deadlines and the [data dictionary](docs/data-dictionary.md) for reporting fields and audit records.
+## If setup stops
 
-## Maintenance and development
+| What you see | What to check |
+| --- | --- |
+| Docker cannot connect to the engine | Start Docker, select Linux containers on Windows and wait for `docker info` to show the server. Rerun the launcher. |
+| The portal works only on the host | Check the printed network address, both devices' network and the host's private-network firewall rule for the portal port. |
+| Setup reports a missing backup identity | Stop and locate the original private key. A newly generated key cannot decrypt previous backups. |
+| The app does not become healthy | Run `docker compose ps` and `docker compose logs --tail 50 app`. Remove sensitive details before sharing logs. |
 
-Open [START-HERE.html](START-HERE.html) locally for setup and handover instructions. The [maintenance guide](docs/maintenance.html) covers backups, recovery keys, updates, restores, email and troubleshooting. Keep runtime settings, credentials, backups and private attachments out of Git.
-
-For isolated checks, use Python 3.12 in an activated virtual environment. The test settings use in-memory SQLite and disable portal mail.
-
-```sh
-python -m pip install -r requirements.txt
-python manage.py check --settings=config.test_settings
-python manage.py test accounts tickets mail_integration --settings=config.test_settings
-```
-
-Use a separate PostgreSQL test database to verify PostgreSQL-specific behavior before deployment.
+For offline handover, open [START-HERE.html](START-HERE.html) and [docs/maintenance.html](docs/maintenance.html) in a browser from the extracted folder. They cover startup problems, backup, restore and updates. See also the [case lifecycle](docs/case-lifecycle.md) and [reporting data dictionary](docs/data-dictionary.md).

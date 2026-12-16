@@ -1,0 +1,109 @@
+# Developer guide
+
+[First installation](../README.md) · [Administration](administrator.md) · [Case lifecycle](case-lifecycle.md) · [Reporting fields](data-dictionary.md)
+
+## Prepare a clean checkout
+
+Use Python 3.12 and a separate checkout. Keep local credentials, Docker keys, runtime folders, logs, uploads, test databases and backup archives outside version control. Do not copy a running installation's `.local` or `.portable` into a development checkout.
+
+```sh
+git clone https://github.com/blaster3618/ticket-managing-system.git
+cd ticket-managing-system
+```
+
+On Windows, open PowerShell in the checkout.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+On macOS or Linux, use a shell in the checkout.
+
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+```
+
+Install dependencies and run the isolated checks from the directory containing `manage.py`.
+
+```sh
+python -m pip install -r requirements.txt
+python manage.py check --settings=config.test_settings
+python manage.py makemigrations --check --dry-run --settings=config.test_settings
+python manage.py test accounts tickets mail_integration --settings=config.test_settings
+python -m unittest scripts.test_local_runtime scripts.test_portable scripts.test_recovery config.test_pilot
+```
+
+The Django test settings use in-memory SQLite, fast password hashing and disabled email. PostgreSQL-specific tests are skipped. Runtime checks also skip platform-specific tests on other operating systems. With Node.js and Docker Compose installed, run the browser-script tests and validate Compose.
+
+```sh
+node --test scripts/attachments.test.cjs scripts/session-idle.test.cjs scripts/sidebar.test.cjs
+docker compose config --quiet
+```
+
+## Run a PostgreSQL integration test
+
+Use an isolated PostgreSQL server with a development role that can create test databases. Create a database owned by that role, for example `aureus_dev`. Set these environment variables only in the development shell, using your own credentials.
+
+| Variable | Development value |
+| --- | --- |
+| `PGHOST`, `PGPORT` | Development host and port, for example `127.0.0.1` and `5432` |
+| `PGDATABASE`, `PGUSER`, `PGPASSWORD` | Development database, role and private password |
+| `DJANGO_SECRET_KEY` | A fresh random development secret |
+| `PRIVATE_ATTACHMENT_ROOT` | An empty private directory dedicated to this checkout |
+| `PORTAL_MAIL_ENABLED` | `0`. Use a clean checkout without saved mail settings. |
+
+Verify that `test_aureus_dev` is unused. Django creates and removes the test database. Stop and investigate if asked to delete an existing database.
+
+```sh
+python manage.py test accounts tickets mail_integration --settings=config.pilot
+```
+
+For local browser work, point the shell at the empty development database and set `DJANGO_DEBUG=1`. Use `config.settings` with this loopback-only server.
+
+```sh
+python manage.py migrate --settings=config.settings
+python manage.py createsuperuser --settings=config.settings
+python manage.py runserver 127.0.0.1:8000 --settings=config.settings
+```
+
+Open [local administration](http://127.0.0.1:8000/admin/) and create test accounts. The development server alone does not run mail, deadlines or backups. Test those with the [portable launcher](../README.md#2-start-the-portal) on an isolated Docker engine. A second folder can share the same Compose volumes as the first.
+
+## Where to make changes
+
+| Location | Responsibility |
+| --- | --- |
+| `accounts/` | Identity, roles, customer groups, companies and account preferences |
+| `tickets/forms.py`, `queries.py`, `workflow.py` and `views.py` | Input validation, visibility, case transitions and HTTP actions |
+| `templates/` and `static/` | Portal pages and browser behaviour |
+| `mail_integration/` | Mail configuration, queue, delivery, inbound review and Sent copies |
+| `config/`, `deploy/` and `scripts/` | Django settings, portable setup, worker supervision, backups and restore |
+
+In the database, `accounts.Company` represents a **Group** and `accounts.Entity` represents a **Company**. A case's `company_id` is its group, and `entity_id` must belong to that group. Preserve submitted labels when changing relationships. Group summaries, conversation access, attachment access and reporting permissions are separate checks.
+
+## Upgrade an existing database
+
+Before upgrading from `66f3d91`, review the following read-only queries against a restored copy. They find cases with no group, conflicting company names and existing rows that could become a parent.
+
+```sql
+SELECT id FROM tickets_ticket WHERE company_id IS NULL;
+
+SELECT company_id, upper(trim(name)) AS company_key, count(*)
+FROM accounts_entity
+GROUP BY company_id, upper(trim(name))
+HAVING count(*) > 1;
+
+SELECT g.id AS group_id, e.id AS company_id, e.name, e.active
+FROM accounts_company AS g
+JOIN accounts_entity AS e ON e.company_id = g.id
+WHERE upper(trim(e.name)) = upper(trim(g.name));
+```
+
+1. Resolve any missing group from verified case history. Review duplicates with the data owner. Check padded names and inactive matches in the third query. A case-insensitive match to the trimmed group name becomes active as the parent. Extra spaces in an existing company name can block creation. Never discard a case to pass a migration.
+2. On the restored copy, run `python manage.py migrate --plan`, then `python manage.py migrate --noinput` and `python manage.py check` with the correct environment. Apply all pending migrations through Django.
+3. `accounts.0016` creates or reuses a parent for each group, adds uniqueness and parent protection, and installs PostgreSQL triggers. `tickets.0030` links missing company IDs to the group's parent and requires both keys. `accounts.0017` saves each user's page size, initially 30, with a range of 1–500.
+4. Compare case and attachment counts, existing company links, submitted labels, permissions and mail configuration with the pre-upgrade copy. Test that the parent appears once, can be renamed independently and cannot be deleted. Confirm that another group's company is rejected. Test page size after signing out and with a second account.
+5. For the actual upgrade, use the [maintenance procedure](maintenance.html#updates). Stop writers, take a final encrypted backup and preserve the corresponding key, configuration and code revision. Docker applies migrations at startup. An existing native Windows installation requires manual migration before restart.
+
+**Rollback.** Stop writes. Restore the matching pre-upgrade backup and application revision in isolation. Verify access, attachments and mail settings before switching back. Reversing schema migrations alone leaves backfilled links and parent rows behind. Reconcile any work created after the backup before resuming service.

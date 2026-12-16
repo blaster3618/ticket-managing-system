@@ -60,9 +60,9 @@ class CaseEntityTests(TestCase):
         self.b.active = False
         self.b.save()
         form = TicketForm(actor=self.customer)
-        self.assertEqual(set(form.fields["entity"].queryset), {self.a})
+        self.assertEqual(set(form.fields["entity"].queryset), {self.a, self.company.entities.get(is_parent=True)})
         self.assertEqual(set(form.fields["company"].queryset), {self.company})
-        self.assertEqual(form.fields["entity"].empty_label, self.company.name)
+        self.assertIsNone(form.fields["entity"].empty_label)
         self.assertEqual(self.create(entity=self.a).entity, self.a)
 
     def test_workflow_rejects_foreign_groups_and_mismatched_or_inactive_companies(self):
@@ -85,25 +85,25 @@ class CaseEntityTests(TestCase):
         form = TicketForm(self.data(requester=self.customer.pk, company=self.other_company.pk), actor=self.staff)
         self.assertTrue(form.is_valid(), form.errors)
         self.assertIsNone(form.cleaned_data["entity"])
-        self.assertEqual(form.fields["entity"].empty_label, self.other_company.name)
+        self.assertIsNone(form.fields["entity"].empty_label)
         ticket = self.create(actor=self.staff, company=self.other_company)
-        self.assertIsNone(ticket.entity)
+        self.assertTrue(ticket.entity.is_parent)
         self.assertEqual(ticket.entity_name_at_submission, self.other_company.name)
 
     def test_all_inactive_companies_still_allow_group_self_cases(self):
-        self.company.entities.update(active=False)
+        self.company.entities.filter(is_parent=False).update(active=False)
         form = TicketForm(self.data(company=self.company.pk), actor=self.customer)
         self.assertTrue(form.is_valid(), form.errors)
-        self.assertFalse(form.fields["entity"].queryset.exists())
+        self.assertTrue(form.fields["entity"].queryset.get().is_parent)
         ticket = self.create()
-        self.assertIsNone(ticket.entity)
+        self.assertTrue(ticket.entity.is_parent)
         self.assertEqual(ticket.entity_name, self.company.name)
 
     def test_group_without_companies_allows_group_self_creation(self):
         form = TicketForm(self.data(requester=self.customer.pk, company=self.company_only.pk), actor=self.staff)
         self.assertTrue(form.is_valid(), form.errors)
         ticket = self.create(actor=self.staff, company=self.company_only)
-        self.assertIsNone(ticket.entity)
+        self.assertTrue(ticket.entity.is_parent)
         self.assertEqual(ticket.entity_name, self.company_only.name)
 
     def test_post_validates_group_and_company_for_customer_staff_and_admin(self):
@@ -206,7 +206,7 @@ class CaseEntityTests(TestCase):
             self.assertEqual({item["id"] for item in details["companies"]}, expected)
             self.assertEqual(set(response.context["form"].fields["company"].queryset.values_list("pk", flat=True)), expected)
             primary = next(item for item in details["companies"] if item["id"] == self.company.pk)
-            self.assertEqual({item["id"] for item in primary["entities"]}, {self.a.pk})
+            self.assertEqual({item["id"] for item in primary["entities"]}, {self.a.pk, self.company.entities.get(is_parent=True).pk})
             self.assertContains(response, 'id="id_company"')
             self.assertNotContains(response, 'id="id_company_name"')
             form = response.context["form"]
@@ -289,7 +289,7 @@ class CaseEntityTests(TestCase):
         ticket.refresh_from_db()
         self.assertEqual(ticket.company_id, self.company.pk)
         self.assertEqual(ticket.company_name_at_submission, original_name)
-        self.assertIsNone(ticket.entity_id)
+        self.assertTrue(ticket.entity.is_parent)
         self.assertEqual(ticket.entity_name_at_submission, original_name)
         self.assertEqual(ticket.entity_name, original_name)
         self.assertEqual(list(filtered_tickets(self.customer, {"entity": f"group:{self.company.pk}"})), [ticket])
@@ -300,6 +300,6 @@ class CaseEntityTests(TestCase):
         rows = list(csv.DictReader(StringIO(b"".join(response.streaming_content).decode("utf-8-sig"))))
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["company_id"], str(self.company.pk))
-        self.assertEqual(rows[0]["entity_id"], "")
+        self.assertEqual(rows[0]["entity_id"], str(ticket.entity_id))
         self.assertEqual(rows[0]["entity_name_at_submission"], original_name)
         self.assertEqual(rows[0]["schema_version"], "7")

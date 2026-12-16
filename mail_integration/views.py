@@ -28,7 +28,7 @@ class ReviewForm(forms.Form):
     company = forms.ModelChoiceField(queryset=Company.objects.none(), required=False, label='Group',
         help_text='Choose a group for a new case. Existing cases keep their saved group and company.')
     entity = forms.ModelChoiceField(queryset=Entity.objects.none(), required=False, label='Company requiring support',
-        help_text='Choose the group itself or an active company within it.')
+        help_text='The parent company is selected by default.')
     body = forms.CharField(widget=forms.Textarea, max_length=10000, label='Message to add')
     omit_files = forms.BooleanField(required=False, label='Accept without attachments (handle the original files in the mailbox)')
     confirmed = forms.BooleanField(label='I verified the sender and their right to access this customer’s case.')
@@ -55,7 +55,8 @@ class ReviewForm(forms.Form):
                 company = None
             if company:
                 self.fields['entity'].queryset = company.entities.filter(active=True)
-                self.fields['entity'].empty_label = company.name
+                self.fields['entity'].empty_label = None
+                self.initial["entity"] = company.entities.get(is_parent=True).pk
 
 
 @login_required
@@ -165,7 +166,7 @@ def review_email(request, mail_id):
         for company in Company.objects.order_by('name', 'pk').prefetch_related('entities'):
             entities = list(company.entities.all())
             companies.append({'id': company.pk, 'name': company.name,
-                'entities': [{'id': entity.pk, 'name': entity.name} for entity in entities if entity.active]})
+                'entities': [{'id': entity.pk, 'name': entity.name, 'parent': entity.is_parent} for entity in entities if entity.active]})
         company_options[str(customer.pk)] = {'default_company': customer.company_id, 'companies': companies}
     return render(request, 'mail_integration/review.html', {
         'mail':row, 'form':form, 'filenames':filenames, 'company_options':company_options,

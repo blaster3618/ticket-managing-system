@@ -49,19 +49,17 @@ class InboundEntityTests(TestCase):
     def test_review_options_contain_all_groups_and_active_entities(self):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(list(response.context['form'].fields['entity'].queryset),
+        self.assertEqual(list(response.context['form'].fields['entity'].queryset.filter(is_parent=False)),
             [self.first, self.second])
-        self.assertIsNone(response.context['form']['entity'].value())
+        self.assertEqual(response.context['form']['entity'].value(), self.company.entities.get(is_parent=True).pk)
         options = response.context['company_options'][str(self.customer.pk)]
         self.assertEqual(options['default_company'], self.company.pk)
         companies = {company['id']: company for company in options['companies']}
         self.assertSetEqual(set(companies), {self.company.pk, self.additional_company.pk, self.foreign.company.pk})
-        self.assertEqual(companies[self.company.pk]['entities'], [
-            {'id': self.first.pk, 'name': self.first.name}, {'id': self.second.pk, 'name': self.second.name}])
-        self.assertEqual(companies[self.additional_company.pk]['entities'], [
-            {'id': self.additional_entity.pk, 'name': self.additional_entity.name}])
-        self.assertEqual(companies[self.foreign.company.pk]['entities'], [
-            {'id': self.foreign.pk, 'name': self.foreign.name}])
+        for group in (self.company, self.additional_company, self.foreign.company):
+            choices = companies[group.pk]['entities']
+            self.assertEqual([item['id'] for item in choices if item['parent']], [group.entities.get(is_parent=True).pk])
+            self.assertCountEqual([item['id'] for item in choices], group.entities.filter(active=True).values_list('pk', flat=True))
         self.assertNotIn(str(self.reviewer.pk), response.context['company_options'])
         self.assertContains(response, 'review-entity.js')
 
@@ -111,7 +109,7 @@ class InboundEntityTests(TestCase):
         response = self.submit(company=self.company.pk)
         self.assertEqual(response.status_code, 302)
         self.row.refresh_from_db()
-        self.assertIsNone(self.row.ticket.entity)
+        self.assertTrue(self.row.ticket.entity.is_parent)
         self.assertEqual(self.row.ticket.entity_name_at_submission, self.company.name)
         self.assertEqual(self.row.ticket.company, self.company)
 
@@ -137,31 +135,31 @@ class InboundEntityTests(TestCase):
         self.second.active = False
         self.second.save(update_fields=['active'])
         response = self.client.get(self.url)
-        self.assertIsNone(response.context['form']['entity'].value())
+        self.assertEqual(response.context['form']['entity'].value(), self.company.entities.get(is_parent=True).pk)
         self.assertEqual(self.submit(company=self.company.pk).status_code, 302)
         self.row.refresh_from_db()
-        self.assertIsNone(self.row.ticket.entity)
+        self.assertTrue(self.row.ticket.entity.is_parent)
         self.assertEqual(self.row.ticket.entity_name_at_submission, self.company.name)
 
     def test_company_without_entities_allows_group_self_case(self):
         company = Company.objects.create(name='Company only')
         self.assertEqual(self.submit(company=company.pk).status_code, 302)
         self.row.refresh_from_db()
-        self.assertIsNone(self.row.ticket.entity)
+        self.assertTrue(self.row.ticket.entity.is_parent)
         self.assertEqual(self.row.ticket.company, company)
         self.assertEqual(self.row.ticket.entity_name_at_submission, company.name)
 
     def test_only_inactive_entities_still_allow_group_self_case(self):
-        self.company.entities.update(active=False)
+        self.company.entities.filter(is_parent=False).update(active=False)
         response = self.submit(company=self.company.pk)
         self.assertEqual(response.status_code, 302)
         self.row.refresh_from_db()
-        self.assertIsNone(self.row.ticket.entity)
+        self.assertTrue(self.row.ticket.entity.is_parent)
         self.assertEqual(self.row.ticket.entity_name_at_submission, self.company.name)
         options_response = self.client.get(self.url)
         options = options_response.context['company_options'][str(self.customer.pk)]['companies']
         company = next(option for option in options if option['id'] == self.company.pk)
-        self.assertEqual(company['entities'], [])
+        self.assertEqual([item['id'] for item in company['entities']], [self.row.ticket.entity_id])
 
     def test_existing_case_reply_keeps_company_and_entity_after_access_is_removed(self):
         ticket = create_ticket(self.reviewer, self.customer, 'Existing entity case',
