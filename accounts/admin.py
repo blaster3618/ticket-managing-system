@@ -179,22 +179,41 @@ class EntityInline(admin.TabularInline):
     extra = 1
 
 
+class GroupActiveFilter(admin.SimpleListFilter):
+    title = "active"
+    # Keep existing group filter URLs while presenting the same choices as Users.
+    parameter_name = "archived__exact"
+
+    def lookups(self, request, model_admin):
+        return (("0", "Yes"), ("1", "No"))
+
+    def queryset(self, request, queryset):
+        if self.value() in ("0", "1"):
+            return queryset.filter(archived=self.value() == "1")
+        return queryset
+
+
 @admin.register(Company)
 class CompanyAdmin(admin.ModelAdmin):
     form = CompanyAdminForm
     search_fields = ["name"]
-    list_display = ("name", "group_status")
-    list_filter = ("archived",)
+    list_display = ("name", "group_action", "is_active")
+    list_filter = (GroupActiveFilter,)
     actions = ("archive_groups", "restore_groups")
-    fields = ("name", "group_status", "photo_upload", "remove_photo", "photo_preview")
-    readonly_fields = ("group_status", "photo_preview")
+    readonly_fields = ("is_active", "group_action", "photo_preview")
     inlines = (EntityInline,)
 
-    @admin.display(description="Status", ordering="archived")
-    def group_status(self, obj):
-        if not obj or not obj.pk:
-            return "Active"
-        return format_html('{} · <a href="{}">{}</a>', "Archived" if obj.archived else "Active",
+    def get_fields(self, request, obj=None):
+        status = [("is_active", "group_action")] if obj else []
+        return ["name", *status, "photo_upload", "remove_photo", "photo_preview"]
+
+    @admin.display(boolean=True, description="Active", ordering="-archived")
+    def is_active(self, obj):
+        return not obj.archived
+
+    @admin.display(description="Action")
+    def group_action(self, obj):
+        return format_html('<a href="{}">{}</a>',
                            reverse("admin:accounts_company_status", args=[obj.pk]),
                            "Restore group" if obj.archived else "Archive group")
 

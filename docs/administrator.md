@@ -15,12 +15,12 @@ To retire a subsidiary, clear **Active**. It disappears from new selections whil
 
 ### Archive, restore or delete a group
 
-Open **Accounts → Groups**. Use the **Status** column or open the group. For several groups, select the rows, choose an action and click **Go**. Review the names before confirming.
+Open **Accounts → Groups**. In the **Active** column, a green check means active and a red cross means archived. Use the **Action** link to archive or restore a group. For several groups, select the rows, choose an action and click **Go**. Review the names before confirming.
 
 | Action | When to use it | Result |
 | --- | --- | --- |
 | **Archive group** | You need to stop new work for a group and retain its history. | The group and its companies disappear from new case and account assignment choices. Accounts remain active. Existing access, cases, replies, attachments and permissions stay in place. |
-| **Restore group** | You want to resume work. Filter by **Archived → Yes** to find the group. | The group and its active companies become available again. Inactive subsidiaries stay inactive. |
+| **Restore group** | You want to resume work. Filter by **Active → No** to find the group. | The group and its active companies become available again. Inactive subsidiaries stay inactive. |
 | **Delete** | The group is unused. Open it and choose **Delete**, or choose **Delete selected groups** from the list. | Confirming permanently removes the group, its logo and all its companies. Django blocks the entire selection if any group has an assigned account, a saved account permission or a case, including a closed or archived case. |
 
 If an assigned customer needs to open a new case, restore the group or change their assignment in **Settings → Customer groups**. To prevent sign-in, deactivate the individual account.

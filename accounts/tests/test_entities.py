@@ -197,6 +197,30 @@ class EntityAccountTests(TestCase):
         company.delete()
         self.assertFalse(Entity.objects.filter(pk=parent.pk).exists())
 
+    def test_group_list_matches_user_active_icons_and_keeps_actions_separate(self):
+        Company.objects.filter(pk=self.other_company.pk).update(archived=True)
+        User.objects.filter(pk=self.other_customer.pk).update(is_active=False)
+        users = self.client.get(reverse('admin:accounts_user_changelist'))
+        url = reverse('admin:accounts_company_changelist')
+        response = self.client.get(url)
+        self.assertContains(response, 'column-is_active')
+        self.assertContains(response, 'column-group_action')
+        self.assertContains(response, 'data-filter-title="active"')
+        self.assertContains(response, 'href="?archived__exact=0">Yes</a>')
+        self.assertContains(response, 'href="?archived__exact=1">No</a>')
+        self.assertContains(response, 'Archive group')
+        self.assertContains(response, 'Restore group')
+        for value, group, icon, alt in (('0', self.company, 'yes', 'True'),
+                                        ('1', self.other_company, 'no', 'False')):
+            with self.subTest(archived=value):
+                filtered = self.client.get(url, {'archived__exact': value})
+                self.assertEqual(list(filtered.context['cl'].result_list), [group])
+                cell = f'<td class="field-is_active"><img src="/static/admin/img/icon-{icon}.svg" alt="{alt}"></td>'
+                self.assertContains(users, cell, html=True)
+                self.assertContains(filtered, cell, html=True)
+                change = self.client.get(reverse('admin:accounts_company_change', args=[group.pk]))
+                self.assertContains(change, f'admin/img/icon-{icon}.svg" alt="{alt}"')
+
     def test_archive_and_restore_from_admin_preserves_users_companies_and_history(self):
         case = self.ticket()
         companies = list(self.company.entities.values_list('pk', 'active'))
