@@ -32,15 +32,23 @@ python -m pip install -r requirements.txt
 python manage.py check --settings=config.test_settings
 python manage.py makemigrations --check --dry-run --settings=config.test_settings
 python manage.py test accounts tickets mail_integration --settings=config.test_settings
-python -m unittest scripts.test_local_runtime scripts.test_portable scripts.test_recovery config.test_pilot
+python -m unittest scripts.tests.test_local_runtime scripts.tests.test_portable scripts.tests.test_recovery config.tests.test_pilot
 ```
 
 The Django test settings use in-memory SQLite, fast password hashing and disabled email. PostgreSQL-specific tests are skipped. Runtime checks also skip platform-specific tests on other operating systems. With Node.js and Docker Compose installed, run the browser-script tests and validate Compose.
 
 ```sh
-node --test scripts/attachments.test.cjs scripts/session-idle.test.cjs scripts/sidebar.test.cjs
+node --test scripts/tests/attachments.test.cjs scripts/tests/session-idle.test.cjs scripts/tests/sidebar.test.cjs
 docker compose config --quiet
 ```
+
+On Windows, check the Docker launcher with a simulated engine. This test does not start containers.
+
+```powershell
+powershell -NoProfile -File .\scripts\tests\test-start-portable.ps1
+```
+
+Tests live under `tests/` inside `accounts/`, `tickets/`, `mail_integration/`, `config/` and `scripts/`. For a focused Django run, use a dotted path such as `python manage.py test tickets.tests.test_queue_presentation --settings=config.test_settings`. The full app command above still discovers every application test. Keep `config/test_settings.py` in place as the settings module. Docker excludes the test packages from the runtime image.
 
 ## Run a PostgreSQL integration test
 
@@ -68,7 +76,7 @@ python manage.py createsuperuser --settings=config.settings
 python manage.py runserver 127.0.0.1:8000 --settings=config.settings
 ```
 
-Open [local administration](http://127.0.0.1:8000/admin/) and create test accounts. The development server alone does not run mail, deadlines or backups. Test the full supervisor with an [isolated native installation](native-install.md) or the [portable launcher](../README.md#2-start-the-portal) on an isolated Docker engine. A second folder can share the same Compose volumes as the first.
+Open [local administration](http://127.0.0.1:8000/admin/) and create test accounts. The development server alone does not run mail, deadlines or backups. Test the full supervisor with an [isolated native installation](native-install.md) or the [portable launcher](../README.md#install-with-docker) on an isolated Docker engine. A second folder can share the same Compose volumes as the first.
 
 ## Where to make changes
 
@@ -104,6 +112,6 @@ WHERE upper(trim(e.name)) = upper(trim(g.name));
 2. On the restored copy, run `python manage.py migrate --plan`, then `python manage.py migrate --noinput` and `python manage.py check` with the correct environment. Apply all pending migrations through Django.
 3. `accounts.0016` creates or reuses a parent for each group, adds uniqueness and parent protection, and installs PostgreSQL triggers. `tickets.0030` links missing company IDs to the group's parent and requires both keys. `accounts.0017` saves each user's page size, initially 30, with a range of 1–500.
 4. Compare case and attachment counts, existing company links, submitted labels, permissions and mail configuration with the pre-upgrade copy. Test that the parent appears once, can be renamed independently and cannot be deleted. Confirm that another group's company is rejected. Test page size after signing out and with a second account.
-5. For the actual upgrade, use the [maintenance procedure](maintenance.html#updates). Stop writers, take a final encrypted backup and preserve the corresponding key, configuration and code revision. Docker applies migrations at startup. An existing native Windows installation requires manual migration before restart.
+5. For the actual upgrade, use the [maintenance procedure](maintenance.md#updates). Stop writers, take a final encrypted backup and preserve the corresponding key, configuration and code revision. Docker applies migrations at startup. Native installations require manual migration before restart.
 
 **Rollback.** Stop writes. Restore the matching pre-upgrade backup and application revision in isolation. Verify access, attachments and mail settings before switching back. Reversing schema migrations alone leaves backfilled links and parent rows behind. Reconcile any work created after the backup before resuming service.

@@ -1,6 +1,6 @@
 # Administrator guide
 
-[First installation](../README.md#set-up-a-new-portal) · [Support workflow](support.md) · [Backup and recovery](maintenance.html#backups)
+[First installation](../README.md#set-up-a-new-portal) · [Support workflow](support.md) · [Backup and recovery](maintenance.md#backups)
 
 For a new host, choose a [native installation](native-install.md) or [Docker installation](../README.md#install-with-docker). Sign in with the first administrator account, set a new password when prompted and open **Settings → Administration → Accounts, roles and groups** or `/admin/`. Give routine case handlers the **Staff** role.
 
@@ -46,4 +46,4 @@ Check **Cases affected** before **Save policy**. **Expected closure** previews a
 - Test one customer submission, staff reply and customer confirmation. Check another customer sees only an authorised summary. Test an attachment and a notification using non-sensitive data.
 - Review **Settings → Audit & reports → Activity log**. Limit **Data exports** to authorised people. Prefer **Archive case** when retaining records. **Permanently delete** irreversibly removes the case, conversation, events and files after reference confirmation.
 - Check backups weekly. The running service keeps the ten most recent successful managed backups per database and retries failures hourly. Keep an encrypted copy off the host and its private key separately. Periodically test an isolated restore.
-- Before any update, follow the [maintenance checklist](maintenance.html#updates) and [migration checks](developer.md#upgrade-an-existing-database). Open the HTML guide locally in a browser. Never share account passwords, private keys or mail configuration in a case.
+- Before any update, follow the [maintenance checklist](maintenance.md#updates) and [migration checks](developer.md#upgrade-an-existing-database). Never share account passwords, private keys or mail configuration in a case.

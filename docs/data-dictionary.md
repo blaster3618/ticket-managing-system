@@ -1,4 +1,6 @@
-# Support reporting data dictionary: schema v7
+# Reporting data dictionary (schema v7)
+
+[Project home](../README.md) · [Case lifecycle](case-lifecycle.md) · [Developer guide](developer.md)
 
 A **Group** is the customer organisation. Its **Companies** include one active parent and any subsidiaries. In the database and schema-v7 CSV files, `company`, `company_id`, `company_name_at_submission` and the `companies` dataset refer to groups. The fields `entity`, `entity_id` and `entity_name_at_submission` refer to companies. Business groups are separate from authentication role groups.
 

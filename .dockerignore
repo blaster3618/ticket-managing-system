@@ -10,7 +10,5 @@
 !templates/**
 !deploy/**
 **/__pycache__/**
-**/test_*
-**/test-*
-**/tests.py
-**/*.test.cjs
+**/tests/**
+config/test_settings.py

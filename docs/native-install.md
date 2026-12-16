@@ -1,8 +1,10 @@
 # Install Ticket Support System without Docker
 
+[Project home](../README.md) · [Administrator guide](administrator.md) · [Maintenance and recovery](maintenance.md)
+
 Use this guide for a **new installation** on a Windows, macOS or Linux host. Everyone else can use a browser. The host runs Python, PostgreSQL, the web application, the email and deadline worker, and encrypted backups.
 
-**Already have cases?** Keep the current database, uploads, mail settings and keys together. Follow the [maintenance guide](maintenance.html#updates) before moving or updating them. Starting a new database does not import existing data.
+**Already have cases?** Keep the current database, uploads, mail settings and keys together. Follow the [maintenance guide](maintenance.md#updates) before moving or updating them. Starting a new database does not import existing data.
 
 ## 1. Prepare the host
 

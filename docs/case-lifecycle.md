@@ -1,5 +1,7 @@
 # Case lifecycle
 
+[Project home](../README.md) · [Customer guide](customer.md) · [Support guide](support.md)
+
 New cases start in **Awaiting support**. Claiming, reassignment, classification, priority changes and internal notes leave the status unchanged.
 
 Open **Waiting** to see **Awaiting support** and **Awaiting customer**. Older **Awaiting third party** cases remain readable and can move to a supported status. This legacy status is unavailable for new transitions.

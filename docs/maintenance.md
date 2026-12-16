@@ -1,0 +1,264 @@
+# Maintenance and handover
+
+[Project home](../README.md) · [Native installation](native-install.md) · [Docker installation](../README.md#install-with-docker) · [Administrator guide](administrator.md)
+
+Use this guide for an **existing installation**. Run commands from its project folder. Replace example paths, stop at the first error and keep credentials out of screenshots, support cases and shared records.
+
+| Task | Section |
+| --- | --- |
+| Take over the portal | [Handover](#handover) · [Routine checks](#routine-checks) |
+| Start or connect | [Network access](#network-access) · [Windows maintenance terminal](#windows-maintenance-terminal) · [Account access](#account-access) |
+| Protect or change data | [Backups](#backups) · [Updates](#updates) · [Windows restore](#windows-restore) · [Docker transfer](#docker-transfer) |
+| Investigate a problem | [Email](#email) · [Delivery timing and retries](#delivery-timing-and-retries) · [Troubleshooting](#troubleshooting) |
+
+## Handover
+
+Record these details privately with the release. Have the incoming operator demonstrate the checks before retiring the old installation.
+
+- **Ownership.** Record the service owner, account administrator, technical maintainer and backup key custodian, with contact details.
+- **Installation.** Record the host, operating system, project folder, release revision, native or Docker setup, portal address, firewall rules, startup procedure and locations of the database and uploads. For Docker, retain the Compose project and volume names.
+- **Configuration.** Transfer the appropriate `.local/dev-env.ps1` or `.local/dev-env.sh`, `.local/django-secret.txt`, `.local/mail-env.ps1`, `.local/backup-env.ps1` or `.portable/portal.env` securely. Preserve `.local/mail-settings.json` when present. Keep the Django secret, database credentials, backup recipient and matching private key.
+- **Mailbox.** Record the mailbox owner, sending address, SMTP and IMAP servers, ports and security modes, inbox and Sent folder names, support address, portal URL and any OAuth renewal responsibility. Transfer credentials through a private credential store. Only one installation should process the mailbox.
+- **Recovery.** Hand over the latest successful encrypted backup and matching application code. Transfer its private key separately. Record the most recent backup and restore test, unresolved issues and rollback location.
+
+**Acceptance check.** Demonstrate startup and shutdown. Verify administrator, support and customer sign-in, expected record counts, an existing attachment, and restrictions on another customer's conversation. With test accounts, verify a case, reply, file upload, internal note privacy and email if enabled. Rehearse an isolated restore. Test accelerated closure deadlines on a separate copy.
+
+## Routine checks
+
+| When | Action |
+| --- | --- |
+| During use | Keep the host running. Check the latest worker activity and available disk space. |
+| With email enabled | Check **Settings → Email** for failed or uncertain deliveries, inbox review and Sent synchronisation. |
+| Weekly | Verify the date and checksum metadata of the latest successful backup. Copy it off the host and keep its key separately. |
+| Before an update | Stop writers, take a final backup and preserve the matching source and private configuration. |
+| Periodically | Restore into an isolated database and file directory. Review account permissions and deactivate unused accounts. |
+
+Use [case statuses](case-lifecycle.md) and the [reporting dictionary](data-dictionary.md) to interpret exports. A CSV or transcript covers only selected records. Use a full backup for recovery.
+
+## Network access
+
+See [start and stop commands](../README.md#start-or-stop-an-existing-installation). Closing the browser leaves the host running. Native launchers stop with Ctrl+C and leave PostgreSQL running. Docker containers continue after the launcher terminal closes.
+
+| Host | Trusted LAN access | Other port |
+| --- | --- | --- |
+| Native Windows | `start-local.bat` enables the LAN. Run `.\start-local.ps1` for host-only access. | `powershell -File .\start-local.ps1 -Lan -Port 18080` |
+| Native macOS or Linux | Replace the example with the host address in `PORTAL_LAN_HOST=192.168.1.20 sh ./start-local.sh`. | The launcher uses port 8080. |
+| Docker on Windows | Run `start-portable.bat` with the Linux engine running. | Set `$env:PORTAL_PORT = '18080'` in PowerShell before running `.\start-portable.ps1`. |
+| Docker on macOS or Linux | Run `sh ./start-portable.sh`. | Use `PORTAL_PORT=18080 sh ./start-portable.sh`. |
+
+Use the printed LAN address and port on other devices. Restart after a network change and repeat any port override. Allow the web port only on the trusted network. Keep PostgreSQL private. The built-in HTTP pilot requires a separate HTTPS setup for public use.
+
+The supervisor prevents duplicate launches for the same database and mode. It restarts failed workers after delays of 5–60 seconds and stops its child processes on exit. Email, deadline processing and scheduled backups stop when the runtime stops. The launchers do not register an operating-system service.
+
+## Windows maintenance terminal
+
+In PowerShell, load the native configuration in the project folder. These settings apply to this terminal.
+
+```powershell
+. ./.local/dev-env.ps1
+if (Test-Path -LiteralPath '.local/mail-env.ps1') { . ./.local/mail-env.ps1 }
+$env:DJANGO_SETTINGS_MODULE = 'config.pilot'
+$env:PRIVATE_ATTACHMENT_ROOT = Join-Path (Get-Location).Path 'private-attachments'
+if (Test-Path -LiteralPath '.local/backup-env.ps1') { . ./.local/backup-env.ps1 }
+```
+
+If `PORTAL_PG_BIN` is configured, start the separate PostgreSQL service. The original bundled runtime can start its own database. Run `powershell -File .\start-local.ps1 -CheckOnly` to check dependencies without starting the portal workers. Confirm the database and upload directory without printing passwords.
+
+```powershell
+& ./.venv/Scripts/python.exe manage.py shell -c "from django.conf import settings; d=settings.DATABASES['default']; print(d['HOST'], d['PORT'], d['NAME']); print(settings.PRIVATE_ATTACHMENT_ROOT)"
+```
+
+On macOS and Linux, use `. ./.local/dev-env.sh` in the project directory and call `.venv/bin/python`.
+
+## Account access
+
+Follow the [administrator guide](administrator.md) to set up groups, companies, accounts and roles. A verified case contact has no automatic right to sign in. Changing an assigned group affects new submissions and available summaries. Existing cases retain their recorded group, company and requester.
+
+Use **Forgot password** when mail is available. The portal has no universal administrator password. If no administrator can sign in, an authorised operator can reset a known account with one of these commands.
+
+| Installation | Reset command |
+| --- | --- |
+| Windows, after loading the maintenance environment | `& ./.venv/Scripts/python.exe manage.py changepassword YOUR_ADMIN_USERNAME` |
+| macOS or Linux, after loading the native environment | `.venv/bin/python manage.py changepassword YOUR_ADMIN_USERNAME` |
+| Docker | `docker compose exec app python manage.py changepassword YOUR_ADMIN_USERNAME` |
+
+The command prompts privately. It leaves the role and active state unchanged. Use `createsuperuser` for the first administrator of an empty installation.
+
+New accounts receive a temporary password that must change at first sign-in. Signed-in users can change their profile, username, password or primary email without re-entering the current password. Passwords need at least eight characters and matching confirmation. Protect unattended sessions.
+
+- **Profile email changes** require confirmation from the new mailbox while signed in to the same account. Alerts go to the old address on request and completion. Those alerts contain no verification token.
+- **Administrator email changes** take effect directly. The new address needs verification. The old address receives an alert when email is enabled.
+- **Case notifications** follow a confirmed change for matching primary To addresses and pending or failed notifications. Other case contacts and Cc addresses stay unchanged. Queued welcome messages and assigned-owner notifications also follow the change. Check uncertain deliveries before retrying. Sent and in-flight messages cannot be recalled.
+
+## Backups
+
+The running service backs up every seven days and starts immediately if overdue. It retains the latest ten successful managed backups per database. It removes older archive and metadata pairs only after success. Failures retry hourly and preserve earlier copies. Changes after the latest successful backup could be lost if the host fails.
+
+| Installation | Private key | Backup location |
+| --- | --- | --- |
+| Native | `.local/stage6/backup-identity.txt` by default | Database-specific folder under `.local/backups/weekly` |
+| Docker | `.portable/backup-identity.txt` on the host | Database-specific folder under `/app/.local/backups/weekly` in the runtime volume |
+
+Retain the matching `backup-recipient.txt` and any overrides. The private key must match the recipient used when the archive was created. A replacement key cannot decrypt older archives. Preserve the environment files and keys separately. The encrypted archive contains the database, uploads, saved portal mail settings when present and a verification manifest.
+
+### Take a manual backup
+
+Stop manual SQL changes, migrations and reset scripts. The backup coordinates with the portal and can briefly return a maintenance response. Confirm that it prints the encrypted `.age` archive path. Keep the matching `.json` checksum and completion record. Filenames use UTC.
+
+**Windows** — prepare the [maintenance terminal](#windows-maintenance-terminal) first.
+
+```powershell
+& ./.venv/Scripts/python.exe scripts/weekly_backup.py --runtime . --check-config
+& ./.venv/Scripts/python.exe scripts/weekly_backup.py --runtime .
+```
+
+**macOS and Linux**
+
+```sh
+. ./.local/dev-env.sh
+.venv/bin/python scripts/weekly_backup.py --runtime . --check-config
+.venv/bin/python scripts/weekly_backup.py --runtime .
+```
+
+**Docker** — run the backup inside the running container, then copy the archive and matching metadata out. Substitute the actual directory and filenames. Use unused destination names.
+
+```sh
+docker compose exec app python scripts/weekly_backup.py --runtime /app
+docker compose cp app:/app/.local/backups/weekly/DIRECTORY/ARCHIVE.age ./transfer.age
+docker compose cp app:/app/.local/backups/weekly/DIRECTORY/ARCHIVE.json ./transfer.json
+```
+
+## Updates
+
+Before changing the live installation, test the release on a separate copy and check the [database migration requirements](developer.md#upgrade-an-existing-database). Keep the old revision and private configuration in a protected rollback location. Preserve `.local`, `.venv`, `.portable`, `private-attachments` and any Docker volumes.
+
+### Native installations
+
+Stop the portal, workers and manual database writes. Leave PostgreSQL running. Take a [manual backup](#take-a-manual-backup) and confirm success before updating the source. Run the commands for the host with writers still stopped.
+
+**Windows** — use the prepared PowerShell terminal.
+
+```powershell
+& ./.venv/Scripts/python.exe -m pip install -r requirements.txt
+& ./.venv/Scripts/python.exe manage.py migrate --noinput
+& ./.venv/Scripts/python.exe manage.py check
+powershell -File .\start-local.ps1 -CheckOnly
+```
+
+**macOS and Linux**
+
+```sh
+. ./.local/dev-env.sh
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python manage.py migrate --noinput
+.venv/bin/python manage.py check
+```
+
+Start the normal launcher only after all checks pass. Native launchers check for pending migrations. Apply them manually before starting.
+
+### Docker installations
+
+1. Run `docker compose stop app` and stop manual writes. Stop any separate mail service from an older release using its original Compose file. Leave the database running.
+2. Take a final backup using `docker compose run --rm --no-deps app python scripts/weekly_backup.py --runtime /app`. Confirm success.
+3. Run `docker compose down` with the old Compose file. **Never add `--volumes` for an update.** Keep the original project and volume names and `.portable`. Two source folders using the default project name on the same Docker engine share volumes.
+4. Update the source and run the [Docker launcher](../README.md#install-with-docker). The application applies migrations at startup.
+
+### After the update
+
+Check sign-in for all roles, an existing case, an authorised attachment download, customer access restrictions and mail health. Take a new backup. Record the release and checks performed. If rollback is required after an incompatible migration, restore the matching backup and code together. Reconcile any work recorded since the backup before switching back.
+
+## Windows restore
+
+Use a **new database and new upload directory**. Never copy a running PostgreSQL data directory between computers. For a rehearsal, keep the restored workers stopped. For a real switch, stop the source writers, leave PostgreSQL running and take a final backup.
+
+Prepare the [destination maintenance terminal](#windows-maintenance-terminal). The example uses bundled Windows tools. With a separate PostgreSQL service, substitute the configured `PORTAL_BACKUP_AGE` and `PORTAL_PG_BIN` paths. Use a database account authorised to create the new database.
+
+Use the correct backup and identity paths. The target directory must not exist and the database name must start with `support_restore_` or `support_pilot_`.
+
+```powershell
+& ./.venv/Scripts/python.exe scripts/recovery.py --age '.local/tools/age/age/age.exe' --pg-bin '.local/pgsql/bin' restore --backup 'D:\SecureTransfer\backup.age' --identity 'D:\SecureKeys\backup-identity.txt' --database support_restore_recovery_01 --files '.local/restored-files-01'
+```
+
+Require **Verified isolated restore**. Preserve failed attempts for investigation and use new target names when retrying. Recovered mail settings, when present, are written beside the restored directory as `DATABASE-mail-settings.json` and remain inactive.
+
+**Stop here for a rehearsal.** For an actual switch, keep all writers stopped.
+
+1. Preserve the original database, private configuration and uploads together in a protected rollback location.
+2. Put the complete verified file set in `private-attachments`. Keep it separate from the old uploads.
+3. Point `PGDATABASE` in `.local/dev-env.ps1` at the new database. Retain the appropriate destination credentials. Changing the Django secret can invalidate sessions and links.
+4. Set `$env:PORTAL_MAIL_PAUSED = '1'` in `.local/mail-env.ps1`. If restoring the mail configuration, preserve the current file privately and copy the recovered settings to `.local/mail-settings.json`.
+5. Reload the maintenance environment. Run `.\start-local.ps1 -CheckOnly`, start the portal, verify the accounts, roles, cases and attachment permissions, then take a fresh backup.
+6. Keep the old system offline. Review pending messages for deliveries that may already have occurred. Remove the pause from the environment file and terminal, then restart when safe. Keep the previous data until acceptance and reconcile later work before any rollback.
+
+## Docker transfer
+
+1. Use the matching release on the destination. Complete [Docker startup](../README.md#install-with-docker) with separate storage. For a final move, stop all source writers, take a final encrypted backup and keep the source intact and offline.
+2. Run `docker compose stop app` at the destination. Leave its database running. Stop manual SQL changes and migrations.
+3. In a private `.portable/transfer` folder, place the archive as `backup.age` and the matching private key as `identity.txt`. Use unused target names.
+
+```sh
+docker compose run --rm --no-deps -v ./.portable/transfer:/transfer:ro app python scripts/recovery.py --age /usr/bin/age --pg-bin /usr/lib/postgresql/17/bin restore --backup /transfer/backup.age --identity /transfer/identity.txt --database support_restore_move --files /app/.local/restored-move-files
+```
+
+Wait for **Verified isolated restore**. **Stop here for a rehearsal.** For a real switch, preserve the destination's original `.portable/portal.env` and update these values inside it. Leave `POSTGRES_DB` unchanged.
+
+```ini
+PGDATABASE=support_restore_move
+PRIVATE_ATTACHMENT_ROOT=/app/.local/restored-move-files
+PORTAL_MAIL_PAUSED=1
+```
+
+If recovery produced mail settings, preserve the current `/app/.local/mail-settings.json` privately and copy `/app/.local/support_restore_move-mail-settings.json` to that path inside the runtime volume. Run `docker compose up -d app`. Verify users, cases, files and permissions. Review restored outgoing mail before removing the pause and running `docker compose up -d app` again.
+
+Take a fresh backup. Secure both private keys for their respective archives and remove the temporary transfer identity. The restored uploads are in the persistent runtime volume. To roll back, stop the destination first, restore its prior configuration or return to the intact source, and reconcile new work before switching.
+
+## Email
+
+Follow the [administrator instructions](administrator.md#2-configure-email-before-inviting-users) to set up the sending mailbox. Saved changes take effect on the next worker cycle. The private `.local/mail-settings.json` overrides environment defaults. Docker keeps it in the runtime volume. See the [environment example](../.env.example) for the available defaults.
+
+- **SMTP** sends mail. Use the provider's authorised address and security mode. The default is SSL/TLS on port 465.
+- **IMAP** supports inbox review and Sent copies. The default is SSL/TLS on port 993. The first successful check skips existing messages. New mail remains on the server and unread. Staff must review incoming messages before creating a case or reply.
+- **Routing.** Set `MAIL_SUPPORT_ADDRESS` for unassigned notifications and closure copies. Use `MAIL_SUPPORT_IMAP_*` for an additional support inbox. `MAIL_TRUSTED_AUTHSERV` does not enable automatic conversion. The operator handles OAuth renewal.
+- **Links.** Set `PORTAL_BASE_URL` to the reachable origin and port. Shared links require HTTPS. HTTP loopback addresses work only on the host. Test invitations, password resets, verification, case replies and inbox review using authorised accounts. Extra recipients can receive customer-facing messages without gaining portal access.
+- **Privacy.** Account emails and updates use action buttons with a plain-text alternative. Verification uses **Activate My Account** or **Verify New Email**. Verifying an address leaves a disabled account disabled. The queue removes temporary passwords and links after SMTP acceptance. Original MIME is kept until Sent synchronisation succeeds or the credential or link expires. The mailbox retains its own Sent copy.
+
+### Delivery timing and retries
+
+The worker processes up to 25 due outgoing messages per cycle and waits 30 seconds after its work. Inbox checks, backlogs and provider delays can extend the wait. **Sent** means SMTP accepted the message. Check the recipient's inbox, spam and quarantine separately.
+
+Retryable SMTP errors wait 2, 4, 8 and 16 minutes, for five attempts in total. Permanent failures stop immediately. Verify uncertain deliveries before choosing **Retry delivery** to avoid duplicates. A Sent-folder retry copies the message without resending it. Use the exact mailbox folder name in `MAIL_SENT_FOLDER`.
+
+When the host is stopped, queued mail waits. Verification links expire after one hour and previous-address alerts expire after seven days. Check closure reminders separately under **Settings → Case lifecycle**. Stage 2 must come before Stage 3 and after the proposal. Enter 0 to disable a reminder.
+
+### Pause email
+
+A host pause overrides the portal setting. Restart the native launcher or recreate the Docker app after changing the applicable setting. Resume only after reviewing queued deliveries.
+
+| Host | Private file | Setting |
+| --- | --- | --- |
+| Native Windows | `.local/mail-env.ps1` | `$env:PORTAL_MAIL_PAUSED = '1'` |
+| Native macOS or Linux | `.local/dev-env.sh` | `export PORTAL_MAIL_PAUSED=1` |
+| Docker | `.portable/portal.env` | `PORTAL_MAIL_PAUSED=1` |
+
+## Troubleshooting
+
+Record the failure time, host, address and action. Check for an existing launcher before starting another. Keep the relevant logs private and redact sensitive details before sharing an error.
+
+| Symptom | First check |
+| --- | --- |
+| Native setup is missing | Follow the [native installation guide](native-install.md) in the project folder. |
+| PostgreSQL is unavailable | Check the service, host, port and [database login](native-install.md#2-create-a-database-for-the-portal). |
+| Docker cannot connect | Start the Linux engine and wait for `docker info` to report a server. |
+| Port is busy or another device cannot connect | Check [network access](#network-access), the current LAN address, firewall and Wi-Fi client isolation. |
+| Backup identity is missing | Restore the matching key and recipient files. A directory named `backup-recipient.txt` is invalid. |
+| Pending migrations | Stop and follow the [update procedure](#updates). |
+| Mail or automatic closure is delayed | Check **Settings → Email** for worker health. For closure, check **Solution proposed** and its deadline. |
+| Backup is missing | Verify free space, the last successful archive date and `backup.log`. |
+
+### Logs and diagnostics
+
+- Native logs are under `.local/logs`. Read the latest runtime's `supervisor.log`, `web.log`, `mail.log` and `backup.log`. Windows also records `launcher-*.log`. Check the PostgreSQL service log or bundled `.local/postgres.log` for database issues.
+- For Docker, run `docker compose ps` and `docker compose logs --tail 100 app db`. List runtime logs with `docker compose exec app ls -lt /app/.local/logs`. Copy a selected folder to an unused destination with `docker compose cp app:/app/.local/logs/LOG_FOLDER ./diagnostic-logs`.
+- For authorised database inspection, load the maintenance environment and make `psql` available on PATH. On Windows run `& ./.venv/Scripts/python.exe manage.py dbshell`. Begin with `BEGIN READ ONLY;` and finish with `ROLLBACK;` and `\q`. Direct database access bypasses portal permissions.
+- After a verified backup, an operator may use `manage.py cleanup_attachments` or `manage.py clearsessions` through the configured Python environment. These can delete records. Never manually remove approved uploads.
+- Keep [tests and migrations](developer.md) with the source. Preserve recovery material under `.local/migrations`, operational logs needed for investigation and all active configuration. Runtime logs are not automatically pruned. Keep completed diagnostic exports private.
