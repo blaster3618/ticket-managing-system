@@ -63,6 +63,20 @@ class InboundEntityTests(TestCase):
         self.assertNotIn(str(self.reviewer.pk), response.context['company_options'])
         self.assertContains(response, 'review-entity.js')
 
+    def test_archived_group_excluded_from_new_mail_cases(self):
+        Company.objects.filter(pk=self.company.pk).update(archived=True)
+        response = self.client.get(self.url)
+        choices = response.context['company_options'][str(self.customer.pk)]['companies']
+        self.assertIsNone(response.context['company_options'][str(self.customer.pk)]['default_company'])
+        self.assertIsNone(response.context['form']['company'].value())
+        self.assertNotIn(self.company.pk, [item['id'] for item in choices])
+        self.assertNotIn(self.company, response.context['form'].fields['company'].queryset)
+        self.assertEqual(self.submit(company=self.company.pk, entity=self.first.pk).status_code, 200)
+        self.assertEqual(self.submit().status_code, 200)
+        self.assertFalse(Ticket.objects.exists())
+        self.row.refresh_from_db()
+        self.assertEqual(self.row.status, 'review')
+
     def test_selected_entity_is_used_for_new_case(self):
         response = self.submit(entity=self.second.pk)
         self.row.refresh_from_db()
@@ -166,6 +180,7 @@ class InboundEntityTests(TestCase):
             self.component, 'Original problem', '', '', None, 'normal',
             company=self.additional_company, entity=self.additional_entity)
         self.customer.allowed_companies.clear()
+        Company.objects.filter(pk=self.additional_company.pk).update(archived=True)
         self.additional_entity.active = False
         self.additional_entity.save(update_fields=['active'])
         response = self.submit(ticket=ticket.pk, company='invalid', entity=self.foreign.pk)

@@ -15,7 +15,7 @@ from django.http import JsonResponse
 from django.urls import reverse
 from accounts.models import Company, User
 from accounts.permissions import is_support
-from .forms import ComponentForm, TicketForm, ClassificationForm, PriorityOverrideForm, HandoverForm, MessageForm, TransitionForm, DuplicateForm
+from .forms import ComponentForm, TicketForm, ClassificationForm, PriorityOverrideForm, HandoverForm, MessageForm, TransitionForm, DuplicateForm, case_group_options
 from .models import Category, Component, Ticket
 from .upload_policies import effective_policy, MB
 from .permissions import visible_messages, visible_tickets
@@ -98,12 +98,10 @@ def ticket_create(request):
             if request.FILES: save_uploads(request,ticket.pk,None)
             return upload_response(request, ticket.pk)
     requester_details = {}
+    companies, group_ids = case_group_options(Company.available() if support else form.fields["company"].queryset)
     for user in customers:
-        companies = []
-        for company in (Company.objects.order_by("name", "pk") if support else user.support_companies()).prefetch_related("entities"):
-            entities = list(company.entities.all())
-            companies.append({"id": company.pk, "name": company.name, "entities": [{"id": item.pk, "name": item.name, "parent": item.is_parent} for item in entities if item.active]})
-        requester_details[str(user.pk)] = {"name": user.get_full_name() or user.username, "company_id": user.company_id, "companies": companies, **{field:getattr(user,field) for field in ["email","phone","position","department"]}}
+        default = user.company_id if user.company_id in group_ids else None
+        requester_details[str(user.pk)] = {"name": user.get_full_name() or user.username, "company_id": default, "companies": companies, **{field:getattr(user,field) for field in ["email","phone","position","department"]}}
     return render(request, "tickets/create.html", {"form": form, "selected_requester": requester, "upload_policy":effective_policy(), "requester_details": requester_details})
 
 def add_form_errors(form, error):

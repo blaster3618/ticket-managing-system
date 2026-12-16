@@ -16,7 +16,7 @@ class CustomerGroupForm(forms.Form):
         empty_label="Select a customer",
     )
     company = forms.ModelChoiceField(
-        label="Assigned group", queryset=Company.objects.order_by("name", "pk"),
+        label="Assigned group", queryset=Company.available(),
         empty_label="Select a group",
     )
 
@@ -47,11 +47,11 @@ def customer_group_settings(request):
                 raise PermissionDenied
             if valid:
                 customer = users.get(customer.pk)
-                company = Company.objects.select_for_update().filter(pk=form.cleaned_data["company"].pk).first()
+                company = Company.available().select_for_update().filter(pk=form.cleaned_data["company"].pk).first()
                 if not customer or customer.role != "customer":
                     form.add_error("customer", "This account is no longer a customer. Select another customer.")
                 if not company:
-                    form.add_error("company", "This group no longer exists. Select another group.")
+                    form.add_error("company", "This group is no longer available. Select another group.")
                 if not form.errors:
                     customer.company = company
                     customer.save(update_fields=["company"])

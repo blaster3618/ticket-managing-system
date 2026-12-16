@@ -1,0 +1,28 @@
+{% extends "admin/base_site.html" %}
+{% load l10n %}
+
+{% block content %}
+  {% url 'admin:accounts_company_changelist' as group_list %}
+  {% if groups %}
+    {% if archive %}
+      <p>These groups and their companies will no longer be available for new cases or account assignments.</p>
+      <p>Existing accounts, permissions and cases will stay in place. You can restore a group at any time.</p>
+    {% else %}
+      <p>These groups and their active companies will be available for new cases and account assignments again.</p>
+    {% endif %}
+    <form method="post" action="{{ group_list }}">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="{% if archive %}archive_groups{% else %}restore_groups{% endif %}">
+      <ul>
+        {% for group in groups %}
+          <li>{{ group.name }}<input type="hidden" name="_selected_action" value="{{ group.pk|unlocalize }}"></li>
+        {% endfor %}
+      </ul>
+      <input type="submit" name="confirm" value="{% if archive %}Archive{% else %}Restore{% endif %}">
+      <a href="{{ group_list }}" class="button">Cancel</a>
+    </form>
+  {% else %}
+    <p>All selected groups are already {% if archive %}archived{% else %}active{% endif %}.</p>
+    <a href="{{ group_list }}">Back to groups</a>
+  {% endif %}
+{% endblock %}

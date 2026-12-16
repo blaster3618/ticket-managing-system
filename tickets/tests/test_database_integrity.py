@@ -97,6 +97,18 @@ class DatabaseIntegrityTests(TransactionTestCase):
                 results = list(pool.map(write, (0, 1)))
             self.assertCountEqual(results, ['saved', f'user_{field}_ci_uniq'])
 
+    def test_parent_guard_allows_only_whole_group_deletion(self):
+        group = Company.objects.create(name='Disposable')
+        parent = group.entities.get(is_parent=True)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute('DELETE FROM accounts_entity WHERE id = %s', [parent.pk])
+        for update in ({'is_parent': False}, {'company': self.other_group}):
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                Entity.objects.filter(pk=parent.pk).update(**update)
+        group.delete()
+        self.assertFalse(Entity.objects.filter(pk=parent.pk).exists())
+
     def test_company_parent_and_missing_group_rejected(self):
         self.rejected('ticket_entity_group_fk', lambda: Ticket.objects.filter(pk=self.ticket.pk).update(entity=self.other_company))
         for field in ('company', 'entity'):

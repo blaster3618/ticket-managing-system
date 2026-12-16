@@ -217,11 +217,16 @@ class CustomerGroupAssignmentTests(TestCase):
             User.objects.filter(pk=self.admin.pk).update(**{field: True})
         self.assertFalse(self.account_updates().exists())
 
-    def test_parent_protects_group_from_deletion(self):
-        from django.db.models import ProtectedError
-        unused_group = Company.objects.create(name="Unused assignment target")
-        with self.assertRaises(ProtectedError):
-            unused_group.delete()
+    def test_archived_groups_cannot_be_assigned_even_after_validation(self):
+        response = self.post_after_validation(
+            lambda: Company.objects.filter(pk=self.other_company.pk).update(archived=True),
+        )
+        self.assertContains(response, "This group is no longer available.")
+        self.assertNotIn(self.other_company, CustomerGroupForm().fields["company"].queryset)
+        self.assertEqual(self.client.post(self.url, self.data()).status_code, 200)
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.company_id, self.company.pk)
+        self.assertFalse(self.account_updates().exists())
 
     def test_csrf_is_required_and_valid_token_allows_assignment(self):
         client = Client(enforce_csrf_checks=True)

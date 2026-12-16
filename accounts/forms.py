@@ -2,6 +2,7 @@ from django import forms
 from django.contrib.auth.forms import AdminPasswordChangeForm, SetPasswordForm, UserChangeForm
 from django.contrib.auth.models import Group
 from django.db import transaction
+from django.db.models import Q
 from .company_photos import CompanyPhotoForm, clean_company_photo
 from .models import User
 
@@ -52,6 +53,10 @@ class PortalRoleMixin(forms.ModelForm):
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
         self.fields["role"].initial=self.instance.role if self.instance.pk else "customer"
+        # Existing assignments must remain editable when their group is archived.
+        field = self.fields["company"]
+        field.queryset = field.queryset.filter(Q(archived=False) | Q(pk=self.instance.company_id))
+        field.label_from_instance = lambda group: f"{group.name} (archived)" if group.archived else group.name
 
     def clean_photo_upload(self):
         return clean_company_photo(self.cleaned_data.get("photo_upload"))

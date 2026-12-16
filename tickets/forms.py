@@ -48,6 +48,16 @@ def clean_case_emails(data):
     return data
 
 
+def case_group_options(groups):
+    """The case form and email review share the same group and company choices."""
+    choices = []
+    for group in groups.prefetch_related("entities"):
+        entities = [{"id": item.pk, "name": item.name, "parent": item.is_parent}
+                    for item in group.entities.all() if item.active]
+        choices.append({"id": group.pk, "name": group.name, "entities": entities})
+    return choices, {item["id"] for item in choices}
+
+
 class TicketForm(forms.Form):
     requester = forms.ModelChoiceField(queryset=User.objects.none(), empty_label="Select a requester")
     company = forms.ModelChoiceField(label="Group", queryset=Company.objects.none(), required=False, empty_label="Select a group", help_text="Choose the group this case concerns.")
@@ -71,7 +81,8 @@ class TicketForm(forms.Form):
     def __init__(self, *args, actor, requester_id=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["component"].queryset = Component.objects.filter(active=True)
-        if is_support(actor):
+        support = is_support(actor)
+        if support:
             self.fields["requester"].queryset = User.objects.filter(is_active=True, is_superuser=False).exclude(groups__name="Support").select_related("company").order_by("first_name", "last_name", "username")
             self.fields["requester"].label_from_instance = lambda user: f"{user.get_full_name() or user.username} ({user.username}) — {user.company or 'No group assigned'}"
             selected = self.data.get("requester") if self.is_bound else requester_id
@@ -81,9 +92,11 @@ class TicketForm(forms.Form):
             requester = actor
             self.fields["company"].disabled = True
             self.fields["company"].help_text = "Your assigned group is fixed. Contact an administrator if it is missing or incorrect."
+            if requester.company_id and requester.company.archived:
+                self.fields["company"].help_text = "Your group is archived. Contact an administrator before opening a new case."
         company = None
         if requester:
-            self.fields["company"].queryset = Company.objects.order_by("name", "pk") if is_support(actor) else requester.support_companies()
+            self.fields["company"].queryset = Company.available() if support else requester.support_companies().filter(archived=False)
             selected_company = self.data.get("company", requester.company_id) if self.is_bound and not self.fields["company"].disabled else requester.company_id
             if str(selected_company).isdecimal() and len(str(selected_company)) <= 18:
                 company = self.fields["company"].queryset.filter(pk=selected_company).first()

@@ -21,7 +21,7 @@ def create_ticket(actor, requester, subject, component, scenario, expected_resul
     # Recheck membership under the requester lock; the form is not an access boundary.
     from accounts.models import Company, Entity
     company_id = company.pk if company is not None else requester.company_id
-    company = Company.objects.select_for_update().filter(pk=company_id).first()
+    company = Company.available().select_for_update().filter(pk=company_id).first()
     if company is None or (not is_support(actor) and company_id != requester.company_id):
         raise ValidationError({"company": "Select an available group."})
     if entity is None:

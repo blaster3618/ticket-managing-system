@@ -16,6 +16,7 @@ from django.views.decorators.http import require_POST
 from django.views.decorators.debug import sensitive_post_parameters
 from accounts.models import Company, Entity, User
 from accounts.permissions import is_support
+from tickets.forms import case_group_options
 from tickets.models import CasePolicy, Ticket
 from .inbound import accept, parse, files
 from .models import InboundMail, MailboxCursor, MailWorkerState, OutboundMail, SENSITIVE_MAIL_KINDS
@@ -46,8 +47,8 @@ class ReviewForm(forms.Form):
         for field in ('company', 'entity'):
             self.fields[field].disabled = replying
         if requester and not replying:
-            self.fields['company'].queryset = Company.objects.order_by('name', 'pk')
-            self.initial['company'] = requester.company_id
+            self.fields['company'].queryset = Company.available()
+            self.initial['company'] = requester.company_id if requester.company_id and not requester.company.archived else None
             company_id = self.data.get(self.add_prefix('company')) if self.is_bound else requester.company_id
             try:
                 company = self.fields['company'].clean(company_id or requester.company_id)
@@ -161,13 +162,10 @@ def review_email(request, mail_id):
     try: filenames = [item.name for item in files(parse(bytes(row.raw)))] if row.raw else []
     except (ValidationError, ValueError, TypeError, RecursionError): filenames = ['Unsupported attachment format — handle the file in the mailbox.']
     company_options = {}
+    companies, group_ids = case_group_options(Company.available())
     for customer in form.fields['requester'].queryset:
-        companies = []
-        for company in Company.objects.order_by('name', 'pk').prefetch_related('entities'):
-            entities = list(company.entities.all())
-            companies.append({'id': company.pk, 'name': company.name,
-                'entities': [{'id': entity.pk, 'name': entity.name, 'parent': entity.is_parent} for entity in entities if entity.active]})
-        company_options[str(customer.pk)] = {'default_company': customer.company_id, 'companies': companies}
+        default = customer.company_id if customer.company_id in group_ids else None
+        company_options[str(customer.pk)] = {'default_company': default, 'companies': companies}
     return render(request, 'mail_integration/review.html', {
         'mail':row, 'form':form, 'filenames':filenames, 'company_options':company_options,
     })

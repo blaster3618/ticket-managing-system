@@ -22,9 +22,11 @@ Attach files when creating a case, reply, or internal note. There is no standalo
 
 ## Groups and companies
 
-Each group has one active parent company. The [administrator](administrator.md) can rename it independently and add or retire subsidiaries. The parent cannot be deactivated, moved or deleted. Company names are unique within each group, ignoring capitalisation and leading or trailing spaces.
+Each group has one active parent company. The [administrator](administrator.md) can rename it independently and add or retire subsidiaries. The parent cannot be deactivated, moved or deleted separately. Company names are unique within each group, ignoring capitalisation and leading or trailing spaces.
 
-Every case references a group and a company belonging to it. The customer's assigned **Group** is fixed on the form. **Company requiring support** defaults to the parent and lists each active company once. Support staff can select any group for a new case on a customer's behalf, including when reviewing incoming mail. Changing the group refreshes the company choices. Replies retain the case's original links.
+Every case references a group and a company belonging to it. The customer's assigned **Group** is fixed on the form. **Company requiring support** defaults to the parent and lists each active company once. Support staff can select any active group for a new case on a customer's behalf, including when reviewing incoming mail. Changing the group refreshes the company choices. Replies retain the case's original links.
+
+[Archiving a group](administrator.md#archive-restore-or-delete-a-group) stops new submissions for it. Existing cases keep their current status, access rules and reply options. A group with any case history cannot be deleted.
 
 Changing an account's assigned group affects available summaries and new submissions. Customers keep access to their own historical cases. Neither a summary nor a To or Cc address grants access to another customer's conversation or files.
 

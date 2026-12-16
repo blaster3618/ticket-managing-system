@@ -14,6 +14,13 @@ class SessionPolicy(models.Model):
 
 class Company(models.Model):
     name = models.CharField(max_length=200, unique=True, verbose_name="group name")
+    archived = models.BooleanField(default=False, db_default=False, editable=False)
+
+    @classmethod
+    def available(cls):
+        """Choices for new assignments and cases. History still uses all groups."""
+        return cls.objects.filter(archived=False).order_by("name", "pk")
+
     @transaction.atomic
     def save(self, *args, **kwargs):
         creating = self._state.adding
@@ -33,7 +40,7 @@ class Company(models.Model):
 class Entity(models.Model):
     is_parent = models.BooleanField(default=False, editable=False)
     name = models.CharField(max_length=200, verbose_name="company name")
-    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="entities", verbose_name="group")
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="entities", verbose_name="group")
     active = models.BooleanField(default=True)
 
     class Meta:
@@ -54,9 +61,18 @@ class Entity(models.Model):
             if self.tickets.exists():
                 raise ValidationError({"company": "An entity used by cases cannot change group."})
 
+@receiver(pre_delete, sender=Company)
+def protect_group_permissions(sender, instance, using, **kwargs):
+    # Legacy group grants are a many-to-many relation and would otherwise be silently removed.
+    users = instance.authorised_users.using(using)
+    if users.exists():
+        raise models.ProtectedError("This group still has account permissions.", users)
+
+
 @receiver(pre_delete, sender=Entity)
-def protect_parent(sender, instance, **kwargs):
-    if instance.is_parent:
+def protect_parent(sender, instance, origin, **kwargs):
+    deleting_group = isinstance(origin, Company) or getattr(origin, "model", None) is Company
+    if instance.is_parent and not deleting_group:
         raise models.ProtectedError("The parent company cannot be deleted.", [instance])
 
 
@@ -90,7 +106,7 @@ class User(AbstractUser):
         company_id = self.company_id if company_id is None else company_id
         if not self.pk or not company_id:
             return Entity.objects.none()
-        return Entity.objects.filter(company_id=company_id, company__in=self.support_companies(), active=True)
+        return Entity.objects.filter(company_id=company_id, company__in=self.support_companies(), company__archived=False, active=True)
 
     @property
     def role(self):
@@ -122,7 +138,8 @@ class ActivityLog(models.Model):
         'account_updated': 'Account updated', 'account_deleted': 'Account deleted',
         'password_changed': 'Password changed', 'permissions_changed': 'Permissions changed',
         'company_created': 'Group created', 'company_updated': 'Group updated',
-        'company_deleted': 'Group deleted', 'group_created': 'Role group created',
+        'company_deleted': 'Group deleted', 'company_archived': 'Group archived',
+        'company_restored': 'Group restored', 'group_created': 'Role group created',
         'group_updated': 'Role group updated', 'group_deleted': 'Role group deleted',
         'signed_in': 'Signed in', 'signed_out': 'Signed out', 'session_expired': 'Session expired',
         'sign_in_failed': 'Sign-in failed', 'permission_denied': 'Access denied',

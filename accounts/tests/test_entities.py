@@ -3,12 +3,12 @@ from unittest.mock import patch
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.db.models.deletion import ProtectedError
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from tickets.models import Ticket
 from ..forms import CompanyAdminForm, PortalUserChangeForm, PortalUserCreationForm, ProfileForm
-from ..models import Company, Entity, User
+from ..models import ActivityLog, Company, Entity, User
 
 
 @override_settings(PORTAL_MAIL_ENABLED=False)
@@ -193,8 +193,106 @@ class EntityAccountTests(TestCase):
             company.delete()
         self.customer.company = self.other_company
         self.customer.save(update_fields=['company'])
-        with self.assertRaises(ProtectedError):
-            company.delete()
+        parent = company.entities.get(is_parent=True)
+        company.delete()
+        self.assertFalse(Entity.objects.filter(pk=parent.pk).exists())
+
+    def test_archive_and_restore_from_admin_preserves_users_companies_and_history(self):
+        case = self.ticket()
+        companies = list(self.company.entities.values_list('pk', 'active'))
+        change = reverse('admin:accounts_company_change', args=[self.company.pk])
+        status = reverse('admin:accounts_company_status', args=[self.company.pk])
+        groups = reverse('admin:accounts_company_changelist')
+        self.assertContains(self.client.get(change), 'Archive group')
+        self.assertContains(self.client.get(status), 'Existing accounts')
+        selected = {'_selected_action': [self.company.pk], 'action': 'archive_groups'}
+        self.assertContains(self.client.post(groups, selected), self.company.name)
+        self.company.refresh_from_db()
+        self.assertFalse(self.company.archived)
+        self.assertRedirects(self.client.post(groups, {**selected, 'confirm': 'Archive'}), groups)
+        self.assertContains(self.client.get(change), 'Restore group')
+        self.assertContains(self.client.get(groups, {'archived__exact': '1'}), self.company.name)
+        self.assertFalse(self.customer.support_entities().exists())
+        self.assertNotIn(self.company, PortalUserCreationForm().fields['company'].queryset)
+        self.assertNotIn(self.company, PortalUserChangeForm(instance=self.other_customer).fields['company'].queryset)
+        user_edit = reverse('admin:accounts_user_change', args=[self.customer.pk])
+        self.assertContains(self.client.get(user_edit), '(archived)')
+        self.assertEqual(self.client.post(user_edit, self.update_account(first_name='Edited')).status_code, 302)
+        self.customer.refresh_from_db()
+        self.assertEqual((self.customer.company_id, self.customer.first_name), (self.company.pk, 'Edited'))
+        self.assertEqual(self.client.post(groups, {**selected, 'action': 'restore_groups', 'confirm': 'Restore'}).status_code, 302)
+        self.assertIn(self.company, PortalUserCreationForm().fields['company'].queryset)
+        self.assertEqual(list(self.company.entities.values_list('pk', 'active')), companies)
+        case.refresh_from_db()
+        self.assertEqual((case.company_id, case.entity_id), (self.company.pk, self.entity.pk))
+        self.assertCountEqual(ActivityLog.objects.filter(actor=self.admin, target_type='company',
+            target_id=str(self.company.pk)).values_list('action', flat=True), ['company_archived', 'company_restored'])
+
+    def test_unused_group_delete_previews_and_removes_its_companies_only(self):
+        group = Company.objects.create(name='Temporary group', archived=True)
+        Entity.objects.create(company=group, name='Inactive branch', active=False)
+        url = reverse('admin:accounts_company_delete', args=[group.pk])
+        self.assertContains(self.client.get(url), 'Inactive branch')
+        self.assertTrue(group.entities.filter(is_parent=True).exists())
+        self.assertEqual(self.client.post(url, {'post': 'yes'}).status_code, 302)
+        self.assertFalse(Company.objects.filter(pk=group.pk).exists())
+        self.assertFalse(Entity.objects.filter(company_id=group.pk).exists())
+        self.assertTrue(self.company.entities.filter(is_parent=True).exists())
+        self.assertTrue(ActivityLog.objects.filter(action='company_deleted', actor=self.admin, target_id=str(group.pk)).exists())
+
+    def test_delete_protects_users_grants_and_archived_cases_including_mixed_selections(self):
+        from django.utils import timezone
+        case = self.ticket()
+        Ticket.objects.filter(pk=case.pk).update(archived_at=timezone.now())
+        unused = Company.objects.create(name='Keep if batch fails')
+        self.customer.allowed_companies.add(unused)
+        for group in (self.other_company, unused):
+            url = reverse('admin:accounts_company_delete', args=[group.pk])
+            self.assertContains(self.client.post(url, {'post': 'yes'}), 'Archive the group')
+        self.assertTrue(self.customer.allowed_companies.filter(pk=unused.pk).exists())
+        from django.db import transaction
+        with self.assertRaises(ProtectedError), transaction.atomic():
+            Company.objects.filter(pk=unused.pk).delete()
+        self.customer.allowed_companies.clear()
+        self.customer.company = self.other_company
+        self.customer.save(update_fields=['company'])
+        groups = reverse('admin:accounts_company_changelist')
+        data = {'action': 'delete_selected', '_selected_action': [self.company.pk, unused.pk], 'post': 'yes'}
+        self.assertContains(self.client.post(groups, data), 'Archive the group')
+        self.assertTrue(Company.objects.filter(pk=unused.pk).exists())
+        case.refresh_from_db()
+        self.assertEqual(case.entity_id, self.entity.pk)
+        self.assertFalse(ActivityLog.objects.filter(action='company_deleted').exists())
+
+    def test_bulk_archive_and_delete_only_for_administrators(self):
+        groups = reverse('admin:accounts_company_changelist')
+        ids = [Company.objects.create(name=f'Unused {i}').pk for i in range(2)]
+        data = {'action': 'archive_groups', '_selected_action': ids, 'confirm': 'Archive'}
+        self.client.force_login(self.customer)
+        self.assertEqual(self.client.post(groups, data).status_code, 302)
+        self.assertEqual(self.client.post(reverse('admin:accounts_company_delete', args=[ids[0]]), {'post': 'yes'}).status_code, 302)
+        self.assertEqual(Company.available().filter(pk__in=ids).count(), 2)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(groups, data).status_code, 302)
+        self.assertEqual(Company.objects.filter(pk__in=ids, archived=True).count(), 2)
+        self.assertEqual(self.client.post(groups, {'action': 'delete_selected', '_selected_action': ids, 'post': 'yes'}).status_code, 302)
+        self.assertFalse(Company.objects.filter(pk__in=ids).exists())
+        self.assertFalse(Entity.objects.filter(company_id__in=ids).exists())
+
+    def test_archive_requires_csrf_and_confirmed_action_is_idempotent(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.admin)
+        url = reverse('admin:accounts_company_changelist')
+        data = {'action': 'archive_groups', '_selected_action': self.company.pk, 'confirm': 'Archive'}
+        self.assertEqual(client.post(url, data).status_code, 403)
+        preview = client.get(reverse('admin:accounts_company_status', args=[self.company.pk]))
+        self.assertContains(preview, f'action="{url}"')
+        self.assertContains(preview, 'name="action" value="archive_groups"')
+        self.assertContains(preview, f'name="_selected_action" value="{self.company.pk}"')
+        data['csrfmiddlewaretoken'] = client.cookies['csrftoken'].value
+        for _ in range(2):
+            self.assertEqual(client.post(url, data).status_code, 302)
+        self.assertEqual(ActivityLog.objects.filter(action='company_archived').count(), 1)
 
     def test_customer_profile_displays_assigned_group_without_an_edit_control(self):
         self.client.force_login(self.customer)

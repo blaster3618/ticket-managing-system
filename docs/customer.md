@@ -12,7 +12,7 @@
 
 1. Choose **New case**. Check **Requester details** and use **Edit details** if needed. These details apply to this case only.
 2. Check **Email** carefully. Enter the main contact first and up to ten additional addresses, separated by commas or spaces. Listed recipients can receive confirmations and public support updates. Adding an address does not give that person portal access to your conversation or files.
-3. Your **Group** is fixed. Under **Company requiring support**, select the affected company. The parent is selected by default. For example, if you belong to Northstar Group and the problem affects Northstar Trading, select **Northstar Trading**. Ask the administrator if it is missing.
+3. Your **Group** is fixed. Under **Company requiring support**, select the affected company. The parent is selected by default. For example, if you belong to Northstar Group and the problem affects Northstar Trading, select **Northstar Trading**. Ask the administrator if the company is missing or your group is archived.
 4. Enter a specific **Subject**, then select **Category**, **Functional module** and **Priority**. Add the issue date if known.
 5. Under **Scenario**, explain the steps and business impact. Add **Expected result** and **Actual result** when possible. Attach a screenshot with passwords and unrelated customer information removed.
 6. Select **Submit case** once. Keep the reference, such as `TKT-00001`. If an attachment fails but a case number appears, retry the failed file on the saved submission.

@@ -5,7 +5,9 @@ from .models import Company, Entity, User
 from django.db import IntegrityError, transaction
 from .workflow import set_user_active
 from .forms import CompanyAdminForm, PortalAdminPasswordChangeForm, PortalUserChangeForm, PortalUserCreationForm
-from django.urls import reverse
+from django.shortcuts import get_object_or_404
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
 from django.utils.html import format_html
 from django.core.exceptions import PermissionDenied, ValidationError
 
@@ -48,7 +50,6 @@ class PortalUserAdmin(UserAdmin):
             from mail_integration.services import queue_welcome
             queue_welcome(form.instance, form.instance.initial_password)
     def response_add(self, request, obj, post_url_continue=None):
-        from django.template.response import TemplateResponse
         response = TemplateResponse(request, "admin/accounts/initial_password.html", {
             **self.admin_site.each_context(request), "title": "Account created",
             "account": obj, "initial_password": obj.initial_password,
@@ -116,6 +117,9 @@ class PortalUserAdmin(UserAdmin):
             before = set_user_active(request.user, obj.pk, obj.is_active)
         elif not User.objects.filter(pk=request.user.pk, is_active=True, is_superuser=True).exists():
             raise PermissionDenied
+        if obj.company_id and (not before or obj.company_id != before.company_id):
+            if not Company.available().select_for_update().filter(pk=obj.company_id).exists():
+                raise ValidationError({"company": "This group is no longer available. Select another group."})
         lock_identity(username=obj.username, email=obj.email)
         validate_identity('username', obj.username, obj.pk)
         validate_identity('email', obj.email, obj.pk)
@@ -179,16 +183,88 @@ class EntityInline(admin.TabularInline):
 class CompanyAdmin(admin.ModelAdmin):
     form = CompanyAdminForm
     search_fields = ["name"]
-    fields = ("name", "photo_upload", "remove_photo", "photo_preview")
-    readonly_fields = ("photo_preview",)
+    list_display = ("name", "group_status")
+    list_filter = ("archived",)
+    actions = ("archive_groups", "restore_groups")
+    fields = ("name", "group_status", "photo_upload", "remove_photo", "photo_preview")
+    readonly_fields = ("group_status", "photo_preview")
     inlines = (EntityInline,)
+
+    @admin.display(description="Status", ordering="archived")
+    def group_status(self, obj):
+        if not obj or not obj.pk:
+            return "Active"
+        return format_html('{} · <a href="{}">{}</a>', "Archived" if obj.archived else "Active",
+                           reverse("admin:accounts_company_status", args=[obj.pk]),
+                           "Restore group" if obj.archived else "Archive group")
+
+    def get_urls(self):
+        return [
+            path("<int:pk>/status/", self.admin_site.admin_view(self.status_view), name="accounts_company_status"),
+        ] + super().get_urls()
+
+    def status_view(self, request, pk):
+        group = get_object_or_404(Company.objects.defer("photo"), pk=pk)
+        if not self.has_change_permission(request, group):
+            raise PermissionDenied
+        return self.status_confirmation(request, [group], not group.archived)
+
+    def status_confirmation(self, request, groups, archive):
+        verb = "Archive" if archive else "Restore"
+        return TemplateResponse(request, "admin/accounts/company/status.html", {
+            **self.admin_site.each_context(request), "opts": self.opts, "groups": groups,
+            "title": f"{verb} group" if len(groups) == 1 else f"{verb} groups", "archive": archive,
+        })
+
+    @admin.action(description="Archive selected groups", permissions=["change"])
+    def archive_groups(self, request, queryset):
+        return self.set_archived(request, queryset, True)
+
+    @admin.action(description="Restore selected groups", permissions=["change"])
+    def restore_groups(self, request, queryset):
+        return self.set_archived(request, queryset, False)
+
+    def set_archived(self, request, queryset, archive):
+        from .audit import record
+        groups = queryset.filter(archived=not archive).order_by("pk").defer("photo")
+        if not request.POST.get("confirm"):
+            return self.status_confirmation(request, groups, archive)
+        self.lock_admin(request)
+        groups = list(groups.select_for_update())
+        Company.objects.filter(pk__in=[group.pk for group in groups]).update(archived=archive)
+        verb = "archived" if archive else "restored"
+        for group in groups:
+            self.log_change(request, group, f"Group {verb}.")
+            record(f"company_{verb}", actor=request.user, target_type="company", target_id=group.pk,
+                   details={"name": group.name})
+        label = "group" if len(groups) == 1 else "groups"
+        self.message_user(request, f"{len(groups)} {label} {verb}.")
+
+    @transaction.atomic
+    def response_action(self, request, queryset):
+        # Bulk deletion and status changes must include their checks and logs in one transaction.
+        return super().response_action(request, queryset)
+
+    def get_deleted_objects(self, objs, request):
+        ids = [obj.pk for obj in objs]
+        if request.method == "POST":
+            self.lock_admin(request)
+            list(Company.objects.select_for_update().filter(pk__in=ids).order_by("pk").values_list("pk", flat=True))
+        deleted, counts, lacking, protected = super().get_deleted_objects(objs, request)
+        if User.objects.filter(allowed_companies__in=ids).exists():
+            protected.append("An existing account has a saved group permission.")
+        if protected:
+            protected.insert(0, "Archive the group to keep its linked accounts, permissions and case history.")
+        return deleted, counts, lacking, protected
+
+    def lock_admin(self, request):
+        if not User.objects.select_for_update().filter(pk=request.user.pk, is_active=True, is_superuser=True).exists():
+            raise PermissionDenied
 
     @transaction.atomic
     def _changeform_view(self, request, object_id, form_url, extra_context):
         if request.method == "POST":
-            actor = User.objects.select_for_update().filter(pk=request.user.pk).first()
-            if not actor or not actor.is_active or not actor.is_superuser:
-                raise PermissionDenied
+            self.lock_admin(request)
             if object_id and str(object_id).isdigit():
                 list(Company.objects.select_for_update().filter(pk=object_id))
         return super()._changeform_view(request, object_id, form_url, extra_context)

@@ -63,10 +63,10 @@ class IdentityAuditTests(TestCase):
         event = ActivityLog.objects.first()
         self.assertEqual(event.action, 'company_updated')
         self.assertEqual(event.details, {'before': {'name': 'Before'}, 'after': {'name': 'After'}, 'photo_changed': True})
-        from django.db.models import ProtectedError
-        with self.assertRaises(ProtectedError):
-            company.delete()
-        self.assertEqual(ActivityLog.objects.first().action, 'company_updated')
+        company.delete()
+        event = ActivityLog.objects.first()
+        self.assertEqual(event.action, 'company_deleted')
+        self.assertEqual(event.details, {'before': {'name': 'After'}})
 
     def test_membership_and_direct_permissions_include_reverse_changes(self):
         group = Group.objects.create(name='Audit support')

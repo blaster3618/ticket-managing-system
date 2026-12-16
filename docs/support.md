@@ -24,7 +24,7 @@ A customer reply returns the case to **Awaiting support**. Confirmation closes i
 ## Create a case for a customer
 
 1. Choose **New case** and select the **Requester**. Verify the customer and the contact email before proceeding.
-2. Select the **Group**, then **Company requiring support**. Staff may choose any group. Changing the group resets the company choices. Check the selection again, since customers in that group may see a summary.
+2. Select the **Group**, then **Company requiring support**. Staff may choose any active group. Changing the group resets the company choices. Check the selection again, since customers in that group may see a summary. If the correct group is archived, ask an administrator to restore it. Existing cases still accept replies under the usual rules.
 3. Use **Edit details** for case-specific contacts. Changing these fields leaves the account profile and assigned group intact.
 4. Complete the classification, priority, subject and scenario. Record the expected and actual results, attach relevant files and select **Submit case**. Give the customer the reference.
 

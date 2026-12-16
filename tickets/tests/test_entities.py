@@ -195,6 +195,29 @@ class CaseEntityTests(TestCase):
             self.assertFalse(form.is_valid())
             self.assertIn("requester", form.errors)
 
+    def test_archived_group_keeps_history_but_rejects_new_cases_even_from_stale_forms(self):
+        ticket = self.create(entity=self.a)
+        data = self.data(requester=self.customer.pk, company=self.company.pk, entity=self.a.pk)
+        stale = TicketForm(data, actor=self.staff)
+        self.assertTrue(stale.is_valid(), stale.errors)
+        Company.objects.filter(pk=self.company.pk).update(archived=True)
+        with self.assertRaises(ValidationError):
+            create_ticket(actor=self.staff, **stale.cleaned_data)
+        with self.assertRaises(ValidationError):
+            self.create()
+        for actor in (self.customer, self.staff, self.support):
+            self.client.force_login(actor)
+            response = self.client.get(reverse("ticket_create"), {"requester": self.customer.pk})
+            options = response.context["requester_details"][str(self.customer.pk)]["companies"]
+            self.assertIsNone(response.context["requester_details"][str(self.customer.pk)]["company_id"])
+            self.assertNotIn(self.company.pk, [item["id"] for item in options])
+            self.assertNotIn(self.company, response.context["form"].fields["company"].queryset)
+            self.assertEqual(self.client.post(reverse("ticket_create"), data).status_code, 200)
+        self.assertEqual(Ticket.objects.count(), 1)
+        self.assertIn(ticket, filtered_tickets(self.customer, {}))
+        self.assertIn(ticket, filtered_tickets(self.colleague, {}, organisation_table=True))
+        self.assertEqual(self.create(actor=self.staff, company=self.other_company).company_id, self.other_company.pk)
+
     def test_customer_payload_is_profile_scoped_and_staff_payload_includes_all_groups(self):
         self.b.active = False
         self.b.save()

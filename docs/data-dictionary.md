@@ -36,7 +36,7 @@ Apply the same queue filters when downloading related datasets. Ticket IDs are m
 
 Each ticket has a group and a company within that group, including cases for the parent itself. There is no separate company lookup export. Use `entity_id` for the link and `entity_name_at_submission` for the submitted name. Older cases without a company link now reference their group's parent. The migration leaves the original labels intact. When the submitted company name is empty, use `company_name_at_submission` for display.
 
-Customers can select active companies in their assigned group. Support staff can select any group when submitting on behalf of a customer. A group assignment allows summary access but does not grant access to another customer's conversation. Choosing a group for a case leaves the requester's profile unchanged.
+Customers can select active companies in their assigned group. Support staff can select any active group when submitting on behalf of a customer. A group assignment allows summary access but does not grant access to another customer's conversation. Choosing a group for a case leaves the requester's profile unchanged.
 
 ## Metrics
 
@@ -134,6 +134,8 @@ Customers can select active companies in their assigned group. Support staff can
 | created_at | UTC timestamp | No | Server-generated record creation time. |
 
 ### companies (groups)
+
+The database flag `accounts_company.archived` controls availability for new cases and assignments. The version 7 export keeps its original columns and includes archived groups when their cases match the export filters.
 
 | Field | Type | Nullable/optional | Meaning |
 |---|---|---|---|
