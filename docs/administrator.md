@@ -2,7 +2,7 @@
 
 [First installation](../README.md#set-up-a-new-portal) · [Support workflow](support.md) · [Backup and recovery](maintenance.html#backups)
 
-Use an administrator account for setup. Give routine case handlers the **Staff** role. From the portal, choose **Settings → Administration → Accounts, roles and groups** or open `/admin/` at your portal address.
+For a new host, choose a [native installation](native-install.md) or [Docker installation](../README.md#install-with-docker). Sign in with the first administrator account, set a new password when prompted and open **Settings → Administration → Accounts, roles and groups** or `/admin/`. Give routine case handlers the **Staff** role.
 
 ## 1. Create the customer group and companies
 

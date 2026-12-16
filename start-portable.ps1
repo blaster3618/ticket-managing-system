@@ -6,7 +6,7 @@ $port = if ($env:PORTAL_PORT) { $env:PORTAL_PORT } else { '8080' }
 $env:PORTAL_HOSTS = (@('localhost','127.0.0.1',[System.Net.Dns]::GetHostName()) + $addresses | Select-Object -Unique) -join ','
 $dockerCommand = Get-Command docker -ErrorAction SilentlyContinue
 if (-not $dockerCommand) {
-    Write-Output 'Docker CLI is unavailable. Start Docker Desktop and wait until its Linux Engine is running, then retry. On Windows, use start-local.bat without Docker.'
+    Write-Output 'Docker CLI is unavailable. Start Docker Desktop and wait until its Linux Engine is running, then retry. For native installation, see docs/native-install.md.'
     exit 1
 }
 $dockerInfoExit = 1
@@ -20,11 +20,11 @@ catch {
 }
 $dockerOs = ($dockerOsOutput -join "`n").Trim().ToLowerInvariant()
 if ($dockerInfoExit -ne 0 -or [string]::IsNullOrWhiteSpace($dockerOs)) {
-    Write-Output 'Docker Desktop is not ready. Start it and wait until the Linux Engine is running, then retry. On Windows, use start-local.bat without Docker.'
+    Write-Output 'Docker Desktop is not ready. Start it and wait until the Linux Engine is running, then retry. For native installation, see docs/native-install.md.'
     exit 1
 }
 if ($dockerOs -ne 'linux') {
-    Write-Output "Docker is using $dockerOs containers. Switch Docker Desktop to Linux containers, wait until the Engine is running, then retry. On Windows, use start-local.bat without Docker."
+    Write-Output "Docker is using $dockerOs containers. Switch Docker Desktop to Linux containers, wait until the Engine is running, then retry. For native installation, see docs/native-install.md."
     exit 1
 }
 & docker compose run --build --rm setup

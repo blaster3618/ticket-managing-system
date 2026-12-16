@@ -14,6 +14,32 @@ from scripts.local_runtime import Child, restart_delay, supervise, next_backup_d
 
 
 class RuntimeTests(unittest.TestCase):
+    @unittest.skipIf(os.name == 'nt', 'POSIX native launcher')
+    def test_native_lan_access_requires_an_explicit_host(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            launcher = root / 'start-local.sh'
+            launcher.write_bytes((Path(__file__).resolve().parents[1] / launcher.name).read_bytes())
+            (root / '.local').mkdir()
+            (root / '.local/dev-env.sh').touch()
+            python = root / '.venv/bin/python'
+            python.parent.mkdir(parents=True)
+            python.write_text('#!/bin/sh\necho "$DJANGO_ALLOWED_HOSTS $*"\n')
+            python.chmod(0o700)
+            for host in ('', '192.168.1.20', '*'):
+                with self.subTest(host=host):
+                    run = subprocess.run(['sh', str(launcher)], env=dict(os.environ, PORTAL_LAN_HOST=host),
+                                         capture_output=True, text=True, timeout=10)
+                    if host == '*':
+                        self.assertNotEqual(run.returncode, 0)
+                        self.assertNotIn('local_runtime.py', run.stdout)
+                        continue
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    command = run.stdout.splitlines()[-1]
+                    hosts = 'localhost,127.0.0.1' + (',' + host if host else '')
+                    self.assertIn(hosts + ' -u scripts/local_runtime.py', command)
+                    self.assertEqual('--lan' in command.split(), bool(host))
+
     def test_every_launch_mode_runs_one_combined_worker_at_thirty_seconds(self):
         for standalone, combined in ((True, False), (False, True), (False, False)):
             with self.subTest(standalone=standalone, combined=combined), tempfile.TemporaryDirectory() as folder, ExitStack() as stack:

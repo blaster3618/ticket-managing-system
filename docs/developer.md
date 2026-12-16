@@ -44,7 +44,7 @@ docker compose config --quiet
 
 ## Run a PostgreSQL integration test
 
-Use an isolated PostgreSQL server with a development role that can create test databases. Create a database owned by that role, for example `aureus_dev`. Set these environment variables only in the development shell, using your own credentials.
+Use an isolated PostgreSQL server with a development role that can create test databases. Create a database owned by that role, for example `tickets_dev`. Set these environment variables only in the development shell, using your own credentials.
 
 | Variable | Development value |
 | --- | --- |
@@ -54,7 +54,7 @@ Use an isolated PostgreSQL server with a development role that can create test d
 | `PRIVATE_ATTACHMENT_ROOT` | An empty private directory dedicated to this checkout |
 | `PORTAL_MAIL_ENABLED` | `0`. Use a clean checkout without saved mail settings. |
 
-Verify that `test_aureus_dev` is unused. Django creates and removes the test database. Stop and investigate if asked to delete an existing database.
+Verify that `test_tickets_dev` is unused. Django creates and removes the test database. Stop and investigate if asked to delete an existing database.
 
 ```sh
 python manage.py test accounts tickets mail_integration --settings=config.pilot
@@ -68,7 +68,7 @@ python manage.py createsuperuser --settings=config.settings
 python manage.py runserver 127.0.0.1:8000 --settings=config.settings
 ```
 
-Open [local administration](http://127.0.0.1:8000/admin/) and create test accounts. The development server alone does not run mail, deadlines or backups. Test those with the [portable launcher](../README.md#2-start-the-portal) on an isolated Docker engine. A second folder can share the same Compose volumes as the first.
+Open [local administration](http://127.0.0.1:8000/admin/) and create test accounts. The development server alone does not run mail, deadlines or backups. Test the full supervisor with an [isolated native installation](native-install.md) or the [portable launcher](../README.md#2-start-the-portal) on an isolated Docker engine. A second folder can share the same Compose volumes as the first.
 
 ## Where to make changes
 

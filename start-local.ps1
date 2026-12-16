@@ -27,7 +27,7 @@ try {
         $Runtime = Join-Path $PSScriptRoot '.local/user-runtime'
     }
     if (!(Test-Path -LiteralPath "$Runtime/.local/dev-env.ps1")) {
-        throw 'Local runtime not found. Pass -Runtime with the folder containing .local/dev-env.ps1.'
+        throw 'Native setup is missing. Follow docs/native-install.md or pass -Runtime with the folder containing .local/dev-env.ps1.'
     }
     $Runtime = (Resolve-Path -LiteralPath $Runtime).Path
     $python = (Resolve-Path -LiteralPath "$Runtime/.venv/Scripts/python.exe").Path
@@ -46,9 +46,12 @@ try {
     }
     $env:PRIVATE_ATTACHMENT_ROOT = "$PSScriptRoot/private-attachments"
     $env:PGCONNECT_TIMEOUT = '5'
-    $pg = "$Runtime/.local/pgsql/bin"
+    $pg = if ($env:PORTAL_PG_BIN) { $env:PORTAL_PG_BIN } else { "$Runtime/.local/pgsql/bin" }
     & "$pg/pg_isready.exe" -q -h $env:PGHOST -p $env:PGPORT -t 3
     if ($LASTEXITCODE -ne 0) {
+        if ($env:PORTAL_PG_BIN) {
+            throw 'PostgreSQL is unavailable. Start the configured database service and check PGHOST and PGPORT in .local/dev-env.ps1.'
+        }
         Write-Host 'Starting the local PostgreSQL database...'
         & "$pg/pg_ctl.exe" -D "$Runtime/.local/pgdata" -l "$Runtime/.local/postgres.log" -o "-h 127.0.0.1 -p $env:PGPORT" -w start
         if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL did not start. Check .local/postgres.log.' }

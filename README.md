@@ -1,4 +1,4 @@
-# Aureus Support Portal
+# Ticket Support System
 
 Use the portal to report a problem, follow the conversation with support and confirm a solution. Support teams can assign cases, keep private notes and track unanswered requests.
 
@@ -15,9 +15,22 @@ Open the address your administrator gave you in a browser. Sign in with your use
 
 ## Set up a new portal
 
-These steps start an **empty installation on a trusted local network**. The host must stay on while people use the portal. This setup uses HTTP. Arrange HTTPS before allowing public access.
+Choose a host that can stay on while people use the portal. Both installation options run the web application, email and deadline worker, and weekly encrypted backups. They use HTTP for a trusted network. Arrange HTTPS before allowing public access.
+
+| Installation | Best for | First setup |
+| --- | --- | --- |
+| **Native** on Windows, macOS or Linux | You want to run directly on the host and manage Python, PostgreSQL and backup tools yourself. | [Install without Docker](docs/native-install.md) |
+| **Docker** on Windows, macOS or Linux | You want the launcher to build the application and manage the database in containers. | [Install with Docker](#install-with-docker) |
 
 **Moving or upgrading a portal with existing cases?** Start with [maintenance and recovery](docs/maintenance.html#updates). Copying the project folder alone leaves the database and attachments behind. Two copies on the same Docker engine share the default project volumes.
+
+## Install without Docker
+
+Follow the [native installation guide](docs/native-install.md) to prepare a dedicated PostgreSQL database, install Python dependencies, generate the backup keys and create your first administrator. Choose [Windows](docs/native-install.md#windows) or [macOS and Linux](docs/native-install.md#macos-and-linux) after completing the shared preparation.
+
+Once configured, use `.\start-local.ps1` in Windows PowerShell or `sh ./start-local.sh` on macOS and Linux. These commands start on the host only by default. The [native guide](docs/native-install.md#4-verify-stop-and-maintain) covers network access and restarts. Skip the Docker steps below.
+
+## Install with Docker
 
 ### 1. Prepare the host
 
@@ -49,7 +62,7 @@ Run this **once, on an empty installation**, and follow the prompts. Keep the cr
 docker compose exec app python manage.py createsuperuser
 ```
 
-Open [Administration](http://127.0.0.1:8080/admin/) on the host and sign in. Follow the [administrator checklist](docs/administrator.md) to create a group, configure email and add a staff member and customer.
+Open [Administration](http://127.0.0.1:8080/admin/) on the host and sign in. Set a new password when prompted, then return to Administration. Follow the [administrator checklist](docs/administrator.md) to create a group, configure email and add a staff member and customer.
 
 ### 4. Check access and send a first case
 
@@ -59,14 +72,16 @@ Open [Administration](http://127.0.0.1:8080/admin/) on the host and sign in. Fol
 
 ## Stop, restart and keep your data
 
-Run `docker compose down` in the project folder to stop. Run the same launcher to restart. **Do not add `--volumes`**. It deletes stored data. Keep `.portable` private, store the matching `backup-identity.txt` separately and copy successful backups off the host.
+**Docker.** Run `docker compose down` in the project folder to stop. Run the same launcher to restart. **Do not add `--volumes`**. It deletes stored data. Keep `.portable` private, store the matching `backup-identity.txt` separately and copy successful backups off the host.
 
-An **existing native Windows installation** with its own configured runtime uses `start-local.bat` and stops with Ctrl+C. A fresh download does not contain that runtime. Docker and native installations have separate data stores.
+**Native.** Press Ctrl+C in the launcher. Leave the PostgreSQL service available for the next start. Preserve `.local`, `private-attachments`, the database and a separate copy of the backup key. Existing Windows installations with bundled PostgreSQL can continue using `start-local.bat` for LAN access.
 
 ## If setup stops
 
 | What you see | What to check |
 | --- | --- |
+| Native setup is missing | Complete the [native setup](docs/native-install.md) in the same folder as `manage.py`. The private settings and virtual environment are created on your host. |
+| PostgreSQL is unavailable | Check the database service, host and port. Verify the connection using the [database check](docs/native-install.md#2-create-a-database-for-the-portal). |
 | Docker cannot connect to the engine | Start Docker, select Linux containers on Windows and wait for `docker info` to show the server. Rerun the launcher. |
 | The portal works only on the host | Check the printed network address, both devices' network and the host's private-network firewall rule for the portal port. |
 | Setup reports a missing backup identity | Stop and locate the original private key. A newly generated key cannot decrypt previous backups. |
