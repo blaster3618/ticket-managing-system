@@ -197,6 +197,19 @@ class EntityAccountTests(TestCase):
         company.delete()
         self.assertFalse(Entity.objects.filter(pk=parent.pk).exists())
 
+    def test_group_list_counts_parent_and_all_subsidiaries_and_sorts_with_filters(self):
+        parent_only = Company.objects.create(name='Parent only', archived=True)
+        url = reverse('admin:accounts_company_changelist')
+        response = self.client.get(url)
+        self.assertContains(response, 'Total companies')
+        column = response.context['cl'].list_display.index('company_count')
+        for count in (1, 2, 4):
+            self.assertContains(response, f'<td class="field-company_count">{count}</td>', count=1, html=True)
+        ordered = self.client.get(url, {'o': str(column)})
+        self.assertEqual(list(ordered.context['cl'].result_list), [parent_only, self.other_company, self.company])
+        active = self.client.get(url, {'o': f'-{column}', 'archived__exact': '0'})
+        self.assertEqual(list(active.context['cl'].result_list), [self.company, self.other_company])
+
     def test_group_list_matches_user_active_icons_and_keeps_actions_separate(self):
         Company.objects.filter(pk=self.other_company.pk).update(archived=True)
         User.objects.filter(pk=self.other_customer.pk).update(is_active=False)

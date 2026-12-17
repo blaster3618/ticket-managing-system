@@ -3,6 +3,8 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from .models import Company, Entity, User
 from django.db import IntegrityError, transaction
+from django.db.models import Count, OuterRef, Subquery
+from django.db.models.functions import Coalesce
 from .workflow import set_user_active
 from .forms import CompanyAdminForm, PortalAdminPasswordChangeForm, PortalUserChangeForm, PortalUserCreationForm
 from django.shortcuts import get_object_or_404
@@ -197,11 +199,21 @@ class GroupActiveFilter(admin.SimpleListFilter):
 class CompanyAdmin(admin.ModelAdmin):
     form = CompanyAdminForm
     search_fields = ["name"]
-    list_display = ("name", "group_action", "is_active")
+    list_display = ("name", "company_count", "group_action", "is_active")
     list_filter = (GroupActiveFilter,)
     actions = ("archive_groups", "restore_groups")
     readonly_fields = ("is_active", "group_action", "photo_preview")
     inlines = (EntityInline,)
+
+    def get_queryset(self, request):
+        # PostgreSQL needs an ungrouped outer query to lock rows for archive and restore.
+        totals = (Entity.objects.filter(company_id=OuterRef("pk")).order_by()
+                  .values("company_id").annotate(total=Count("pk")).values("total"))
+        return super().get_queryset(request).annotate(_company_count=Coalesce(Subquery(totals), 0))
+
+    @admin.display(description="Total companies", ordering="_company_count")
+    def company_count(self, obj):
+        return obj._company_count
 
     def get_fields(self, request, obj=None):
         status = [("is_active", "group_action")] if obj else []
