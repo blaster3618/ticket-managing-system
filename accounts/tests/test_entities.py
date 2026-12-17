@@ -210,6 +210,28 @@ class EntityAccountTests(TestCase):
         active = self.client.get(url, {'o': f'-{column}', 'archived__exact': '0'})
         self.assertEqual(list(active.context['cl'].result_list), [self.company, self.other_company])
 
+    def test_group_user_totals_link_to_assigned_accounts_and_sort_independently(self):
+        empty = Company.objects.create(name='No assignments')
+        inactive = User.objects.create_user('inactive-member', company=self.company, is_active=False)
+        self.other_customer.allowed_companies.add(self.company)
+        Company.objects.filter(pk=self.other_company.pk).update(archived=True)
+        url = reverse('admin:accounts_company_changelist')
+        response = self.client.get(url)
+        self.assertContains(response, 'Total users')
+        column = response.context['cl'].list_display.index('user_count')
+        ordered = self.client.get(url, {'o': str(column)})
+        self.assertEqual(list(ordered.context['cl'].result_list), [empty, self.other_company, self.company])
+        self.assertContains(ordered, '<td class="field-company_count">4</td>', html=True)
+        for group, users in ((empty, []), (self.other_company, [self.other_customer]),
+                             (self.company, [self.customer, inactive])):
+            with self.subTest(group=group.name):
+                link = reverse('admin:accounts_user_changelist', query={'company__id__exact': group.pk})
+                self.assertContains(ordered, f'<a href="{link}" aria-label="Users in {group.name} ({len(users)})">{len(users)}</a>', html=True)
+                listing = self.client.get(link)
+                self.assertCountEqual(listing.context['cl'].result_list, users)
+                active = self.client.get(f'{link}&is_active__exact=1')
+                self.assertCountEqual(active.context['cl'].result_list, [user for user in users if user.is_active])
+
     def test_group_list_matches_user_active_icons_and_keeps_actions_separate(self):
         Company.objects.filter(pk=self.other_company.pk).update(archived=True)
         User.objects.filter(pk=self.other_customer.pk).update(is_active=False)

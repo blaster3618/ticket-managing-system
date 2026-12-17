@@ -11,7 +11,10 @@ For a new host, choose a [native installation](native-install.md) or [Docker ins
 3. In **Companies**, the portal has created an active row marked **Is parent**. You can rename it to **Northstar Holdings** without changing **Northstar Group**. The parent must stay active and cannot be moved or deleted separately.
 4. Choose **Add another Company** for each subsidiary, for example **Northstar Trading**. Leave **Active** checked and save. Company names must be unique within the group, including inactive entries. Capitalisation and spaces at either end do not distinguish names.
 
-In **Accounts → Groups**, **Total companies** counts the parent and all subsidiaries, including inactive ones. A group with only its parent shows **1**. Select the column heading to sort by count.
+In **Accounts → Groups**, select either total column heading to sort the list.
+
+- **Total companies** counts the parent and all subsidiaries, including inactive ones. A group with only its parent shows **1**.
+- **Total users** counts all accounts currently assigned to the group, including inactive accounts. Select the number to open the filtered **Users** list. Choose **Active → Yes** to see only active accounts.
 
 To retire a subsidiary, clear **Active**. It disappears from new selections while previous cases retain their submitted details. The protected parent remains available even if there are no active subsidiaries.
 

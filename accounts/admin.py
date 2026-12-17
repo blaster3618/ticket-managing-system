@@ -23,7 +23,7 @@ class PortalUserAdmin(UserAdmin):
     add_form = PortalUserCreationForm
     fieldsets = ((None,{"fields":("username","password")}), ("Profile",{"fields":("first_name","last_name","email","company","phone","position","department","photo_upload","remove_photo","company_photo_preview")}), ("Access",{"fields":("role","is_active","must_change_password","user_permissions")}), ("Dates",{"fields":("last_login","date_joined")}))
     list_display = ("username","first_name","last_name","company","role_label","is_active")
-    list_filter = ("is_active",)
+    list_filter = ("is_active", "company")
     add_fieldsets = ((None, {"fields": ("username", "first_name", "last_name", "company", "email", "phone", "position", "department", "photo_upload", "remove_photo", "company_photo_preview"), "description": "Username, first name, group and email are required. A password is generated and shown once after saving. Login details are also queued for email."}), ("Account role", {"fields": ("role",), "classes": ("collapse",)}))
     readonly_fields = ("company_photo_preview",)
 
@@ -199,7 +199,7 @@ class GroupActiveFilter(admin.SimpleListFilter):
 class CompanyAdmin(admin.ModelAdmin):
     form = CompanyAdminForm
     search_fields = ["name"]
-    list_display = ("name", "company_count", "group_action", "is_active")
+    list_display = ("name", "company_count", "user_count", "group_action", "is_active")
     list_filter = (GroupActiveFilter,)
     actions = ("archive_groups", "restore_groups")
     readonly_fields = ("is_active", "group_action", "photo_preview")
@@ -207,13 +207,23 @@ class CompanyAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         # PostgreSQL needs an ungrouped outer query to lock rows for archive and restore.
-        totals = (Entity.objects.filter(company_id=OuterRef("pk")).order_by()
-                  .values("company_id").annotate(total=Count("pk")).values("total"))
-        return super().get_queryset(request).annotate(_company_count=Coalesce(Subquery(totals), 0))
+        def group_total(model):
+            totals = (model.objects.filter(company_id=OuterRef("pk")).order_by()
+                      .values("company_id").annotate(total=Count("pk")).values("total"))
+            return Coalesce(Subquery(totals), 0)
+
+        return super().get_queryset(request).annotate(
+            _company_count=group_total(Entity), _user_count=group_total(User),
+        )
 
     @admin.display(description="Total companies", ordering="_company_count")
     def company_count(self, obj):
         return obj._company_count
+
+    @admin.display(description="Total users", ordering="_user_count")
+    def user_count(self, obj):
+        url = reverse("admin:accounts_user_changelist", query={"company__id__exact": obj.pk})
+        return format_html('<a href="{0}" aria-label="Users in {1} ({2})">{2}</a>', url, obj.name, obj._user_count)
 
     def get_fields(self, request, obj=None):
         status = [("is_active", "group_action")] if obj else []
