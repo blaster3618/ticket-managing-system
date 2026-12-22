@@ -26,6 +26,8 @@ Choose **one** installation method on a Windows, macOS or Linux host that can st
 
 Follow the [native installation guide](docs/native-install.md) for Python, PostgreSQL and backup encryption. Complete the shared preparation, then use the instructions for [Windows](docs/native-install.md#windows) or [macOS and Linux](docs/native-install.md#macos-and-linux). Continue to [check your first case](#check-your-first-case) once the portal is running.
 
+**Windows startup is optional.** Native installations start manually by default. On the host PC, you can [enable automatic startup after sign-in](docs/native-install.md#optional-windows-startup) for this computer only or for a trusted LAN.
+
 ### Install with Docker
 
 1. Install Docker with Linux containers and Compose for [Windows](https://docs.docker.com/desktop/setup/install/windows-install/), [macOS](https://docs.docker.com/desktop/setup/install/mac-install/) or [Linux](https://docs.docker.com/engine/install/). Start Docker and wait for its engine. The first setup needs internet access.
@@ -53,6 +55,7 @@ Run commands from the project folder. Keep using the method that owns your data.
 | Installation | Start | Stop |
 | --- | --- | --- |
 | Native Windows | `.\start-local.ps1` in PowerShell for host-only access. Double-click `start-local.bat` for LAN access. | Ctrl+C |
+| Native Windows with [automatic startup](docs/native-install.md#optional-windows-startup) | Sign in to the configured Windows account. Startup begins after 30 seconds. | [End the scheduled task](docs/maintenance.md#windows-sign-in-task) |
 | Native macOS or Linux | `sh ./start-local.sh` for host-only access. See [network access](docs/maintenance.md#network-access) for LAN use. | Ctrl+C |
 | Docker on Windows | Double-click `start-portable.bat` | `docker compose down` |
 | Docker on macOS or Linux | `sh ./start-portable.sh` | `docker compose down` |

@@ -50,6 +50,20 @@ Use the printed LAN address and port on other devices. Restart after a network c
 
 The supervisor prevents duplicate launches for the same database and mode. It restarts failed workers after delays of 5–60 seconds and stops its child processes on exit. Email, deadline processing and scheduled backups stop when the runtime stops. The launchers do not register an operating-system service.
 
+## Windows sign-in task
+
+On a native Windows host, [automatic startup](native-install.md#optional-windows-startup) is optional. Press **Win + R**, enter `taskschd.msc` and open **Task Scheduler Library → Ticket Support System - Start at sign-in**. Check **Actions** to confirm the project folder and port.
+
+| Goal | Action |
+| --- | --- |
+| Start now | Choose **Run**. Check the portal and the latest `.local/logs/launcher-*.log`. |
+| Stop this session | Choose **End**. Confirm the web and worker processes have stopped before maintenance. |
+| Return to manual startup | Choose **Disable**. If it is running, also choose **End**. |
+| Resume automatic startup | Choose **Enable**. Choose **Run** to start before the next sign-in. |
+| Move the folder or change LAN access or port | Check the task points to this installation, end it, delete that task and repeat [setup](native-install.md#optional-windows-startup) from the new location. |
+
+The task runs under the selected Windows account with normal permissions. It waits 30 seconds after sign-in, ignores duplicate starts and retries a failed launch up to three times at one-minute intervals. Locking the screen leaves it running. Signing out ends the session. Keep the host awake and signed in for LAN access, mail, deadlines and backups.
+
 ## Windows maintenance terminal
 
 In PowerShell, load the native configuration in the project folder. These settings apply to this terminal.
@@ -134,7 +148,7 @@ Before changing the live installation, test the release on a separate copy and c
 
 ### Native installations
 
-Stop the portal, workers and manual database writes. Leave PostgreSQL running. Take a [manual backup](#take-a-manual-backup) and confirm success before updating the source. Run the commands for the host with writers still stopped.
+If you use the [Windows sign-in task](#windows-sign-in-task), disable it before maintenance and re-enable it after the checks pass. Stop the portal, workers and manual database writes. Leave PostgreSQL running. Take a [manual backup](#take-a-manual-backup) and confirm success before updating the source. Run the commands for the host with writers still stopped.
 
 **Windows** — use the prepared PowerShell terminal.
 

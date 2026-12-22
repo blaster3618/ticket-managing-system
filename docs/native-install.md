@@ -73,6 +73,23 @@ Return to PowerShell. The first command loads the private configuration into thi
 
 If script execution is restricted, use a PowerShell session permitted by your organisation. For subsequent starts, run `.\start-local.ps1` for this computer only or double-click `start-local.bat` for trusted LAN access. With `PORTAL_PG_BIN` set, the launcher expects your PostgreSQL service to be running. Earlier bundled Windows installations can keep their existing configuration.
 
+#### Optional Windows startup
+
+**Manual startup is the default.** Skip this step to keep starting the portal yourself. Copying the project to another computer leaves its Windows startup settings behind.
+
+To start automatically, first verify the portal manually using [step 4](#4-verify-stop-and-maintain). Stop the manual launcher with Ctrl+C. Sign in as the Windows user who will run the portal. In PowerShell, open the project folder and run **one** command.
+
+| Access after sign-in | Command |
+| --- | --- |
+| This PC only | `.\scripts\enable-startup.ps1` |
+| Other devices on a trusted LAN | `.\scripts\enable-startup.ps1 -Lan` |
+
+The default port is 8080. To change it, append `-Port 18080` to either command. Keep the project in its final folder. If you installed PostgreSQL separately, make sure its Windows service starts automatically.
+
+Setup checks the database, migrations and backup configuration before registering **Ticket Support System - Start at sign-in**. It leaves existing tasks unchanged. The portal starts in the background 30 seconds after this account next signs in. To start it now, use **Run** in [Task Scheduler](maintenance.md#windows-sign-in-task).
+
+Open [the portal](http://127.0.0.1:8080/) on the host once startup finishes. For LAN access, find the current address in the newest `.local/logs/launcher-*.log`. Use your chosen port if you changed it.
+
 ### macOS and Linux
 
 In a terminal, run these commands once in the project folder.
@@ -115,6 +132,6 @@ For subsequent starts, run `sh ./start-local.sh`. To allow access from the trust
 1. Open [the portal](http://127.0.0.1:8080/) on the host. Sign in with the administrator created by `createsuperuser`. Set a new password on the first sign-in screen, then open [Administration](http://127.0.0.1:8080/admin/). Follow the [administrator guide](administrator.md) to add groups, companies, email and users.
 2. For LAN access, use the printed network address on another device. Allow the web port only on a trusted network. These launchers serve HTTP. Arrange HTTPS for public use.
 3. Check `.local/logs` for web, mail and backup activity. Verify the first encrypted archive and matching JSON file under `.local/backups/weekly`. Keep a copy off the host and store `.local/stage6/backup-identity.txt` separately. Losing the private key prevents recovery.
-4. Leave the terminal open while the portal is in use. Ctrl+C stops the portal and workers. PostgreSQL remains a separate service. Running Django's development server alone omits the workers and scheduled backups.
+4. For manual startup, leave the terminal open while the portal is in use. Ctrl+C stops the portal and workers. For [automatic Windows startup](maintenance.md#windows-sign-in-task), use Task Scheduler. PostgreSQL remains a separate service. Running Django's development server alone omits the workers and scheduled backups.
 
 For maintenance, load the private environment again using the dot command above. With writers stopped, run `scripts/weekly_backup.py --runtime .` using the virtual environment's Python. Confirm success before replacing code. Preserve `.local` and `private-attachments`, install updated requirements, review the [migration checks](developer.md#upgrade-an-existing-database), run `manage.py migrate` and `manage.py check` with the same Python, then restart. Create the first administrator only once.

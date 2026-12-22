@@ -42,9 +42,10 @@ node --test scripts/tests/attachments.test.cjs scripts/tests/session-idle.test.c
 docker compose config --quiet
 ```
 
-On Windows, check the Docker launcher with a simulated engine. This test does not start containers.
+On Windows, test the optional sign-in setup and the Docker launcher. The tests simulate task registration and Docker commands without starting the portal or containers.
 
 ```powershell
+powershell -NoProfile -File .\scripts\tests\test-enable-startup.ps1
 powershell -NoProfile -File .\scripts\tests\test-start-portable.ps1
 ```
 
