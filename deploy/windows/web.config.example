@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copy to the dedicated IIS site root as web.config. In that copy, replace
+     support.example.com and 127.0.0.1:8080 with the configured host and listener.
+     Map /static to the collected static files. Keep the application and private files outside the site. -->
+<configuration>
+  <system.webServer>
+    <httpErrors existingResponse="PassThrough" />
+    <rewrite>
+      <rules>
+        <!-- Wildcard syntax treats the dots in the two literal host names as dots. -->
+        <rule name="Require portal HTTPS binding" patternSyntax="Wildcard" stopProcessing="true">
+          <match url="*" />
+          <conditions logicalGrouping="MatchAll">
+            <add input="{HTTPS}/{HTTP_HOST}" pattern="on/support.example.com" negate="true" />
+            <add input="{HTTPS}/{HTTP_HOST}" pattern="on/support.example.com:443" negate="true" />
+          </conditions>
+          <action type="CustomResponse" statusCode="403" statusReason="Forbidden" statusDescription="Use the portal HTTPS address." />
+        </rule>
+        <rule name="Serve collected static files through IIS" stopProcessing="true">
+          <match url="^static(/|$)" />
+          <action type="None" />
+        </rule>
+        <rule name="Proxy portal to Waitress" stopProcessing="true">
+          <match url="^(.*)$" />
+          <!-- Allow these three server variables in URL Rewrite. Overwrite incoming
+               values at the edge. If ARR appends the client IP, Waitress uses the last hop. -->
+          <serverVariables>
+            <set name="HTTP_X_FORWARDED_PROTO" value="https" replace="true" />
+            <set name="HTTP_X_FORWARDED_HOST" value="support.example.com" replace="true" />
+            <set name="HTTP_X_FORWARDED_FOR" value="{REMOTE_ADDR}" replace="true" />
+          </serverVariables>
+          <action type="Rewrite" url="http://127.0.0.1:8080/{R:1}" appendQueryString="true" />
+        </rule>
+      </rules>
+    </rewrite>
+  </system.webServer>
+</configuration>

@@ -2,7 +2,9 @@
 
 [Project home](../README.md) · [Native installation](native-install.md) · [Docker installation](../README.md#install-with-docker) · [Administrator guide](administrator.md)
 
-Use this guide for an **existing installation**. Run commands from its project folder. Replace example paths, stop at the first error and keep credentials out of screenshots, support cases and shared records.
+For **Windows production with IIS**, follow the [production operations and recovery guide](windows-production.md#daily-operation). Its scheduled task and external storage have a separate upgrade procedure.
+
+Use this guide for an **existing native or Docker installation**. Run commands from its project folder. Replace example paths, stop at the first error and keep credentials out of screenshots, support cases and shared records.
 
 | Task | Section |
 | --- | --- |

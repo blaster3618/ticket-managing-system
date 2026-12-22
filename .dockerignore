@@ -9,6 +9,7 @@
 !static/**
 !templates/**
 !deploy/**
+deploy/windows/**
 **/__pycache__/**
 **/tests/**
 config/test_settings.py

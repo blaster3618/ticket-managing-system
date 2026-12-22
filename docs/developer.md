@@ -32,7 +32,8 @@ python -m pip install -r requirements.txt
 python manage.py check --settings=config.test_settings
 python manage.py makemigrations --check --dry-run --settings=config.test_settings
 python manage.py test accounts tickets mail_integration --settings=config.test_settings
-python -m unittest scripts.tests.test_local_runtime scripts.tests.test_portable scripts.tests.test_recovery config.tests.test_pilot
+python -m unittest discover -s scripts/tests
+python -m unittest config.tests.test_pilot
 ```
 
 The Django test settings use in-memory SQLite, fast password hashing and disabled email. PostgreSQL-specific tests are skipped. Runtime checks also skip platform-specific tests on other operating systems. With Node.js and Docker Compose installed, run the browser-script tests and validate Compose.
@@ -46,6 +47,7 @@ On Windows, test the optional sign-in setup and the Docker launcher. The tests s
 
 ```powershell
 powershell -NoProfile -File .\scripts\tests\test-enable-startup.ps1
+powershell -NoProfile -File .\scripts\tests\test-windows-production.ps1
 powershell -NoProfile -File .\scripts\tests\test-start-portable.ps1
 ```
 

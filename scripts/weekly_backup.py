@@ -13,6 +13,7 @@ from types import SimpleNamespace
 PROJECT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT))
 from config.runtime_guard import single_instance
+from config.production_paths import storage_paths
 from scripts import recovery
 
 NAME = re.compile(r'weekly-\d{4}-\d{2}-\d{2}_\d{12}Z\.age')
@@ -24,9 +25,10 @@ def database_key():
 
 
 def backup_directory(project=PROJECT):
-    root = Path(project) / '.local/backups/weekly' / hashlib.sha256(database_key().encode()).hexdigest()[:16]
-    if root.is_symlink() or not root.resolve().is_relative_to(Path(project).resolve()):
-        raise ValueError('Managed backups must remain inside the project directory.')
+    state, _ = storage_paths(project)
+    root = state / 'backups/weekly' / hashlib.sha256(database_key().encode()).hexdigest()[:16]
+    if root.resolve() != root:
+        raise ValueError('Managed backups must stay inside the configured backup directory.')
     return root
 
 
@@ -59,7 +61,7 @@ def configuration(project, runtime):
     age = Path(os.environ.get('PORTAL_BACKUP_AGE') or runtime / '.local/tools/age/age/age.exe')
     recipients = Path(os.environ.get('PORTAL_BACKUP_RECIPIENTS') or runtime / '.local/stage6/backup-recipient.txt')
     pg_bin = Path(os.environ.get('PORTAL_PG_BIN') or runtime / '.local/pgsql/bin')
-    files = Path(os.environ.get('PRIVATE_ATTACHMENT_ROOT') or Path(project) / 'private-attachments')
+    state, files = storage_paths(project)
     pg_dump = pg_bin / ('pg_dump.exe' if os.name == 'nt' else 'pg_dump')
     for label, path in [('age encryption tool', age), ('backup public recipient', recipients), ('pg_dump', pg_dump)]:
         if not path.is_file():
@@ -67,14 +69,14 @@ def configuration(project, runtime):
     if not files.is_dir():
         raise ValueError(f'Private attachment directory is missing: {files}')
     return SimpleNamespace(age=age, recipients=recipients, pg_bin=pg_bin, files=files,
-                           mail_settings=Path(project) / '.local/mail-settings.json', coordinated=True, quiesced=False)
+                           mail_settings=state / 'mail-settings.json', coordinated=True, quiesced=False)
 
 
 def cleanup_incomplete(project=PROJECT):
     """Called under the backup instance lock; retain logs, discard partial plaintext."""
     root = backup_directory(project).resolve()
     for path in root.glob('portal-backup-*'):
-        if path.is_dir() and not path.is_symlink() and path.resolve().parent == root:
+        if path.is_dir() and path.resolve() == path and not path.is_symlink():
             shutil.rmtree(path)
 
 
@@ -109,6 +111,7 @@ def main():
     try:
         if args.check_config:
             configuration(PROJECT, args.runtime)
+            backup_directory()
             print('Weekly encrypted backup configuration is available.')
         else:
             run_backup(PROJECT, args.runtime)

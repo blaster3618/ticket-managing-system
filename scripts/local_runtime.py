@@ -1,4 +1,4 @@
-"""Supervise the local portal, workers and weekly encrypted backups."""
+"""Supervise the portal, workers and weekly encrypted backups."""
 import argparse
 from datetime import datetime, timedelta, timezone
 import logging
@@ -91,24 +91,76 @@ class Child:
         self.process = None
 
 
+def web_command(port, production=False, lan=False):
+    command = [sys.executable, '-u', '-m', 'waitress']
+    if production:
+        return command + [
+            f'--listen=127.0.0.1:{port}', '--trusted-proxy=127.0.0.1', '--trusted-proxy-count=1',
+            '--trusted-proxy-headers=x-forwarded-proto x-forwarded-for x-forwarded-host',
+            'config.wsgi:application',
+        ]
+    address = '0.0.0.0' if lan else '127.0.0.1'
+    return command + [f'--listen={address}:{port}', 'config.pilot_wsgi:application']
+
+
+def production_ready(manage, logs, running):
+    # The database service may start later than the portal after a reboot.
+    for command in (['check', '--deploy'], ['migrate', '--check', '--noinput']):
+        check = Child('preflight', manage + command, PROJECT, logs)
+        failures = 0
+        while running():
+            check.start(time.monotonic())
+            try:
+                while (code := check.process.poll()) is None and time.monotonic() - check.started_at < 60:
+                    if not running():
+                        return False
+                    time.sleep(1)
+            finally:
+                check.stop()
+            if code == 0:
+                break
+            failures += 1
+            delay = restart_delay(failures)
+            log.error('Startup %s failed or timed out (exit %s). Check configuration, PostgreSQL '
+                      'and pending migrations. See %s. Retrying in %ss.',
+                      ' '.join(command), code, check.log_path, delay)
+            for _ in range(delay):
+                if not running():
+                    return False
+                time.sleep(1)
+        else:
+            return False
+    return running()
+
+
 def supervise(args, logs):
     if os.name == 'nt':
         from scripts.windows_processes import OwnedProcesses
         owner = OwnedProcesses(args.parent_pid)
     else:
         owner = None  # Docker owns the process tree; SIGTERM runs the cleanup below.
+
+    def parent_alive():
+        return owner.parent_alive() if owner else os.getppid() == args.parent_pid
+
     manage = [sys.executable, '-u', str(PROJECT / 'manage.py')]
-    address = '0.0.0.0' if getattr(args, 'lan', False) else '127.0.0.1'
+    production = getattr(args, 'production', False)
+    stop_request = args.runtime / 'stop.request' if production else None
+    if production and not production_ready(manage, logs, lambda: parent_alive() and not stop_request.exists()):
+        log.info('Launcher closed or stop requested during startup.')
+        return
     workers = [Child('mail', manage + ['process_mail', '--interval', '30'], PROJECT, logs)] if args.mail_worker else [
-        Child('web', [sys.executable, '-u', '-m', 'waitress', f'--listen={address}:{args.port}',
-                      'config.pilot_wsgi:application'], PROJECT, logs),
+        Child('web', web_command(args.port, production, getattr(args, 'lan', False)), PROJECT, logs),
         Child('mail', manage + ['process_mail', '--interval', '30'], PROJECT, logs)]
     backup = Child('backup', [sys.executable, '-u', str(PROJECT / 'scripts/weekly_backup.py'), '--runtime', str(args.runtime)], PROJECT, logs)
     next_backup = next_backup_due() if not args.mail_worker else None
     if next_backup:
         log.info('Next backup due: %s (runs now if overdue)', next_backup.isoformat())
     try:
-        while (owner.parent_alive() if owner else os.getppid() == args.parent_pid):
+        while parent_alive():
+            if stop_request and stop_request.exists():
+                log.info('Stop requested. Waiting for any running backup to finish.')
+                break
             now = time.monotonic()
             for worker in workers:
                 worker.tick(now)
@@ -136,12 +188,17 @@ def supervise(args, logs):
                     log.error('Backup could not start (%s); retry in one hour.', type(error).__name__)
                     next_backup = datetime.now(timezone.utc) + timedelta(hours=1)
             time.sleep(1)
-        log.info('Launcher closed; stopping owned processes.')
+        else:
+            log.info('Launcher closed; stopping owned processes.')
     except KeyboardInterrupt:
         log.info('Stop requested; stopping owned processes.')
     finally:
-        for child in [backup, *reversed(workers)]:
+        for child in reversed(workers):
             child.stop()
+        if stop_request and stop_request.exists() and backup.process is not None:
+            while parent_alive() and backup.process.poll() is None and time.monotonic() - backup.started_at < 1800:
+                time.sleep(1)
+        backup.stop()
         # Only the web supervisor owns backups; standalone mail mode leaves them alone.
         if not args.mail_worker:
             try:
@@ -153,11 +210,7 @@ def supervise(args, logs):
                 log.error('Backup temporary-file cleanup failed (%s); retained for the next attempt.', type(error).__name__)
 
 
-def main():
-    if os.name != 'nt':
-        def stop(signum, frame):
-            raise KeyboardInterrupt
-        signal.signal(signal.SIGTERM, stop)
+def parse_options(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime', type=Path, required=True)
     parser.add_argument('--port', type=int, default=8080)
@@ -165,18 +218,46 @@ def main():
     parser.add_argument('--mail-worker', action='store_true')
     parser.add_argument('--with-mail', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--lan', action='store_true')
-    args = parser.parse_args()
-    logs = PROJECT / '.local/logs' / (datetime.now(timezone.utc).strftime('%Y-%m-%d_%H%M%SZ') + '-' + str(os.getpid()))
+    parser.add_argument('--production', action='store_true', help='Run behind a trusted local IIS reverse proxy.')
+    args = parser.parse_args(argv)
+    if args.production:
+        from config.production_paths import storage_paths
+        if args.lan or args.mail_worker:
+            parser.error('--production cannot be combined with --lan or --mail-worker.')
+        if not 1 <= args.port <= 65535:
+            parser.error('Set a valid production port (1-65535).')
+        if (os.environ.get('DJANGO_SETTINGS_MODULE') != 'config.production'
+                or os.environ.get('DJANGO_TRUST_PROXY_SSL') != '1' or not os.environ.get('PORTAL_STATE_DIR')):
+            parser.error('Production requires config.production, DJANGO_TRUST_PROXY_SSL=1 and PORTAL_STATE_DIR.')
+        try:
+            state, _ = storage_paths(PROJECT)
+        except ValueError as error:
+            parser.error(str(error))
+        if not args.runtime.is_absolute() or args.runtime.resolve() != state:
+            parser.error('--runtime must match the absolute PORTAL_STATE_DIR.')
+        args.runtime = state
+    return args
+
+
+def main(argv=None):
+    if os.name != 'nt':
+        def stop(signum, frame):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGTERM, stop)
+    args = parse_options(argv)
+    root = args.runtime if args.production else PROJECT / '.local'
+    logs = root / 'logs' / (datetime.now(timezone.utc).strftime('%Y-%m-%d_%H%M%SZ') + '-' + str(os.getpid()))
     logs.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s',
                         handlers=[logging.FileHandler(logs / 'supervisor.log', encoding='utf-8'), logging.StreamHandler(sys.stdout)])
     key = 'supervisor:' + ('mail:' if args.mail_worker else 'web:') + weekly_backup.database_key()
     try:
         with single_instance(key):
-            log.info('Runtime starting. Press Ctrl+C to stop. Logs: %s', logs)
+            log.info('Production runtime starting. Logs: %s' if args.production
+                     else 'Runtime starting. Press Ctrl+C to stop. Logs: %s', logs)
             supervise(args, logs)
     except AlreadyRunning:
-        log.error('Another launcher for this database and mode is already running. Use its window.')
+        log.error('Another launcher for this database and mode is already running.')
         return 3
     except Exception as error:
         log.error('Supervisor failed (%s)', type(error).__name__)

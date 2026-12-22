@@ -20,7 +20,8 @@ def single_instance(key):
         kernel.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
         kernel.CreateMutexW.restype = wintypes.HANDLE
         kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-        handle = kernel.CreateMutexW(None, False, 'Local\\' + name)
+        # A boot task and interactive RDP sessions must see the same owner.
+        handle = kernel.CreateMutexW(None, False, 'Global\\' + name)
         error = ctypes.get_last_error()
         if not handle:
             raise ctypes.WinError(error)

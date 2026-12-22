@@ -232,6 +232,17 @@ class MailWorkerTests(TestCase):
                 connection.connection.create_function(name, 1, lambda key: True)
         self.command = Command(stdout=StringIO(), stderr=StringIO())
 
+    def test_backup_freezes_worker_state_including_startup_and_retry_heartbeats(self):
+        from config.maintenance import MaintenanceBusy
+        with patch('mail_integration.management.commands.process_mail.shared_access',
+                   side_effect=MaintenanceBusy), \
+             patch('mail_integration.management.commands.process_mail.time.sleep',
+                   side_effect=KeyboardInterrupt):
+            self.command.run_cycles(30, False)
+            self.command._heartbeat(error='OSError')
+        self.assertFalse(MailWorkerState.objects.exists())
+        self.assertIn('Backup in progress', self.command.stdout._out.getvalue())
+
     def test_cycle_failure_records_only_error_type(self):
         with patch('mail_integration.management.commands.process_mail.poll_inboxes',
                    side_effect=OSError('private server detail')):

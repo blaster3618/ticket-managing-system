@@ -18,8 +18,9 @@ from psycopg import sql
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from config.maintenance import exclusive_access, MaintenanceBusy
+from config.production_paths import storage_paths
 
-MAIL_SETTINGS = Path(__file__).resolve().parent.parent / '.local/mail-settings.json'
+PROJECT = Path(__file__).resolve().parent.parent
 
 
 def digest(path):
@@ -75,7 +76,7 @@ def _backup(args):
     if output.exists(): raise ValueError("Refusing to overwrite an existing backup.")
     output.parent.mkdir(parents=True, exist_ok=True)
     database = os.environ["PGDATABASE"]
-    mail_settings = Path(getattr(args, 'mail_settings', MAIL_SETTINGS))
+    mail_settings = Path(getattr(args, 'mail_settings', None) or storage_paths(PROJECT)[0] / 'mail-settings.json')
     if mail_settings.is_symlink() or (mail_settings.exists() and not mail_settings.is_file()):
         raise ValueError('Mail settings must be a regular file.')
     mail_source = mail_settings.read_bytes() if mail_settings.exists() else None
@@ -167,7 +168,7 @@ def main():
     save.add_argument("--files",type=Path,required=True)
     save.add_argument("--output",type=Path,required=True)
     save.add_argument("--recipients",type=Path,required=True)
-    save.add_argument('--mail-settings', type=Path, default=MAIL_SETTINGS)
+    save.add_argument('--mail-settings', type=Path)
     save.add_argument("--quiesced",action="store_true")
     save.add_argument("--coordinated",action="store_true",help="Pause cooperating portal writers during backup; stop manual SQL and migrations first.")
     load = sub.add_parser("restore")

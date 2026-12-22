@@ -1,5 +1,14 @@
 """HTTPS deployment settings. Serve through a trusted loopback reverse proxy."""
 from .settings import *
+from .production_paths import storage_paths
+
+if 'PORTAL_STATE_DIR' in os.environ:
+    try:
+        PORTAL_STATE_DIR, PRIVATE_ATTACHMENT_ROOT = storage_paths(BASE_DIR)
+    except ValueError as error:
+        raise ImproperlyConfigured(str(error)) from error
+    MAIL_CONFIGURATION_FILE = PORTAL_STATE_DIR / 'mail-settings.json'
+    STATIC_ROOT = PORTAL_STATE_DIR / 'staticfiles'
 
 DEBUG = False
 ALLOWED_HOSTS = [host.strip() for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if host.strip()]

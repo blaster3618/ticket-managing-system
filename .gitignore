@@ -1,6 +1,17 @@
 .env
 .env.*
 !.env.example
+*.env
+*.age
+*.pfx
+*.p12
+*.pem
+*.key
+*.dump
+backup-identity.txt
+backup-recipient.txt
+mail-settings.json
+web.config
 .venv/
 __pycache__/
 *.py[cod]

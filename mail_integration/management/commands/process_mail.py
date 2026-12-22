@@ -40,7 +40,12 @@ class Command(BaseCommand):
         if started_at is not None:
             defaults['started_at'] = started_at
         try:
-            MailWorkerState.objects.update_or_create(pk=1, defaults=defaults)
+            # Startup and error heartbeats also run outside the normal cycle lock.
+            # The backup verifies all tables, including worker state, before and after dumping.
+            with shared_access(connection):
+                MailWorkerState.objects.update_or_create(pk=1, defaults=defaults)
+        except MaintenanceBusy:
+            return
         except DatabaseError:
             # A database outage must reach the worker retry loop, not replace it
             # with a second failing heartbeat write.
@@ -77,8 +82,6 @@ class Command(BaseCommand):
                         finally:
                             with connection.cursor() as cursor: cursor.execute('SELECT pg_advisory_unlock(742031)')
                 except MaintenanceBusy:
-                    if not deadlines_only:
-                        self._heartbeat(started_at=started_at, error='MaintenanceBusy')
                     if not interval: raise CommandError('Backup in progress; run this command again shortly.')
                     self.stdout.write('Backup in progress; worker will retry after its interval.')
                 except Exception as error:
