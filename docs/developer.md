@@ -48,10 +48,13 @@ On Windows, test the optional sign-in setup and the Docker launcher. The tests s
 ```powershell
 powershell -NoProfile -File .\scripts\tests\test-enable-startup.ps1
 powershell -NoProfile -File .\scripts\tests\test-windows-production.ps1
+powershell -NoProfile -File .\scripts\tests\test-check-iis.ps1
 powershell -NoProfile -File .\scripts\tests\test-start-portable.ps1
 ```
 
 Tests live under `tests/` inside `accounts/`, `tickets/`, `mail_integration/`, `config/` and `scripts/`. For a focused Django run, use a dotted path such as `python manage.py test tickets.tests.test_queue_presentation --settings=config.test_settings`. The full app command above still discovers every application test. Keep `config/test_settings.py` in place as the settings module. Docker excludes the test packages from the runtime image.
+
+The IIS diagnostic test uses synthetic site and certificate data. On Linux the Python suite tests release switching with stubbed service commands and disposable directories. Run `sh -n deploy/linux/release.sh` and `caddy adapt --config deploy/linux/Caddyfile.example --adapter caddyfile` to check syntax without starting services.
 
 ## Run a PostgreSQL integration test
 

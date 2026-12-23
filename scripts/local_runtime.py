@@ -146,7 +146,11 @@ def supervise(args, logs):
     manage = [sys.executable, '-u', str(PROJECT / 'manage.py')]
     production = getattr(args, 'production', False)
     stop_request = args.runtime / 'stop.request' if production else None
-    if production and not production_ready(manage, logs, lambda: parent_alive() and not stop_request.exists()):
+
+    def stopping():
+        return production and (getattr(args, 'terminating', False) or stop_request.exists())
+
+    if production and not production_ready(manage, logs, lambda: parent_alive() and not stopping()):
         log.info('Launcher closed or stop requested during startup.')
         return
     workers = [Child('mail', manage + ['process_mail', '--interval', '30'], PROJECT, logs)] if args.mail_worker else [
@@ -158,7 +162,7 @@ def supervise(args, logs):
         log.info('Next backup due: %s (runs now if overdue)', next_backup.isoformat())
     try:
         while parent_alive():
-            if stop_request and stop_request.exists():
+            if stopping():
                 log.info('Stop requested. Waiting for any running backup to finish.')
                 break
             now = time.monotonic()
@@ -195,7 +199,7 @@ def supervise(args, logs):
     finally:
         for child in reversed(workers):
             child.stop()
-        if stop_request and stop_request.exists() and backup.process is not None:
+        if stopping() and backup.process is not None:
             while parent_alive() and backup.process.poll() is None and time.monotonic() - backup.started_at < 1800:
                 time.sleep(1)
         backup.stop()
@@ -218,7 +222,7 @@ def parse_options(argv=None):
     parser.add_argument('--mail-worker', action='store_true')
     parser.add_argument('--with-mail', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--lan', action='store_true')
-    parser.add_argument('--production', action='store_true', help='Run behind a trusted local IIS reverse proxy.')
+    parser.add_argument('--production', action='store_true', help='Run behind a trusted local HTTPS proxy.')
     args = parser.parse_args(argv)
     if args.production:
         from config.production_paths import storage_paths
@@ -240,11 +244,15 @@ def parse_options(argv=None):
 
 
 def main(argv=None):
+    args = parse_options(argv)
     if os.name != 'nt':
         def stop(signum, frame):
+            if args.production:
+                # systemd stops the supervisor first. Allow an encrypted backup to finish.
+                args.terminating = True
+                return
             raise KeyboardInterrupt
         signal.signal(signal.SIGTERM, stop)
-    args = parse_options(argv)
     root = args.runtime if args.production else PROJECT / '.local'
     logs = root / 'logs' / (datetime.now(timezone.utc).strftime('%Y-%m-%d_%H%M%SZ') + '-' + str(os.getpid()))
     logs.mkdir(parents=True, exist_ok=True)

@@ -75,6 +75,13 @@ class ProductionRuntimeTests(unittest.TestCase):
         self.assertEqual([p.name for p in self.state.rglob('*.log')], ['supervisor.log'])
 
     def test_stop_marker_drains_running_backup_and_stops_other_workers(self):
+        self.check_drain(signal_stop=False)
+
+    def test_systemd_shutdown_drains_backup_without_leaving_stop_marker(self):
+        self.check_drain(signal_stop=True)
+        self.assertFalse((self.state / 'stop.request').exists())
+
+    def check_drain(self, signal_stop):
         from contextlib import ExitStack
         with ExitStack() as stack:
             if os.name == 'nt':
@@ -89,8 +96,14 @@ class ProductionRuntimeTests(unittest.TestCase):
             stack.enter_context(patch.object(runtime, 'Child', side_effect=[web, mail, backup]))
             stack.enter_context(patch.object(runtime, 'next_backup_due', return_value=None))
             stack.enter_context(patch.object(runtime.weekly_backup, 'cleanup_incomplete'))
-            sleep = stack.enter_context(patch.object(time, 'sleep', side_effect=lambda _: (self.state / 'stop.request').touch()))
-            runtime.supervise(runtime.parse_options(self.argv), self.state)
+            args = runtime.parse_options(self.argv)
+            def request_stop(_):
+                if signal_stop:
+                    args.terminating = True
+                else:
+                    (self.state / 'stop.request').touch()
+            sleep = stack.enter_context(patch.object(time, 'sleep', side_effect=request_stop))
+            runtime.supervise(args, self.state)
             for worker in (web, mail):
                 worker.tick.assert_called_once()
                 worker.stop.assert_called_once()

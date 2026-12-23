@@ -63,7 +63,7 @@ Keep `DJANGO_SETTINGS_MODULE=config.production`. This launcher requires `DJANGO_
 
 ## 3. Prepare IIS
 
-Generate the site configuration from the private host and port settings. This command refuses to overwrite a file.
+Generate the site configuration from the private host and port settings. The command requires an empty directory separate from the release, private configuration, uploads and data. Never target the default site or a directory used by another application.
 
 ```powershell
 & $python -B -m deploy.windows.production --config $cfg render-iis --output "$homeDir\site\web.config"
@@ -95,6 +95,14 @@ For an **existing, compatible database** use these commands instead. Place the s
 If the schema differs, review the migration plan on a restored copy first. Complete the static directory mapping in step 3 before starting the task.
 
 ## 5. Install automatic startup
+
+Before registration, check the dedicated site from the server using your installed site name, hostname and local paths. This optional diagnostic reads the local IIS configuration and certificate store. It reports fixed labels without exporting server settings or contacting other applications.
+
+```powershell
+& "$tools\check-iis.ps1" -SiteName 'Ticket Portal' -HostName 'support.example.com' -SiteRoot "$homeDir\site" -StaticRoot "$homeDir\data\staticfiles"
+```
+
+Resolve any failure before proceeding. The diagnostic expects one HTTPS SNI binding with a local certificate, one root application, only the root and static virtual directories, ARR proxying, and the three allowed rewrite variables. It warns within 30 days of expiry. The running HTTPS check verifies the certificate name and trust chain. Follow the [shared-server checklist](production.md#shared-windows-host) before changing a live host.
 
 ```powershell
 & "$tools\install-service.ps1" -Config $cfg -Credential (Get-Credential)

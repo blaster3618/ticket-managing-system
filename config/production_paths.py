@@ -26,7 +26,7 @@ def storage_paths(project):
     files = _external_directory(uploads or state / 'attachments', 'PRIVATE_ATTACHMENT_ROOT', project)
     if state.is_relative_to(files):
         raise ValueError('Private attachments must have a dedicated directory.')
-    # IIS serves only staticfiles. Reject junctions and symlinks between public and private data.
+    # The proxy serves only staticfiles. Reject links between public and private data.
     for name in ('staticfiles', 'mail-settings.json', 'backups', 'logs'):
         path = state / name
         if path.resolve() != path or files.is_relative_to(path):
