@@ -33,7 +33,9 @@ def single_instance(key):
             kernel.CloseHandle(handle)
     else:
         import fcntl
-        with (Path(tempfile.gettempdir()) / (name + '.lock')).open('a') as handle:
+        # Service and manual commands can have different temporary directories.
+        state = os.environ.get('PORTAL_STATE_DIR') if os.environ.get('DJANGO_SETTINGS_MODULE') == 'config.production' else None
+        with (Path(state or tempfile.gettempdir()) / (name + '.lock')).open('a') as handle:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as error:

@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
-from deploy.windows import production as deploy
+from deploy import production as deploy
 
 
 class WindowsDeploymentTests(unittest.TestCase):
@@ -74,6 +74,22 @@ class WindowsDeploymentTests(unittest.TestCase):
         self.assertNotEqual(subprocess.run(command, cwd=deploy.ROOT, capture_output=True).returncode, 0)
         self.assertEqual(output.read_text(), 'existing')
 
+    def test_iis_render_refuses_shared_sites_or_private_paths(self):
+        other = self.root / 'existing site'
+        other.mkdir()
+        (other / 'index.html').write_text('unchanged')
+        uploads = self.root / 'external uploads'
+        uploads.mkdir()
+        self.values['PRIVATE_ATTACHMENT_ROOT'] = str(uploads)
+        self.save()
+        with patch.dict(os.environ):
+            deploy.configure(self.config)
+            for directory in (other, self.root, self.config.parent, self.state / 'attachments', uploads):
+                with self.subTest(directory=directory), self.assertRaises(deploy.DeploymentError):
+                    deploy.render_iis(self.config, directory / 'web.config')
+                self.assertFalse((directory / 'web.config').exists())
+        self.assertEqual((other / 'index.html').read_text(), 'unchanged')
+
     def test_incompatible_schema_is_never_reversed(self):
         with patch('django.db.migrations.executor.MigrationExecutor') as executor:
             db = executor.return_value
@@ -90,7 +106,7 @@ class WindowsDeploymentTests(unittest.TestCase):
             with self.assertRaises(deploy.DeploymentError):
                 deploy.schema_check(allow_pending=True)
 
-    @patch('deploy.windows.production.http.client.HTTPSConnection')
+    @patch('deploy.production.http.client.HTTPSConnection')
     def test_health_checks_login_and_css_and_recognises_only_backup_maintenance(self, connection):
         response = connection.return_value.getresponse.return_value
         response.status = 200
@@ -108,8 +124,8 @@ class WindowsDeploymentTests(unittest.TestCase):
         response.read.side_effect = [b'A scheduled backup is in progress.']
         self.assertFalse(deploy.probe_https('tickets.test'))
 
-    @patch('deploy.windows.production.time.sleep')
-    @patch('deploy.windows.production.health')
+    @patch('deploy.production.time.sleep')
+    @patch('deploy.production.health')
     def test_startup_waits_for_worker_and_backup_while_manual_checks_return_promptly(self, health, sleep):
         health.side_effect = [OSError(), deploy.DeploymentError('waiting'), False, True, False]
         self.assertEqual(deploy.check_ready(1000), 0)

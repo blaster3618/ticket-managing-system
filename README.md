@@ -14,20 +14,23 @@ Customers can report an issue, follow the conversation and confirm a solution. S
 | [Developer](docs/developer.md) | Find the code, run tests and check migrations |
 | [Maintenance and handover](docs/maintenance.md) | Start an existing installation, back up data, update and recover |
 | [Windows production](docs/windows-production.md) | Configure IIS and HTTPS, start before sign-in, update and roll back |
+| [Linux production](docs/linux-production.md) | Run with systemd, Caddy and PostgreSQL, check health and switch releases |
+| [Production infrastructure](docs/production.md) | Plan a rebuild, keep host information private and check shared services |
 | [Case lifecycle](docs/case-lifecycle.md) | Understand statuses, deadlines and who can view a case |
 | [Reporting data dictionary](docs/data-dictionary.md) | Interpret CSV columns, joins, metrics and audit records |
 
 ## Set up a new portal
 
-Choose **one** installation method on a host that can stay on while the portal is in use. All three modes run the website, email and deadline processing, and encrypted weekly backups.
+Choose **one** installation method on a host that can stay on while the portal is in use. Each mode runs the website, email and deadline processing, and encrypted weekly backups.
 
 | Mode | Host | Best for |
 | --- | --- | --- |
 | [Native](#install-without-docker) | Windows, macOS or Linux | Local use and trusted LANs |
 | [Docker](#install-with-docker) | Windows, macOS or Linux with Linux containers | A portable installation on a trusted network |
 | [Windows production](docs/windows-production.md) | Windows Server with IIS and PostgreSQL | A dedicated HTTPS address and automatic startup before sign-in |
+| [Linux production](docs/linux-production.md) | Linux with systemd, Caddy and PostgreSQL | A dedicated HTTPS address and automatic startup at boot |
 
-The default native and Docker launchers serve HTTP. Keep them on a trusted network. For Windows production, use the [installation guide](docs/windows-production.md) and the separate configuration template. Each host can use its own domain, ports, data paths and credentials without source edits.
+The default native and Docker launchers serve HTTP. Keep them on a trusted network. For public access, start with the [production checklist](docs/production.md) and your platform's guide. Store private host settings outside the checkout.
 
 **Already have cases?** Read the [handover checklist](docs/maintenance.md#handover) and [update procedure](docs/maintenance.md#updates) first. Native and Docker installations have separate storage. Copying the source folder alone leaves your database and uploads behind.
 
@@ -66,6 +69,7 @@ Run commands from the project folder. Keep using the method that owns your data.
 | Native Windows | `.\start-local.ps1` in PowerShell for host-only access. Double-click `start-local.bat` for LAN access. | Ctrl+C |
 | Native Windows with [automatic startup](docs/native-install.md#optional-windows-startup) | Sign in to the configured Windows account. Startup begins after 30 seconds. | [End the scheduled task](docs/maintenance.md#windows-sign-in-task) |
 | [Windows production](docs/windows-production.md#daily-operation) | At system boot or with `start-production.ps1` | `stop-production.ps1` |
+| [Linux production](docs/linux-production.md#operation-and-recovery) | At boot or with `sudo systemctl start ticket-portal` | `sudo systemctl stop ticket-portal` |
 | Native macOS or Linux | `sh ./start-local.sh` for host-only access. See [network access](docs/maintenance.md#network-access) for LAN use. | Ctrl+C |
 | Docker on Windows | Double-click `start-portable.bat` | `docker compose down` |
 | Docker on macOS or Linux | `sh ./start-portable.sh` | `docker compose down` |
