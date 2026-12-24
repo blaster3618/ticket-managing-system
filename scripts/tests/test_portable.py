@@ -56,8 +56,10 @@ class PortableTests(unittest.TestCase):
                     'PRIVATE_ATTACHMENT_ROOT': str(root / 'private-attachments'),
                 },
             ):
-                self.assertEqual(configuration(root, root).pg_bin, pg)
-                self.assertEqual(configuration(root, root).mail_settings, root / '.local/mail-settings.json')
+                backup = configuration(root, root)
+                self.assertEqual(backup.pg_bin, pg)
+                # Windows runners may supply a short (8.3) name for the temporary directory.
+                self.assertEqual(backup.mail_settings, root.resolve() / '.local/mail-settings.json')
 
 
 if __name__ == '__main__':
