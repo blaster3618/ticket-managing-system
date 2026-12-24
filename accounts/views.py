@@ -18,6 +18,7 @@ def session_activity(request):
     response['X-Session-Idle-Seconds'] = str(request.session_idle_seconds)
     return response
 
+
 class InitialPasswordChangeView(PasswordChangeView):
     form_class = PortalPasswordChangeForm
     template_name = "registration/password_change_form.html"
@@ -25,6 +26,7 @@ class InitialPasswordChangeView(PasswordChangeView):
 
     def form_valid(self, form):
         from django.core.exceptions import ValidationError
+
         try:
             response = super().form_valid(form)
         except ValidationError as error:
@@ -34,11 +36,13 @@ class InitialPasswordChangeView(PasswordChangeView):
         self.request.user.save(update_fields=["must_change_password"])
         return response
 
+
 @login_required
 def support_home(request):
     if not is_support(request.user):
         raise PermissionDenied
     from tickets.views import ticket_list
+
     return ticket_list(request)
 
 
@@ -49,6 +53,7 @@ def profile_settings(request):
     from django.shortcuts import redirect
     from .forms import ProfileForm
     from .models import User
+
     form = ProfileForm(request.POST or None, instance=request.user)
     if request.method == "POST":
         import uuid
@@ -57,6 +62,7 @@ def profile_settings(request):
         from .audit import record
         from .account_identity import cancel_identity_mail, lock_identity, validate_identity
         from mail_integration.services import queue_email_change
+
         saved, email_requested = False, False
         try:
             with transaction.atomic():
@@ -73,17 +79,25 @@ def profile_settings(request):
                         user.pending_email, user.email_change_token = values['email'], uuid.uuid4()
                         values['email'] = before['email']
                         user.email = before['email']
-                        User.objects.filter(pk=user.pk).update(pending_email=user.pending_email, email_change_token=user.email_change_token)
+                        User.objects.filter(pk=user.pk).update(
+                            pending_email=user.pending_email, email_change_token=user.email_change_token
+                        )
                         cancel_identity_mail(user, kinds=('email_change',))
                         queue_email_change(user)
-                    changed = {field:value for field, value in values.items() if before[field] != value}
+                    changed = {field: value for field, value in values.items() if before[field] != value}
                     User.objects.filter(pk=user.pk).update(**values)
                     if changed:
-                        record('profile_updated', actor=user, target_type='user', target_id=user.pk,
-                            details={'before': {field: before[field] for field in changed}, 'after': changed})
+                        record(
+                            'profile_updated',
+                            actor=user,
+                            target_type='user',
+                            target_id=user.pk,
+                            details={'before': {field: before[field] for field in changed}, 'after': changed},
+                        )
                     saved = True
         except IntegrityError as error:
             from .account_identity import identity_conflict
+
             conflict = identity_conflict(error)
             if conflict is None:
                 raise
@@ -91,11 +105,17 @@ def profile_settings(request):
         except ValidationError as error:
             form.add_error(None, error)
         if saved:
-            messages.success(request, 'Profile saved. Check your new email to confirm the primary address change.' if email_requested else 'Profile saved.')
+            messages.success(
+                request,
+                'Profile saved. Check your new email to confirm the primary address change.'
+                if email_requested
+                else 'Profile saved.',
+            )
             return redirect('profile_settings')
         request.user = User.objects.get(pk=request.user.pk)
     from mail_integration.services import verified
-    return render(request, "accounts/profile.html", {"form":form, "email_verified":verified(request.user)})
+
+    return render(request, "accounts/profile.html", {"form": form, "email_verified": verified(request.user)})
 
 
 def login_client_ip(request):

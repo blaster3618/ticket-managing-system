@@ -17,15 +17,58 @@ from django.core.exceptions import PermissionDenied, ValidationError
 # The product reserves all account/role administration for administrators.
 admin.site.has_permission = lambda request: request.user.is_active and request.user.is_superuser
 
+
 @admin.register(User)
 class PortalUserAdmin(UserAdmin):
     change_password_form = PortalAdminPasswordChangeForm
     form = PortalUserChangeForm
     add_form = PortalUserCreationForm
-    fieldsets = ((None,{"fields":("username","password")}), ("Profile",{"fields":("first_name","last_name","email","company","phone","position","department","photo_upload","remove_photo","company_photo_preview")}), ("Access",{"fields":("role","is_active","must_change_password","user_permissions")}), ("Dates",{"fields":("last_login","date_joined")}))
-    list_display = ("username","first_name","last_name","company","role_label","is_active")
+    fieldsets = (
+        (None, {"fields": ("username", "password")}),
+        (
+            "Profile",
+            {
+                "fields": (
+                    "first_name",
+                    "last_name",
+                    "email",
+                    "company",
+                    "phone",
+                    "position",
+                    "department",
+                    "photo_upload",
+                    "remove_photo",
+                    "company_photo_preview",
+                )
+            },
+        ),
+        ("Access", {"fields": ("role", "is_active", "must_change_password", "user_permissions")}),
+        ("Dates", {"fields": ("last_login", "date_joined")}),
+    )
+    list_display = ("username", "first_name", "last_name", "company", "role_label", "is_active")
     list_filter = ("is_active", "company")
-    add_fieldsets = ((None, {"fields": ("username", "first_name", "last_name", "company", "email", "phone", "position", "department", "photo_upload", "remove_photo", "company_photo_preview"), "description": "Username, first name, group and email are required. A password is generated and shown once after saving. Login details are also queued for email."}), ("Account role", {"fields": ("role",), "classes": ("collapse",)}))
+    add_fieldsets = (
+        (
+            None,
+            {
+                "fields": (
+                    "username",
+                    "first_name",
+                    "last_name",
+                    "company",
+                    "email",
+                    "phone",
+                    "position",
+                    "department",
+                    "photo_upload",
+                    "remove_photo",
+                    "company_photo_preview",
+                ),
+                "description": "Username, first name, group and email are required. A password is generated and shown once after saving. Login details are also queued for email.",
+            },
+        ),
+        ("Account role", {"fields": ("role",), "classes": ("collapse",)}),
+    )
     readonly_fields = ("company_photo_preview",)
 
     def get_readonly_fields(self, request, obj=None):
@@ -47,8 +90,10 @@ class PortalUserAdmin(UserAdmin):
             '<p class="company-photo-status">{}</p>'
             '<p>Upload or change the shared photo directly above, or use the group edit/plus icon.</p>'
             '</div>',
-            reverse("company_photo", args=[0]), reverse("admin:accounts_company_change", args=[0]),
-            format_html('src="{}"', photo_url) if photo_url else "", "" if photo_url else "hidden",
+            reverse("company_photo", args=[0]),
+            reverse("admin:accounts_company_change", args=[0]),
+            format_html('src="{}"', photo_url) if photo_url else "",
+            "" if photo_url else "hidden",
             "" if photo_url else "Select a group with a photo, or upload one above.",
         )
 
@@ -56,12 +101,20 @@ class PortalUserAdmin(UserAdmin):
         super().save_related(request, form, formsets, change)
         if not change:
             from mail_integration.services import queue_welcome
+
             queue_welcome(form.instance, form.instance.initial_password)
+
     def response_add(self, request, obj, post_url_continue=None):
-        response = TemplateResponse(request, "admin/accounts/initial_password.html", {
-            **self.admin_site.each_context(request), "title": "Account created",
-            "account": obj, "initial_password": obj.initial_password,
-        })
+        response = TemplateResponse(
+            request,
+            "admin/accounts/initial_password.html",
+            {
+                **self.admin_site.each_context(request),
+                "title": "Account created",
+                "account": obj,
+                "initial_password": obj.initial_password,
+            },
+        )
         response["Cache-Control"] = "no-store, private"
         return response
 
@@ -86,19 +139,26 @@ class PortalUserAdmin(UserAdmin):
     def _changeform_view(self, request, object_id, form_url, extra_context):
         if request.method == 'POST':
             from .account_identity import lock_identity
+
             ids = {request.user.pk}
             if object_id and str(object_id).isdigit():
                 ids.add(int(object_id))
-            users = {user.pk:user for user in User.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by('pk')}
+            users = {
+                user.pk: user for user in User.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by('pk')
+            }
             actor = users.get(request.user.pk)
             if not actor or not actor.is_active or not actor.is_superuser:
                 raise PermissionDenied
-            lock_identity(username=User.normalize_username(request.POST.get('username', '').strip()), email=request.POST.get('email', '').strip())
+            lock_identity(
+                username=User.normalize_username(request.POST.get('username', '').strip()),
+                email=request.POST.get('email', '').strip(),
+            )
         try:
             with transaction.atomic():
                 return super()._changeform_view(request, object_id, form_url, extra_context)
         except (IntegrityError, ValidationError) as error:
             from .account_identity import identity_conflict
+
             conflict = error if isinstance(error, ValidationError) else identity_conflict(error)
             if conflict is None:
                 raise
@@ -110,11 +170,13 @@ class PortalUserAdmin(UserAdmin):
         conflict = getattr(request, 'identity_conflict', None)
         if conflict is None:
             return form_class
+
         class ConflictForm(form_class):
             def clean(self):
                 cleaned = super().clean()
                 self.add_error(None, conflict)
                 return cleaned
+
         return ConflictForm
 
     @transaction.atomic
@@ -122,6 +184,7 @@ class PortalUserAdmin(UserAdmin):
         from .account_identity import cancel_identity_mail, lock_identity, validate_identity, sync_email_contacts
         from mail_integration.models import EmailProof
         from mail_integration.services import queue_verification, queue_email_alert
+
         before = None
         if change:
             before = set_user_active(request.user, obj.pk, obj.is_active)
@@ -153,9 +216,11 @@ class PortalUserAdmin(UserAdmin):
         if any(obj.pk == request.user.pk for obj in objs):
             lacking.add("your signed-in account")
         if protected:
-            protected.insert(0, "Case and audit history must be preserved. Clear Active on the user profile to disable this account and release its active cases.")
+            protected.insert(
+                0,
+                "Case and audit history must be preserved. Clear Active on the user profile to disable this account and release its active cases.",
+            )
         return deleted, counts, lacking, protected
-
 
 
 class CompanyRows(BaseInlineFormSet):
@@ -216,12 +281,22 @@ class CompanyAdmin(admin.ModelAdmin):
     def get_queryset(self, request):
         # PostgreSQL needs an ungrouped outer query to lock rows for archive and restore.
         def group_total(model):
-            totals = (model.objects.filter(company_id=OuterRef("pk")).order_by()
-                      .values("company_id").annotate(total=Count("pk")).values("total"))
+            totals = (
+                model.objects.filter(company_id=OuterRef("pk"))
+                .order_by()
+                .values("company_id")
+                .annotate(total=Count("pk"))
+                .values("total")
+            )
             return Coalesce(Subquery(totals), 0)
 
-        return super().get_queryset(request).annotate(
-            _company_count=group_total(Entity), _user_count=group_total(User),
+        return (
+            super()
+            .get_queryset(request)
+            .annotate(
+                _company_count=group_total(Entity),
+                _user_count=group_total(User),
+            )
         )
 
     @admin.display(description="Total companies", ordering="_company_count")
@@ -243,9 +318,11 @@ class CompanyAdmin(admin.ModelAdmin):
 
     @admin.display(description="Action")
     def group_action(self, obj):
-        return format_html('<a href="{}">{}</a>',
-                           reverse("admin:accounts_company_status", args=[obj.pk]),
-                           "Restore group" if obj.archived else "Archive group")
+        return format_html(
+            '<a href="{}">{}</a>',
+            reverse("admin:accounts_company_status", args=[obj.pk]),
+            "Restore group" if obj.archived else "Archive group",
+        )
 
     def get_urls(self):
         return [
@@ -260,10 +337,17 @@ class CompanyAdmin(admin.ModelAdmin):
 
     def status_confirmation(self, request, groups, archive):
         verb = "Archive" if archive else "Restore"
-        return TemplateResponse(request, "admin/accounts/company/status.html", {
-            **self.admin_site.each_context(request), "opts": self.opts, "groups": groups,
-            "title": f"{verb} group" if len(groups) == 1 else f"{verb} groups", "archive": archive,
-        })
+        return TemplateResponse(
+            request,
+            "admin/accounts/company/status.html",
+            {
+                **self.admin_site.each_context(request),
+                "opts": self.opts,
+                "groups": groups,
+                "title": f"{verb} group" if len(groups) == 1 else f"{verb} groups",
+                "archive": archive,
+            },
+        )
 
     @admin.action(description="Archive selected groups", permissions=["change"])
     def archive_groups(self, request, queryset):
@@ -275,6 +359,7 @@ class CompanyAdmin(admin.ModelAdmin):
 
     def set_archived(self, request, queryset, archive):
         from .audit import record
+
         groups = queryset.filter(archived=not archive).order_by("pk").defer("photo")
         if not request.POST.get("confirm"):
             return self.status_confirmation(request, groups, archive)
@@ -284,8 +369,13 @@ class CompanyAdmin(admin.ModelAdmin):
         verb = "archived" if archive else "restored"
         for group in groups:
             self.log_change(request, group, f"Group {verb}.")
-            record(f"company_{verb}", actor=request.user, target_type="company", target_id=group.pk,
-                   details={"name": group.name})
+            record(
+                f"company_{verb}",
+                actor=request.user,
+                target_type="company",
+                target_id=group.pk,
+                details={"name": group.name},
+            )
         label = "group" if len(groups) == 1 else "groups"
         self.message_user(request, f"{len(groups)} {label} {verb}.")
 
@@ -325,4 +415,6 @@ class CompanyAdmin(admin.ModelAdmin):
     def photo_preview(self, obj):
         if not obj or not obj.photo:
             return "No group photo uploaded."
-        return format_html('<img class="company-photo-preview" src="{}" alt="{}">', reverse("company_photo", args=[obj.pk]), obj.name)
+        return format_html(
+            '<img class="company-photo-preview" src="{}" alt="{}">', reverse("company_photo", args=[obj.pk]), obj.name
+        )

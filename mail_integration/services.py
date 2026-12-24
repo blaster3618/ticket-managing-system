@@ -1,4 +1,5 @@
 """Transactional mail queue. Never perform network I/O from a web request."""
+
 import uuid
 from datetime import timedelta
 from urllib.parse import urlsplit
@@ -20,9 +21,12 @@ def portal_url(path, *, mail_settings=None):
     if url.username or url.password or url.query or url.fragment or url.path not in ('', '/'):
         raise ValidationError('Configure a portal origin without a path or credentials.')
     local_mail = config.DEBUG or getattr(config, 'ALLOW_LOCAL_HTTP_MAIL', False)
-    if url.scheme != 'https' and not (local_mail and url.scheme == 'http' and url.hostname in {'localhost', '127.0.0.1'}):
+    if url.scheme != 'https' and not (
+        local_mail and url.scheme == 'http' and url.hostname in {'localhost', '127.0.0.1'}
+    ):
         raise ValidationError('Email links require an HTTPS portal URL.')
-    if not url.hostname: raise ValidationError('Configure the portal URL.')
+    if not url.hostname:
+        raise ValidationError('Configure the portal URL.')
     return config.PORTAL_BASE_URL + path
 
 
@@ -33,35 +37,46 @@ def unique_user(address):
 
 def verified(user):
     owner = unique_user(user.email) if user.email else None
-    return bool(owner and owner.pk == user.pk and
-                EmailProof.objects.filter(user=user, address__iexact=user.email).exists())
+    return bool(
+        owner and owner.pk == user.pk and EmailProof.objects.filter(user=user, address__iexact=user.email).exists()
+    )
 
 
 @transaction.atomic
 def allow_request(value):
     key = salted_hmac('mail-rate', value).hexdigest()
     now = timezone.now()
-    RateWindow.objects.get_or_create(key=key, defaults={'expires_at':now + timedelta(minutes=15)})
+    RateWindow.objects.get_or_create(key=key, defaults={'expires_at': now + timedelta(minutes=15)})
     row = RateWindow.objects.select_for_update().get(key=key)
     if row.expires_at <= now:
         row.count, row.expires_at = 0, now + timedelta(minutes=15)
-    if row.count >= 5: return False
+    if row.count >= 5:
+        return False
     row.count += 1
     row.save()
     return True
 
 
 def enqueue(user, kind, key, subject, body, *, ticket=None, message=None, expires_at=None, recipient=None):
-    if not settings.PORTAL_MAIL_ENABLED: return None
+    if not settings.PORTAL_MAIL_ENABLED:
+        return None
     recipient = user.email if recipient is None else recipient
     validate_email(recipient)
     validate_email(settings.MAIL_FROM)
-    return OutboundMail.objects.get_or_create(dedup_key=key, defaults={
-        'kind':kind, 'user':user, 'ticket':ticket, 'message':message,
-        'recipient':recipient, 'subject':subject[:255], 'body':body,
-        'rfc_message_id':f'<{uuid.uuid4().hex}@{settings.MAIL_FROM.rsplit("@",1)[1]}>',
-        'expires_at':expires_at,
-    })[0]
+    return OutboundMail.objects.get_or_create(
+        dedup_key=key,
+        defaults={
+            'kind': kind,
+            'user': user,
+            'ticket': ticket,
+            'message': message,
+            'recipient': recipient,
+            'subject': subject[:255],
+            'body': body,
+            'rfc_message_id': f'<{uuid.uuid4().hex}@{settings.MAIL_FROM.rsplit("@", 1)[1]}>',
+            'expires_at': expires_at,
+        },
+    )[0]
 
 
 def _addresses(values):
@@ -90,6 +105,7 @@ def _verification_eligible(row, user=None):
 def queue_verification(user):
     from django.core import signing
     from django.urls import reverse
+
     if not settings.PORTAL_MAIL_ENABLED:
         return None
     user = User.objects.get(pk=user.pk)
@@ -104,19 +120,27 @@ def queue_verification(user):
     lock_key = salted_hmac('verification-lock', f'{user.pk}:{address}').hexdigest()
     RateWindow.objects.get_or_create(key=lock_key, defaults={'expires_at': timezone.now() + timedelta(hours=1)})
     RateWindow.objects.select_for_update().get(key=lock_key)
-    existing = OutboundMail.objects.filter(user=user, kind='verify', ticket__isnull=True, recipient__iexact=address,
-        expires_at__gt=timezone.now()).exclude(status='cancelled').order_by('-created_at')
+    existing = (
+        OutboundMail.objects.filter(
+            user=user, kind='verify', ticket__isnull=True, recipient__iexact=address, expires_at__gt=timezone.now()
+        )
+        .exclude(status='cancelled')
+        .order_by('-created_at')
+    )
     for candidate in existing:
         if _verification_eligible(candidate, user):
             return candidate
     payload = {'user': user.pk, 'email': address}
     token = signing.dumps(payload, salt='email-verification')
-    return enqueue(user, 'verify', 'verify:' + uuid.uuid4().hex,
+    return enqueue(
+        user,
+        'verify',
+        'verify:' + uuid.uuid4().hex,
         'Aureus - SAP B1 Support Portal - Email Verification',
         'Dear Valued User,\n\nWelcome to the Aureus Support Portal!\n\n'
-        'To activate your account, please click on the link below to verify your email address.\n\n' +
-        portal_url(reverse('verify_email', kwargs={'token': token})) +
-        '\n\nOnce your account is activated, you will be able to access our Support Portal to:\n\n'
+        'To activate your account, please click on the link below to verify your email address.\n\n'
+        + portal_url(reverse('verify_email', kwargs={'token': token}))
+        + '\n\nOnce your account is activated, you will be able to access our Support Portal to:\n\n'
         '- Submit support requests and report system issues.\n'
         '- Track the status of your support tickets.\n'
         '- Communicate with our support team.\n'
@@ -125,24 +149,35 @@ def queue_verification(user):
         'This link expires in one hour. Sign in to your account to complete verification.\n'
         'Please use the Support Portal to contact our team. Do not reply to this email.',
         recipient=address,
-        expires_at=timezone.now() + timedelta(hours=1))
+        expires_at=timezone.now() + timedelta(hours=1),
+    )
 
 
 def queue_email_alert(user, previous_address, *, pending=False):
     if not settings.PORTAL_MAIL_ENABLED or not previous_address:
         return None
-    body = ('A request to change your support portal primary email was submitted. At the time of the request, the change was pending verification of the new address.'
-            if pending else 'Your support portal primary email was changed.')
-    return enqueue(user, 'email_alert', f'email-alert:{user.email_change_token if pending else uuid.uuid4()}',
+    body = (
+        'A request to change your support portal primary email was submitted. At the time of the request, the change was pending verification of the new address.'
+        if pending
+        else 'Your support portal primary email was changed.'
+    )
+    return enqueue(
+        user,
+        'email_alert',
+        f'email-alert:{user.email_change_token if pending else uuid.uuid4()}',
         'Support portal email change requested' if pending else 'Support portal email changed',
-        body + '\n\nIf you did not request this change, contact your portal administrator immediately. Do not reply to this email.',
-        recipient=previous_address.strip().casefold(), expires_at=timezone.now() + timedelta(days=7))
+        body
+        + '\n\nIf you did not request this change, contact your portal administrator immediately. Do not reply to this email.',
+        recipient=previous_address.strip().casefold(),
+        expires_at=timezone.now() + timedelta(days=7),
+    )
 
 
 @transaction.atomic
 def queue_email_change(user):
     from django.core import signing
     from django.urls import reverse
+
     if not settings.PORTAL_MAIL_ENABLED or not settings.MAIL_SMTP_HOST:
         raise ValidationError('Email delivery must be configured before changing your primary email.')
     address = user.pending_email.strip().casefold()
@@ -150,15 +185,27 @@ def queue_email_change(user):
     if not user.email_change_token:
         raise ValidationError('Request a new primary email change.')
     auth = user.get_session_auth_hash()
-    token = signing.dumps({'user': user.pk, 'email': address,
-        'current_email': user.email.casefold(), 'change': str(user.email_change_token),
-        'auth': auth}, salt='email-verification')
-    row = enqueue(user, 'email_change', f'email-change:{user.email_change_token}:{auth}',
+    token = signing.dumps(
+        {
+            'user': user.pk,
+            'email': address,
+            'current_email': user.email.casefold(),
+            'change': str(user.email_change_token),
+            'auth': auth,
+        },
+        salt='email-verification',
+    )
+    row = enqueue(
+        user,
+        'email_change',
+        f'email-change:{user.email_change_token}:{auth}',
         'Confirm your new support portal email',
-        'Sign in to your existing account and confirm this primary email change within one hour:\n' +
-        portal_url(reverse('verify_email', kwargs={'token': token})) +
-        '\n\nYour current primary email stays unchanged until you confirm. Do not reply to this email.',
-        recipient=address, expires_at=timezone.now() + timedelta(hours=1))
+        'Sign in to your existing account and confirm this primary email change within one hour:\n'
+        + portal_url(reverse('verify_email', kwargs={'token': token}))
+        + '\n\nYour current primary email stays unchanged until you confirm. Do not reply to this email.',
+        recipient=address,
+        expires_at=timezone.now() + timedelta(hours=1),
+    )
     queue_email_alert(user, user.email, pending=True)
     return row
 
@@ -192,11 +239,20 @@ def notify(event, message=None):
     """Queue at most one email per audience, in the ticket action's transaction."""
     ticket = event.ticket
     if ticket.status != ticket.Status.SOLUTION_GIVEN:
-        OutboundMail.objects.filter(ticket=ticket, status='pending',
-            event__kind__in=['reminder_stage2', 'reminder_stage3']).update(
-                status='cancelled', body='', raw_mime=b'', last_error='Solution period ended.')
-    kinds = {'created', 'reassigned', 'public_reply', 'solution_confirmed', 'solution_rejected',
-             'auto_closed', 'duplicate_closed', 'reminder_stage2', 'reminder_stage3'}
+        OutboundMail.objects.filter(
+            ticket=ticket, status='pending', event__kind__in=['reminder_stage2', 'reminder_stage3']
+        ).update(status='cancelled', body='', raw_mime=b'', last_error='Solution period ended.')
+    kinds = {
+        'created',
+        'reassigned',
+        'public_reply',
+        'solution_confirmed',
+        'solution_rejected',
+        'auto_closed',
+        'duplicate_closed',
+        'reminder_stage2',
+        'reminder_stage3',
+    }
     if not settings.PORTAL_MAIL_ENABLED or event.kind not in kinds:
         return
     if message and message.visibility != 'public':
@@ -208,18 +264,28 @@ def notify(event, message=None):
     except (ValidationError, ValueError):
         url = '[portal-link-unconfigured]'
         configuration_error = 'Configure a valid MAIL_FROM and secure portal URL before retrying.'
-    labels = {'created': 'Your support case has been created.', 'reassigned': 'This case has been assigned to you.',
-        'solution_confirmed': 'The customer confirmed the solution.', 'solution_rejected': 'The solution needs further support.',
+    labels = {
+        'created': 'Your support case has been created.',
+        'reassigned': 'This case has been assigned to you.',
+        'solution_confirmed': 'The customer confirmed the solution.',
+        'solution_rejected': 'The solution needs further support.',
         'auto_closed': 'This case has been closed.',
         'duplicate_closed': 'This case was closed as a duplicate.',
         'reminder_stage2': 'Please review the proposed solution before the deadline.',
-        'reminder_stage3': 'Final reminder: please confirm or reject the proposed solution before the deadline.'}
-    content = (IssueHTML(message.body).plain if message.body_format == 'html' else message.body) if message else labels.get(event.kind, 'Your case has been updated.')
+        'reminder_stage3': 'Final reminder: please confirm or reject the proposed solution before the deadline.',
+    }
+    content = (
+        (IssueHTML(message.body).plain if message.body_format == 'html' else message.body)
+        if message
+        else labels.get(event.kind, 'Your case has been updated.')
+    )
     reminder = event.kind.startswith('reminder_stage')
     if reminder and ticket.solution_expires_at and not message:
         deadline = timezone.localtime(ticket.solution_expires_at).strftime('%d %b %Y at %H:%M')
-        content = (f'Please respond in the support portal by {deadline} ({timezone.get_current_timezone_name()}). '
-                   'If no action is taken by then, this case will be closed automatically.')
+        content = (
+            f'Please respond in the support portal by {deadline} ({timezone.get_current_timezone_name()}). '
+            'If no action is taken by then, this case will be closed automatically.'
+        )
     body = f'{ticket.reference}: {ticket.subject}\nStatus: {ticket.get_status_display()}\n'
     if ticket.entity_name:
         body += f'Company: {ticket.entity_name}\n'
@@ -227,7 +293,11 @@ def notify(event, message=None):
         body += f'Solution deadline: {timezone.localtime(ticket.solution_expires_at).isoformat()}\n'
     elif event.before.get('solution_expires_at') and event.kind != 'auto_closed':
         body += f'Solution deadline: {event.before["solution_expires_at"]}\n'
-    action = 'View this case in the support portal:' if event.kind == 'auto_closed' else 'Use the support portal to view this case and reply:'
+    action = (
+        'View this case in the support portal:'
+        if event.kind == 'auto_closed'
+        else 'Use the support portal to view this case and reply:'
+    )
     body += f'\n{content}\n\n{action}\n{url}\n\nDo not reply to this email. Replies are not added to your case automatically.\nDo not share passwords in messages or uploaded files.'
     for audience in ['customer', 'staff']:
         recipients = _event_recipients(event, audience, ticket)
@@ -239,16 +309,29 @@ def notify(event, message=None):
             audience_body += '\n\nThe account owner should verify their primary account email using the separate verification email. Ticket notifications will continue while verification is pending.'
             if not configuration_error:
                 queue_verification(ticket.requester)
-        previous = OutboundMail.objects.filter(ticket=ticket, audience=audience, status='sent').order_by('-sent_at').first()
-        row, created = OutboundMail.objects.get_or_create(event=event, audience=audience, defaults={
-            'dedup_key': f'event:{event.pk}:{audience}', 'kind': 'notification', 'user': user,
-            'ticket': ticket, 'message': message, 'recipient': recipients[0], 'cc': recipients[1:],
-            'subject': f'[{ticket.reference}] {ticket.subject}'[:255], 'body': audience_body,
-            'rfc_message_id': f'<{uuid.uuid4().hex}@portal.invalid>',
-            'in_reply_to': previous.rfc_message_id if previous else '',
-            'status': 'failed' if configuration_error else 'pending', 'last_error': configuration_error,
-            'expires_at': ticket.solution_expires_at if event.kind.startswith('reminder_stage') else None,
-        })
+        previous = (
+            OutboundMail.objects.filter(ticket=ticket, audience=audience, status='sent').order_by('-sent_at').first()
+        )
+        row, created = OutboundMail.objects.get_or_create(
+            event=event,
+            audience=audience,
+            defaults={
+                'dedup_key': f'event:{event.pk}:{audience}',
+                'kind': 'notification',
+                'user': user,
+                'ticket': ticket,
+                'message': message,
+                'recipient': recipients[0],
+                'cc': recipients[1:],
+                'subject': f'[{ticket.reference}] {ticket.subject}'[:255],
+                'body': audience_body,
+                'rfc_message_id': f'<{uuid.uuid4().hex}@portal.invalid>',
+                'in_reply_to': previous.rfc_message_id if previous else '',
+                'status': 'failed' if configuration_error else 'pending',
+                'last_error': configuration_error,
+                'expires_at': ticket.solution_expires_at if event.kind.startswith('reminder_stage') else None,
+            },
+        )
         if created and configuration_error:
             alert_delivery_failure(row)
 
@@ -286,23 +369,34 @@ def alert_delivery_failure(row):
     context = f'{row.ticket.reference}\nStatus: {row.ticket.get_status_display()}\n' if row.ticket else ''
     if row.ticket and row.ticket.solution_expires_at:
         context += f'Solution deadline: {timezone.localtime(row.ticket.solution_expires_at).isoformat()}\n'
-    OutboundMail.objects.get_or_create(dedup_key=f'failure:{row.pk}', defaults={
-        'kind': 'failure', 'audience': 'staff', 'ticket': row.ticket, 'recipient': recipients[0],
-        'subject': f'Notification delivery needs attention{": " + row.ticket.reference if row.ticket else ""}',
-        'body': f'{context}\nAn email could not be delivered or its delivery is uncertain. Review the email dashboard before retrying.\n{url}\n\nDo not reply to this email.',
-        'rfc_message_id': f'<{uuid.uuid4().hex}@portal.invalid>',
-    })
+    OutboundMail.objects.get_or_create(
+        dedup_key=f'failure:{row.pk}',
+        defaults={
+            'kind': 'failure',
+            'audience': 'staff',
+            'ticket': row.ticket,
+            'recipient': recipients[0],
+            'subject': f'Notification delivery needs attention{": " + row.ticket.reference if row.ticket else ""}',
+            'body': f'{context}\nAn email could not be delivered or its delivery is uncertain. Review the email dashboard before retrying.\n{url}\n\nDo not reply to this email.',
+            'rfc_message_id': f'<{uuid.uuid4().hex}@portal.invalid>',
+        },
+    )
 
 
 def queue_welcome(user, password):
     # The admin can share this same password without waiting for mail delivery.
-    return OutboundMail.objects.get_or_create(dedup_key=f'welcome:{user.pk}', defaults={
-        'kind': 'welcome', 'user': user, 'recipient': user.email,
-        'subject': 'Your support portal account',
-        'body': f'Your support portal account is ready.\n\nUsername: {user.username}\nTemporary password: {password}\n\nYou must change this password when you first sign in. Complete your profile in Settings.',
-        'expires_at': timezone.now() + timedelta(days=7),
-        'rfc_message_id': f'<{uuid.uuid4().hex}@support.invalid>',
-    })[0]
+    return OutboundMail.objects.get_or_create(
+        dedup_key=f'welcome:{user.pk}',
+        defaults={
+            'kind': 'welcome',
+            'user': user,
+            'recipient': user.email,
+            'subject': 'Your support portal account',
+            'body': f'Your support portal account is ready.\n\nUsername: {user.username}\nTemporary password: {password}\n\nYou must change this password when you first sign in. Complete your profile in Settings.',
+            'expires_at': timezone.now() + timedelta(days=7),
+            'rfc_message_id': f'<{uuid.uuid4().hex}@support.invalid>',
+        },
+    )[0]
 
 
 def _reminder_due(event, ticket):
@@ -310,9 +404,14 @@ def _reminder_due(event, ticket):
 
     policy = CasePolicy.objects.filter(pk=1).first()
     days = getattr(policy, f'{event.kind}_days', 0)
-    if not (days and ticket.status == ticket.Status.SOLUTION_GIVEN and not ticket.archived_at
-            and ticket.solution_expires_at and ticket.resolved_at
-            and str(ticket.solution_cycle) == event.after.get('solution_cycle')):
+    if not (
+        days
+        and ticket.status == ticket.Status.SOLUTION_GIVEN
+        and not ticket.archived_at
+        and ticket.solution_expires_at
+        and ticket.resolved_at
+        and str(ticket.solution_cycle) == event.after.get('solution_cycle')
+    ):
         return False
     due = ticket.solution_expires_at - timedelta(days=days)
     return ticket.resolved_at < due <= timezone.now() < ticket.solution_expires_at
@@ -343,7 +442,10 @@ def _failure_eligible(row):
 def _email_change_eligible(row):
     user = row.user
     return bool(
-        user and user.is_active and not row.ticket_id and user.pending_email
+        user
+        and user.is_active
+        and not row.ticket_id
+        and user.pending_email
         and user.pending_email.casefold() == row.recipient.casefold() != user.email.casefold()
         and row.dedup_key == f'email-change:{user.email_change_token}:{user.get_session_auth_hash()}'
         and not User.objects.filter(email__iexact=row.recipient).exclude(pk=user.pk).exists()
@@ -468,7 +570,7 @@ def _deliver(row):
     except DeliveryFailure as error:
         row.status = 'uncertain' if error.uncertain else 'pending' if error.retry and row.attempts < 5 else 'failed'
         row.last_error = str(error)
-        row.next_attempt_at = timezone.now() + timedelta(minutes=min(60, 2 ** row.attempts))
+        row.next_attempt_at = timezone.now() + timedelta(minutes=min(60, 2**row.attempts))
     except Exception:
         row.status, row.last_error = 'uncertain', 'Delivery could not be confirmed. Review before retrying.'
     else:
@@ -480,8 +582,13 @@ def _deliver(row):
     # Commit terminal state and its deduplicated notice together. No historical sweep.
     with transaction.atomic():
         saved = OutboundMail.objects.filter(pk=row.pk, status='sending').update(
-            status=row.status, sent_at=row.sent_at, last_error=row.last_error, next_attempt_at=row.next_attempt_at,
-            body=row.body, raw_mime=row.raw_mime, sent_sync_status=row.sent_sync_status,
+            status=row.status,
+            sent_at=row.sent_at,
+            last_error=row.last_error,
+            next_attempt_at=row.next_attempt_at,
+            body=row.body,
+            raw_mime=row.raw_mime,
+            sent_sync_status=row.sent_sync_status,
             sent_sync_next_attempt_at=row.sent_sync_next_attempt_at,
         )
         if saved and row.status in {'failed', 'uncertain'}:

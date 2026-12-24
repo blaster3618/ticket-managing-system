@@ -1,4 +1,5 @@
 """Private, atomic mail settings shared by the web app and its workers."""
+
 import json
 import os
 from pathlib import Path
@@ -9,18 +10,29 @@ from config.runtime_guard import single_instance
 
 
 MAIL_KEYS = (
-    'PORTAL_MAIL_ENABLED', 'PORTAL_BASE_URL', 'MAIL_FROM', 'MAIL_SUPPORT_ADDRESS',
+    'PORTAL_MAIL_ENABLED',
+    'PORTAL_BASE_URL',
+    'MAIL_FROM',
+    'MAIL_SUPPORT_ADDRESS',
     'MAIL_SENT_FOLDER',
-    *(prefix + name for prefix in ('MAIL_SMTP_', 'MAIL_IMAP_', 'MAIL_SUPPORT_IMAP_')
-      for name in ('HOST', 'PORT', 'SECURITY', 'USER', 'PASSWORD', 'OAUTH2_TOKEN')),
-    'MAIL_IMAP_FOLDER', 'MAIL_SUPPORT_IMAP_FOLDER', 'MAIL_TRUSTED_AUTHSERV',
+    *(
+        prefix + name
+        for prefix in ('MAIL_SMTP_', 'MAIL_IMAP_', 'MAIL_SUPPORT_IMAP_')
+        for name in ('HOST', 'PORT', 'SECURITY', 'USER', 'PASSWORD', 'OAUTH2_TOKEN')
+    ),
+    'MAIL_IMAP_FOLDER',
+    'MAIL_SUPPORT_IMAP_FOLDER',
+    'MAIL_TRUSTED_AUTHSERV',
 )
-READ_ERROR = 'Stored email settings could not be read. Email is paused; an administrator can save corrected settings below.'
+READ_ERROR = (
+    'Stored email settings could not be read. Email is paused; an administrator can save corrected settings below.'
+)
 
 
 def configuration_path():
-    value = getattr(django_settings, 'MAIL_CONFIGURATION_FILE',
-                    django_settings.BASE_DIR / '.local' / 'mail-settings.json')
+    value = getattr(
+        django_settings, 'MAIL_CONFIGURATION_FILE', django_settings.BASE_DIR / '.local' / 'mail-settings.json'
+    )
     return Path(value) if value is not None else None
 
 
@@ -74,8 +86,9 @@ def save_configuration(values):
     with single_instance('mail-settings:' + str(path.resolve())):
         temporary = None
         try:
-            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
-                                             prefix='.mail-settings-', delete=False) as output:
+            with tempfile.NamedTemporaryFile(
+                mode='w', encoding='utf-8', dir=path.parent, prefix='.mail-settings-', delete=False
+            ) as output:
                 temporary = Path(output.name)
                 json.dump(values, output, indent=2)
                 output.flush()

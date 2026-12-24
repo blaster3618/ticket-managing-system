@@ -4,24 +4,31 @@ from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
 
+
 class Category(models.Model):
     name = models.CharField(max_length=100, unique=True)
     active = models.BooleanField(default=True)
+
     class Meta:
         ordering = [Lower("name")]
+
     def __str__(self):
         return self.name
+
 
 class Component(models.Model):
     name = models.CharField(max_length=100)
     sort_order = models.PositiveIntegerField(default=0)
     active = models.BooleanField(default=True)
     is_fallback = models.BooleanField(default=False, editable=False)
+
     class Meta:
         ordering = [Lower("name")]
         constraints = [models.UniqueConstraint(Lower("name"), name="component_name_case_insensitive")]
+
     def __str__(self):
         return self.name
+
 
 class Ticket(models.Model):
     class Priority(models.TextChoices):
@@ -29,6 +36,7 @@ class Ticket(models.Model):
         NORMAL = "normal", "Normal"
         HIGH = "high", "High"
         URGENT = "urgent", "Urgent"
+
     class Status(models.TextChoices):
         PENDING_SUPPORT = "pending_support", "Awaiting support"
         PENDING_CUSTOMER = "pending_customer", "Awaiting customer"
@@ -36,6 +44,7 @@ class Ticket(models.Model):
         SOLUTION_GIVEN = "solution_given", "Solution proposed"
         CLOSED = "closed", "Closed"
         CLOSED_WITHOUT_RESPONSE = "closed_without_response", "Closed without response"
+
     requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="requested_tickets")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_tickets")
     company = models.ForeignKey("accounts.Company", on_delete=models.PROTECT)
@@ -45,14 +54,20 @@ class Ticket(models.Model):
     company_name_at_submission = models.CharField(max_length=200)
     contact_details = models.JSONField(default=dict, blank=True)
     archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="owned_tickets")
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="owned_tickets"
+    )
     subject = models.CharField(max_length=200)
-    category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.SET_NULL) # Older cases may have no category.
+    category = models.ForeignKey(
+        Category, null=True, blank=True, on_delete=models.SET_NULL
+    )  # Older cases may have no category.
     component = models.ForeignKey(Component, null=True, blank=True, on_delete=models.SET_NULL)
     deleted_category_name = models.CharField(max_length=100, blank=True)
     deleted_component_name = models.CharField(max_length=100, blank=True)
     upload_policy_override = models.JSONField(default=dict, blank=True)
-    issue_format = models.CharField(max_length=5, choices=[("plain", "Plain text"), ("html", "Formatted")], default="plain")
+    issue_format = models.CharField(
+        max_length=5, choices=[("plain", "Plain text"), ("html", "Formatted")], default="plain"
+    )
     scenario = models.TextField(validators=[MaxLengthValidator(10000)])
     expected_result = models.TextField(blank=True, validators=[MaxLengthValidator(10000)])
     actual_result = models.TextField(blank=True, validators=[MaxLengthValidator(10000)])
@@ -72,14 +87,20 @@ class Ticket(models.Model):
     last_staff_response_at = models.DateTimeField(null=True, blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True)
-    resolved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="resolved_tickets")
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="resolved_tickets"
+    )
     duplicate_of = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT)
+
     class Meta:
         ordering = ["-public_updated_at", "-id"]
         permissions = [("export_reports", "Can export support reporting datasets")]
-        constraints = [models.CheckConstraint(
-            condition=models.Q(entity__isnull=True) | models.Q(company__isnull=False),
-            name="ticket_entity_has_group")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(entity__isnull=True) | models.Q(company__isnull=False),
+                name="ticket_entity_has_group",
+            )
+        ]
 
     def save(self, *args, **kwargs):
         if self._state.adding and "email" not in self.contact_details:
@@ -96,8 +117,13 @@ class Ticket(models.Model):
 
     @property
     def notification_emails(self):
-        return list(dict.fromkeys(address.strip().casefold() for address in
-            [self.contact_email, *self.contact_details.get('additional_emails', [])] if address and address.strip()))
+        return list(
+            dict.fromkeys(
+                address.strip().casefold()
+                for address in [self.contact_email, *self.contact_details.get('additional_emails', [])]
+                if address and address.strip()
+            )
+        )
 
     @property
     def contact_phone(self):
@@ -114,41 +140,58 @@ class Ticket(models.Model):
     @property
     def category_label(self):
         return str(self.category or self.deleted_category_name or "Uncategorised")
+
     @property
     def component_label(self):
         return str(self.component or self.deleted_component_name or "Not specified")
+
     @property
     def age_days(self):
-        return max(0,(timezone.now()-self.created_at).total_seconds()/86400)
+        return max(0, (timezone.now() - self.created_at).total_seconds() / 86400)
+
     @property
     def response_wait_hours(self):
-        return None if self.unanswered_since is None or self.status != self.Status.PENDING_SUPPORT else max(0,(timezone.now()-self.unanswered_since).total_seconds()/3600)
+        return (
+            None
+            if self.unanswered_since is None or self.status != self.Status.PENDING_SUPPORT
+            else max(0, (timezone.now() - self.unanswered_since).total_seconds() / 3600)
+        )
+
     @property
     def is_finished(self):
         return self.status in {self.Status.CLOSED, self.Status.CLOSED_WITHOUT_RESPONSE}
+
     @property
     def response_wait_label(self):
         hours = self.response_wait_hours
-        if hours is None: return "No response pending"
+        if hours is None:
+            return "No response pending"
         minutes = int(hours * 60)
         duration = f"{minutes // 60}h {minutes % 60}m" if minutes >= 60 else f"{minutes}m" if minutes else "Under 1m"
         return f"{duration} awaiting reply"
+
     @property
     def reference(self):
         return f"TKT-{self.pk:05d}"
+
     def __str__(self):
         return self.reference
+
 
 class Message(models.Model):
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="messages")
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
-    body_format = models.CharField(max_length=5, choices=[("plain", "Plain text"), ("html", "Formatted")], default="plain")
+    body_format = models.CharField(
+        max_length=5, choices=[("plain", "Plain text"), ("html", "Formatted")], default="plain"
+    )
     body = models.TextField(validators=[MaxLengthValidator(10000)])
     visibility = models.CharField(max_length=10, choices=[("public", "Public"), ("internal", "Internal")])
     created_at = models.DateTimeField(default=timezone.now, editable=False)
+
     class Meta:
         ordering = ["created_at", "id"]
         constraints = [models.UniqueConstraint(fields=["id", "ticket"], name="message_id_ticket_uniq")]
+
 
 class TicketEvent(models.Model):
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="events")
@@ -159,10 +202,10 @@ class TicketEvent(models.Model):
     after = models.JSONField(default=dict)
     reason = models.TextField(blank=True, validators=[MaxLengthValidator(10000)])
     created_at = models.DateTimeField(default=timezone.now, editable=False)
+
     class Meta:
         ordering = ["created_at", "id"]
         constraints = [models.UniqueConstraint(fields=["id", "ticket"], name="event_id_ticket_uniq")]
-
 
     @property
     def label(self):
@@ -186,18 +229,37 @@ class TicketEvent(models.Model):
         if self.kind == "owner_deactivated":
             return f"{before.get('owner_name', 'The owner')} was deactivated. Returned to the unassigned queue."
         if self.kind in ["status_changed", "reopened", "auto_closed"]:
-            labels = {"new":"New", "in_progress":"In progress", "waiting_requester":"Waiting for requester", "waiting_third_party":"Awaiting third party", "resolved":"Resolved", **dict(Ticket.Status.choices)}
-            return f"Status: {labels.get(before.get('status'), 'Unknown')} → {labels.get(after.get('status'), 'Unknown')}."
+            labels = {
+                "new": "New",
+                "in_progress": "In progress",
+                "waiting_requester": "Waiting for requester",
+                "waiting_third_party": "Awaiting third party",
+                "resolved": "Resolved",
+                **dict(Ticket.Status.choices),
+            }
+            return (
+                f"Status: {labels.get(before.get('status'), 'Unknown')} → {labels.get(after.get('status'), 'Unknown')}."
+            )
         if self.kind == "priority_override":
             labels = dict(Ticket.Priority.choices)
             old = labels.get(before.get('staff_priority_override'), 'Use requester priority')
             new = labels.get(after.get('staff_priority_override'), 'Use requester priority')
             return f"Internal priority: {old} → {new}."
         if self.kind == "classification_changed":
-            return (f"Category: {before.get('category_name', 'Uncategorised')} → {after.get('category_name', 'Uncategorised')}. " if "category_id" in after else "") + f"Functional module: {before.get('component_name', 'previous choice')} → {after.get('component_name', 'updated choice')}."
+            return (
+                (
+                    f"Category: {before.get('category_name', 'Uncategorised')} → {after.get('category_name', 'Uncategorised')}. "
+                    if "category_id" in after
+                    else ""
+                )
+                + f"Functional module: {before.get('component_name', 'previous choice')} → {after.get('component_name', 'updated choice')}."
+            )
         if self.kind == "upload_policy_changed":
-            return "Default upload limits restored." if self.after.get("uses_defaults") else "Case upload limits updated."
+            return (
+                "Default upload limits restored." if self.after.get("uses_defaults") else "Case upload limits updated."
+            )
         return "Case updated."
+
 
 class ConfigurationEvent(models.Model):
     component = models.ForeignKey(Component, null=True, blank=True, on_delete=models.SET_NULL)
@@ -209,29 +271,41 @@ class ConfigurationEvent(models.Model):
 
 
 class Attachment(models.Model):
-    ticket = models.ForeignKey(Ticket,on_delete=models.PROTECT,related_name="attachments")
-    message = models.ForeignKey(Message,null=True,blank=True,on_delete=models.PROTECT,related_name="attachments")
-    uploader = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
-    storage_key = models.CharField(max_length=40,unique=True)
+    ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="attachments")
+    message = models.ForeignKey(Message, null=True, blank=True, on_delete=models.PROTECT, related_name="attachments")
+    uploader = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    storage_key = models.CharField(max_length=40, unique=True)
     original_filename = models.CharField(max_length=255)
     content_type = models.CharField(max_length=100)
     size = models.PositiveIntegerField()
-    created_at = models.DateTimeField(default=timezone.now,editable=False)
-    scan_status = models.CharField(max_length=20,choices=[("pending","Saving"),("approved","Ready"),("scan_failed","Upload unavailable — retry"),("rejected","Rejected"),("storage_failed","Upload failed — select file again")],default="pending")
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+    scan_status = models.CharField(
+        max_length=20,
+        choices=[
+            ("pending", "Saving"),
+            ("approved", "Ready"),
+            ("scan_failed", "Upload unavailable — retry"),
+            ("rejected", "Rejected"),
+            ("storage_failed", "Upload failed — select file again"),
+        ],
+        default="pending",
+    )
+
     class Meta:
-        ordering=["created_at","id"]
+        ordering = ["created_at", "id"]
 
 
 class ExportEvent(models.Model):
-    actor = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     dataset = models.CharField(max_length=30)
     filters = models.JSONField(default=dict)
     ticket_count = models.PositiveIntegerField()
-    created_at = models.DateTimeField(default=timezone.now,editable=False)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
 
 
 def default_upload_types():
     from .file_types import TYPES
+
     return [key for key, _ in TYPES]
 
 

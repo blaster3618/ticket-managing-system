@@ -14,11 +14,15 @@ class MailDashboardTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.admin = User.objects.create_user(
-            "dashboard-admin", email="admin@example.com", is_superuser=True,
+            "dashboard-admin",
+            email="admin@example.com",
+            is_superuser=True,
             must_change_password=False,
         )
         cls.staff = User.objects.create_user(
-            "dashboard-staff", email="staff@example.com", must_change_password=False,
+            "dashboard-staff",
+            email="staff@example.com",
+            must_change_password=False,
         )
         support, _ = Group.objects.get_or_create(name="Support")
         support.user_set.add(cls.staff)
@@ -97,7 +101,8 @@ class MailDashboardTests(TestCase):
         row.save()
 
         response = self.client.post(
-            reverse("retry_email", args=[row.pk]), {"action": "sent_sync"},
+            reverse("retry_email", args=[row.pk]),
+            {"action": "sent_sync"},
         )
 
         self.assertEqual(response.status_code, 302)
@@ -146,7 +151,8 @@ class MailDashboardTests(TestCase):
         self.assertContains(response, "Confirm that you checked delivery")
 
         response = self.client.post(
-            reverse("retry_email", args=[row.pk]), {"confirm": "yes"},
+            reverse("retry_email", args=[row.pk]),
+            {"confirm": "yes"},
         )
         row.refresh_from_db()
         self.assertEqual(response.status_code, 302)

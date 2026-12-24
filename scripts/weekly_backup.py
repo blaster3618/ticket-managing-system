@@ -1,4 +1,5 @@
 """One dated, encrypted weekly backup; scheduling belongs to the local launcher."""
+
 import argparse
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -20,8 +21,12 @@ NAME = re.compile(r'weekly-\d{4}-\d{2}-\d{2}_\d{12}Z\.age')
 
 
 def database_key():
-    return json.dumps([os.environ.get(k, default) for k, default in
-                       [('PGHOST', '127.0.0.1'), ('PGPORT', '5432'), ('PGDATABASE', 'support_portal')]])
+    return json.dumps(
+        [
+            os.environ.get(k, default)
+            for k, default in [('PGHOST', '127.0.0.1'), ('PGPORT', '5432'), ('PGDATABASE', 'support_portal')]
+        ]
+    )
 
 
 def backup_directory(project=PROJECT):
@@ -39,12 +44,22 @@ def successful_backups(project):
     results = []
     for archive in root.glob('weekly-*.age'):
         marker = archive.with_suffix('.json')
-        if not NAME.fullmatch(archive.name) or archive.is_symlink() or not archive.is_file() or marker.is_symlink() or not marker.is_file():
+        if (
+            not NAME.fullmatch(archive.name)
+            or archive.is_symlink()
+            or not archive.is_file()
+            or marker.is_symlink()
+            or not marker.is_file()
+        ):
             continue
         try:
             data = json.loads(marker.read_text(encoding='utf-8'))
             completed = datetime.fromisoformat(data['completed_at'])
-            if completed.tzinfo is not None and data['archive'] == archive.name and data['sha256'] == recovery.digest(archive):
+            if (
+                completed.tzinfo is not None
+                and data['archive'] == archive.name
+                and data['sha256'] == recovery.digest(archive)
+            ):
                 results.append((completed, archive))
         except (ValueError, KeyError, TypeError):
             continue
@@ -68,8 +83,15 @@ def configuration(project, runtime):
             raise ValueError(f'Missing {label}: {path}')
     if not files.is_dir():
         raise ValueError(f'Private attachment directory is missing: {files}')
-    return SimpleNamespace(age=age, recipients=recipients, pg_bin=pg_bin, files=files,
-                           mail_settings=state / 'mail-settings.json', coordinated=True, quiesced=False)
+    return SimpleNamespace(
+        age=age,
+        recipients=recipients,
+        pg_bin=pg_bin,
+        files=files,
+        mail_settings=state / 'mail-settings.json',
+        coordinated=True,
+        quiesced=False,
+    )
 
 
 def cleanup_incomplete(project=PROJECT):
@@ -93,13 +115,26 @@ def run_backup(project, runtime, now=None):
         completed = now or datetime.now(timezone.utc)
         marker = args.output.with_suffix('.json')
         temporary = marker.with_suffix('.json.tmp')
-        temporary.write_text(json.dumps({'archive': args.output.name, 'completed_at': completed.isoformat(), 'sha256': recovery.digest(args.output)}, indent=2), encoding='utf-8')
+        temporary.write_text(
+            json.dumps(
+                {
+                    'archive': args.output.name,
+                    'completed_at': completed.isoformat(),
+                    'sha256': recovery.digest(args.output),
+                },
+                indent=2,
+            ),
+            encoding='utf-8',
+        )
         temporary.replace(marker)
         # Only a newly completed, verified backup permits pruning our managed pairs.
         for _, old in successful_backups(project)[:-10]:
             old.unlink()
             old.with_suffix('.json').unlink()
-        print(f'Weekly backup completed at {completed.isoformat()}; retaining the latest 10 successful copies.', flush=True)
+        print(
+            f'Weekly backup completed at {completed.isoformat()}; retaining the latest 10 successful copies.',
+            flush=True,
+        )
         return args.output
 
 
@@ -118,8 +153,12 @@ def main():
     except Exception as error:
         # No database DSN or SMTP exception text is written to shared diagnostics.
         import traceback
+
         traceback.print_tb(error.__traceback__)
-        print(f'Weekly backup or retention failed ({type(error).__name__}); completed archives remain available.', file=sys.stderr)
+        print(
+            f'Weekly backup or retention failed ({type(error).__name__}); completed archives remain available.',
+            file=sys.stderr,
+        )
         if isinstance(error, ValueError):
             print(str(error), file=sys.stderr)
         return 1

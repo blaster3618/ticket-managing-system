@@ -11,12 +11,15 @@ from .models import Company, User
 
 class CustomerGroupForm(forms.Form):
     customer = forms.ModelChoiceField(
-        queryset=User.objects.filter(is_superuser=False).exclude(groups__name="Support")
-        .select_related("company").order_by("first_name", "last_name", "username"),
+        queryset=User.objects.filter(is_superuser=False)
+        .exclude(groups__name="Support")
+        .select_related("company")
+        .order_by("first_name", "last_name", "username"),
         empty_label="Select a customer",
     )
     company = forms.ModelChoiceField(
-        label="Assigned group", queryset=Company.available(),
+        label="Assigned group",
+        queryset=Company.available(),
         empty_label="Select a group",
     )
 
@@ -40,8 +43,9 @@ def customer_group_settings(request):
         ids = {request.user.pk, customer.pk} if customer else {request.user.pk}
         with transaction.atomic():
             # Match account administration's lock order before rechecking roles.
-            users = {user.pk: user for user in User.objects.select_for_update(no_key=True)
-                     .filter(pk__in=ids).order_by("pk")}
+            users = {
+                user.pk: user for user in User.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk")
+            }
             actor = users.get(request.user.pk)
             if not actor or not actor.is_active or not actor.is_superuser:
                 raise PermissionDenied
@@ -55,6 +59,9 @@ def customer_group_settings(request):
                 if not form.errors:
                     customer.company = company
                     customer.save(update_fields=["company"])
-                    messages.success(request, f"Assigned group saved for {customer.get_full_name() or customer.username}: {company.name}.")
+                    messages.success(
+                        request,
+                        f"Assigned group saved for {customer.get_full_name() or customer.username}: {company.name}.",
+                    )
                     return redirect("customer_group_settings")
     return render(request, "accounts/group_assignments.html", {"form": form})

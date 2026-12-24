@@ -11,12 +11,21 @@ from .. import services
 from ..transport import DeliveryFailure, send
 
 
-@override_settings(PORTAL_MAIL_ENABLED=True, MAIL_FROM='no-reply@example.com',
-                   MAIL_SMTP_HOST='smtp.example.com', PORTAL_BASE_URL='https://portal.example.com')
+@override_settings(
+    PORTAL_MAIL_ENABLED=True,
+    MAIL_FROM='no-reply@example.com',
+    MAIL_SMTP_HOST='smtp.example.com',
+    PORTAL_BASE_URL='https://portal.example.com',
+)
 class AccountChangeMailTests(TestCase):
     def setUp(self):
-        self.user = User.objects.create_user('change-mail', email='original@example.com', password='current-password',
-            pending_email='replacement@example.com', email_change_token=uuid.uuid4())
+        self.user = User.objects.create_user(
+            'change-mail',
+            email='original@example.com',
+            password='current-password',
+            pending_email='replacement@example.com',
+            email_change_token=uuid.uuid4(),
+        )
 
     def test_change_mail_is_private_deduplicated_and_sensitive(self):
         row = services.queue_email_change(self.user)
@@ -55,22 +64,28 @@ class AccountChangeMailTests(TestCase):
         self.assertEqual(OutboundMail.objects.filter(kind='email_alert').count(), 1)
         alert = OutboundMail.objects.get(kind='email_alert')
         self.assertEqual((alert.recipient, alert.cc, alert.ticket_id), ('original@example.com', [], None))
-        for secret in ('replacement@example.com', str(self.user.email_change_token),
-                       self.user.get_session_auth_hash(), '/verify/'):
+        for secret in (
+            'replacement@example.com',
+            str(self.user.email_change_token),
+            self.user.get_session_auth_hash(),
+            '/verify/',
+        ):
             self.assertNotIn(secret, alert.body)
         self.user.email = 'replacement@example.com'
         self.user.pending_email, self.user.email_change_token, self.user.is_active = '', None, False
         self.user.set_password('changed-password')
         self.user.save()
         from accounts.account_identity import cancel_identity_mail
+
         cancel_identity_mail(self.user)
         alert.cc = ['copy@example.com']
         alert.save()
         with patch('mail_integration.transport.send', return_value=b'Alert MIME'):
             self.assertEqual(services.process_outbox(), 1)
         alert.refresh_from_db()
-        self.assertEqual((alert.recipient, alert.cc, alert.status, alert.body),
-                         ('original@example.com', [], 'sent', ''))
+        self.assertEqual(
+            (alert.recipient, alert.cc, alert.status, alert.body), ('original@example.com', [], 'sent', '')
+        )
         OutboundMail.objects.filter(pk=alert.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
         with override_settings(PORTAL_MAIL_ENABLED=False):
             services.process_outbox()
@@ -79,12 +94,15 @@ class AccountChangeMailTests(TestCase):
 
     def test_alert_queue_failure_rolls_back_new_address_verification(self):
         from django.core.exceptions import ValidationError
+
         enqueue = services.enqueue
+
         def fail_alert(*args, **kwargs):
             row = enqueue(*args, **kwargs)
             if args[1] == 'email_alert':
                 raise ValidationError('Alert could not be queued.')
             return row
+
         with patch('mail_integration.services.enqueue', side_effect=fail_alert):
             with self.assertRaises(ValidationError):
                 services.queue_email_change(self.user)
@@ -101,11 +119,17 @@ class AccountChangeMailTests(TestCase):
     def test_verification_uses_requested_subject_and_welcome_copy(self):
         row = services.queue_verification(self.user)
         self.assertEqual(row.subject, 'Aureus - SAP B1 Support Portal - Email Verification')
-        for text in ('Dear Valued User,', 'Welcome to the Aureus Support Portal!',
-                     'To activate your account,', 'Submit support requests and report system issues.',
-                     'Track the status of your support tickets.', 'Communicate with our support team.',
-                     'View your support ticket history.', 'contact our support team for assistance.',
-                     'one hour'):
+        for text in (
+            'Dear Valued User,',
+            'Welcome to the Aureus Support Portal!',
+            'To activate your account,',
+            'Submit support requests and report system issues.',
+            'Track the status of your support tickets.',
+            'Communicate with our support team.',
+            'View your support ticket history.',
+            'contact our support team for assistance.',
+            'one hour',
+        ):
             self.assertIn(text, row.body)
         self.assertEqual(sum(line.startswith('https://') for line in row.body.splitlines()), 1)
 

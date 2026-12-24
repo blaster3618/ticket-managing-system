@@ -53,8 +53,14 @@ class OutboundMail(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=['event', 'audience'], name='unique_notification_audience'),
-            models.CheckConstraint(condition=models.Q(message__isnull=True) | models.Q(ticket__isnull=False), name='outbound_message_has_ticket'),
-            models.CheckConstraint(condition=models.Q(event__isnull=True) | models.Q(ticket__isnull=False), name='outbound_event_has_ticket'),
+            models.CheckConstraint(
+                condition=models.Q(message__isnull=True) | models.Q(ticket__isnull=False),
+                name='outbound_message_has_ticket',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(event__isnull=True) | models.Q(ticket__isnull=False),
+                name='outbound_event_has_ticket',
+            ),
         ]
 
 
@@ -79,9 +85,12 @@ class InboundMail(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
-        constraints = [models.CheckConstraint(
-            condition=models.Q(message__isnull=True) | models.Q(ticket__isnull=False),
-            name='inbound_message_has_ticket')]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(message__isnull=True) | models.Q(ticket__isnull=False),
+                name='inbound_message_has_ticket',
+            )
+        ]
 
 
 class MailboxCursor(models.Model):

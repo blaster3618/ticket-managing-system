@@ -1,4 +1,5 @@
 """Keep production Django and the standalone backup tools on the same storage."""
+
 import os
 from pathlib import Path
 
@@ -19,7 +20,10 @@ def storage_paths(project):
     """Return the runtime state and private attachment directories."""
     project = Path(project).resolve()
     uploads = os.environ.get('PRIVATE_ATTACHMENT_ROOT')
-    if 'PORTAL_STATE_DIR' not in os.environ or os.environ.get('DJANGO_SETTINGS_MODULE', 'config.production') != 'config.production':
+    if (
+        'PORTAL_STATE_DIR' not in os.environ
+        or os.environ.get('DJANGO_SETTINGS_MODULE', 'config.production') != 'config.production'
+    ):
         return project / '.local', Path(uploads or project / 'private-attachments')
 
     state = _external_directory(os.environ['PORTAL_STATE_DIR'], 'PORTAL_STATE_DIR', project)

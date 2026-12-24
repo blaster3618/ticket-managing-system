@@ -1,4 +1,5 @@
 """Coordinate database and private-file writers with consistent backups."""
+
 from contextlib import contextmanager
 import time
 
@@ -32,7 +33,7 @@ def exclusive_access(connection, timeout=60):
                 break
         if time.monotonic() >= deadline:
             raise MaintenanceBusy('Active requests did not finish before the backup timeout.')
-        time.sleep(.25)
+        time.sleep(0.25)
     try:
         yield
     finally:
@@ -47,10 +48,13 @@ class MaintenanceMiddleware:
     def __call__(self, request):
         from django.db import connection
         from django.http import HttpResponse
+
         try:
             with shared_access(connection):
                 return self.get_response(request)
         except MaintenanceBusy:
-            response = HttpResponse('A scheduled backup is in progress. Please try again shortly.', status=503, content_type='text/plain')
+            response = HttpResponse(
+                'A scheduled backup is in progress. Please try again shortly.', status=503, content_type='text/plain'
+            )
             response['Retry-After'] = '60'
             return response

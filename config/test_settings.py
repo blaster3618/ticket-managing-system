@@ -1,4 +1,5 @@
 """Isolated tests: no live database, mail server, or maintenance locks."""
+
 import os
 
 os.environ.setdefault('DJANGO_SECRET_KEY', 'isolated-tests-only')

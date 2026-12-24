@@ -20,11 +20,24 @@ class AuditWorkflowTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.admin = User.objects.create_user('audit-admin', is_superuser=True, must_change_password=False)
-        cls.customer = User.objects.create_user('audit-customer', first_name='Original',
-            email='audit@example.com', company=Company.objects.create(name='Audit customer'),
-            must_change_password=False)
-        cls.ticket = create_ticket(cls.admin, cls.customer, 'Private issue subject',
-            Component.objects.filter(active=True).first(), 'Private issue body', '', '', None, 'normal')
+        cls.customer = User.objects.create_user(
+            'audit-customer',
+            first_name='Original',
+            email='audit@example.com',
+            company=Company.objects.create(name='Audit customer'),
+            must_change_password=False,
+        )
+        cls.ticket = create_ticket(
+            cls.admin,
+            cls.customer,
+            'Private issue subject',
+            Component.objects.filter(active=True).first(),
+            'Private issue body',
+            '',
+            '',
+            None,
+            'normal',
+        )
 
     def test_profile_logs_original_and_changed_values_only(self):
         self.client.force_login(self.customer)
@@ -38,8 +51,12 @@ class AuditWorkflowTests(TestCase):
 
     def test_file_outcomes_and_permitted_access_are_logged_without_contents(self):
         with TemporaryDirectory() as directory, self.settings(PRIVATE_ATTACHMENT_ROOT=directory):
-            item = upload_attachment(self.admin, self.ticket.pk, None,
-                SimpleUploadedFile('example.txt', b'Private file contents', content_type='text/plain'))
+            item = upload_attachment(
+                self.admin,
+                self.ticket.pk,
+                None,
+                SimpleUploadedFile('example.txt', b'Private file contents', content_type='text/plain'),
+            )
             entry = ActivityLog.objects.get(action='file_uploaded')
             self.assertEqual(entry.actor_id, self.admin.pk)
             self.assertEqual(entry.details, {'filename': 'example.txt', 'size': 21, 'status': 'approved'})
@@ -55,8 +72,12 @@ class AuditWorkflowTests(TestCase):
                 download_attachment(outsider, item.pk)
             self.assertEqual(ActivityLog.objects.filter(action='file_downloaded').count(), 1)
             with patch('tickets.attachments.write_private_file', side_effect=OSError):
-                failed = upload_attachment(self.admin, self.ticket.pk, None,
-                    SimpleUploadedFile('failed.txt', b'Private file contents', content_type='text/plain'))
+                failed = upload_attachment(
+                    self.admin,
+                    self.ticket.pk,
+                    None,
+                    SimpleUploadedFile('failed.txt', b'Private file contents', content_type='text/plain'),
+                )
             entry = ActivityLog.objects.get(action='file_upload_failed')
             self.assertEqual(entry.outcome, 'failure')
             self.assertEqual(entry.details['status'], failed.scan_status)
@@ -84,16 +105,27 @@ class AuditWorkflowTests(TestCase):
 
     def test_mail_reject_and_retry_only_log_successful_changes(self):
         self.client.force_login(self.admin)
-        incoming = InboundMail.objects.create(dedup_key='audit-incoming', sender='sender@example.com',
-            subject='Private email subject', body='Private email body')
+        incoming = InboundMail.objects.create(
+            dedup_key='audit-incoming',
+            sender='sender@example.com',
+            subject='Private email subject',
+            body='Private email body',
+        )
         for _ in range(2):
             response = self.client.post(reverse('review_email', args=[incoming.pk]), {'action': 'reject'})
             self.assertEqual(response.status_code, 302)
         self.assertEqual(ActivityLog.objects.filter(action='email_rejected').count(), 1)
         self.assertEqual(ActivityLog.objects.get(action='email_rejected').details, {})
-        outgoing = OutboundMail.objects.create(dedup_key='audit-outgoing', user=self.customer,
-            kind='verify', recipient=self.customer.email, subject='Verify email', body='Secret verification link',
-            rfc_message_id='<audit-outgoing@example.com>', status='failed')
+        outgoing = OutboundMail.objects.create(
+            dedup_key='audit-outgoing',
+            user=self.customer,
+            kind='verify',
+            recipient=self.customer.email,
+            subject='Verify email',
+            body='Secret verification link',
+            rfc_message_id='<audit-outgoing@example.com>',
+            status='failed',
+        )
         url = reverse('retry_email', args=[outgoing.pk])
         self.client.post(url, {})
         self.assertFalse(ActivityLog.objects.filter(action='email_retried').exists())

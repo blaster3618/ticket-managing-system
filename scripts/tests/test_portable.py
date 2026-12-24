@@ -13,25 +13,27 @@ class PortableTests(unittest.TestCase):
     def test_setup_preserves_credentials_and_key_when_hosts_change(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
+
             def run(command, **kwargs):
                 if '-o' in command:
                     Path(command[-1]).write_text('private identity')
                 return SimpleNamespace(stdout='age1test\n')
+
             with patch('deploy.setup_portable.subprocess.run', side_effect=run):
                 setup(root, 'localhost,192.168.1.8')
-                self.assertIn('PORTAL_BASE_URL=http://127.0.0.1:8080', (root/'portal.env').read_text())
-                original = (root/'portal.env').read_text().split('DJANGO_ALLOWED_HOSTS=')[0]
+                self.assertIn('PORTAL_BASE_URL=http://127.0.0.1:8080', (root / 'portal.env').read_text())
+                original = (root / 'portal.env').read_text().split('DJANGO_ALLOWED_HOSTS=')[0]
                 setup(root, 'localhost,10.0.0.5')
-                self.assertTrue((root/'portal.env').read_text().startswith(original))
-                self.assertIn('DJANGO_ALLOWED_HOSTS=localhost,10.0.0.5', (root/'portal.env').read_text())
-                self.assertEqual((root/'backup-identity.txt').read_text(), 'private identity')
-                (root/'backup-identity.txt').unlink()
+                self.assertTrue((root / 'portal.env').read_text().startswith(original))
+                self.assertIn('DJANGO_ALLOWED_HOSTS=localhost,10.0.0.5', (root / 'portal.env').read_text())
+                self.assertEqual((root / 'backup-identity.txt').read_text(), 'private identity')
+                (root / 'backup-identity.txt').unlink()
                 with self.assertRaisesRegex(ValueError, 'identity is missing'):
                     setup(root, 'localhost')
 
     def test_untrusted_host_input_is_rejected_before_writing(self):
         with tempfile.TemporaryDirectory() as folder:
-            for host in ('*','http://host:8000','host\nPGPASSWORD=x',''):
+            for host in ('*', 'http://host:8000', 'host\nPGPASSWORD=x', ''):
                 with self.subTest(host=host), self.assertRaises(ValueError):
                     setup(Path(folder), host)
             self.assertEqual(list(Path(folder).iterdir()), [])
@@ -39,13 +41,21 @@ class PortableTests(unittest.TestCase):
     def test_backup_accepts_container_binary_directory(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            pg = root/'bin'
+            pg = root / 'bin'
             pg.mkdir()
-            (pg/('pg_dump.exe' if os.name == 'nt' else 'pg_dump')).touch()
-            for name in ('age','recipient'):
-                (root/name).touch()
-            (root/'private-attachments').mkdir()
-            with patch.dict(os.environ, {'PORTAL_PG_BIN':str(pg), 'PORTAL_BACKUP_AGE':str(root/'age'), 'PORTAL_BACKUP_RECIPIENTS':str(root/'recipient'), 'PRIVATE_ATTACHMENT_ROOT':str(root/'private-attachments')}):
+            (pg / ('pg_dump.exe' if os.name == 'nt' else 'pg_dump')).touch()
+            for name in ('age', 'recipient'):
+                (root / name).touch()
+            (root / 'private-attachments').mkdir()
+            with patch.dict(
+                os.environ,
+                {
+                    'PORTAL_PG_BIN': str(pg),
+                    'PORTAL_BACKUP_AGE': str(root / 'age'),
+                    'PORTAL_BACKUP_RECIPIENTS': str(root / 'recipient'),
+                    'PRIVATE_ATTACHMENT_ROOT': str(root / 'private-attachments'),
+                },
+            ):
                 self.assertEqual(configuration(root, root).pg_bin, pg)
                 self.assertEqual(configuration(root, root).mail_settings, root / '.local/mail-settings.json')
 

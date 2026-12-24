@@ -10,7 +10,10 @@ from django.utils import timezone
 
 
 class SessionPolicy(models.Model):
-    idle_timeout_hours = models.PositiveIntegerField(default=10, validators=[MinValueValidator(1), MaxValueValidator(168)])
+    idle_timeout_hours = models.PositiveIntegerField(
+        default=10, validators=[MinValueValidator(1), MaxValueValidator(168)]
+    )
+
 
 class Company(models.Model):
     name = models.CharField(max_length=200, unique=True, verbose_name="group name")
@@ -37,6 +40,7 @@ class Company(models.Model):
     def __str__(self):
         return self.name
 
+
 class Entity(models.Model):
     is_parent = models.BooleanField(default=False, editable=False)
     name = models.CharField(max_length=200, verbose_name="company name")
@@ -47,10 +51,16 @@ class Entity(models.Model):
         verbose_name = "company"
         verbose_name_plural = "companies"
         ordering = ["company__name", "name", "pk"]
-        constraints = [models.UniqueConstraint(Upper(Trim("name")), "company", name="entity_group_normal_name"),
-                       models.UniqueConstraint(fields=["company"], condition=models.Q(is_parent=True), name="one_parent_per_group"),
-                       models.CheckConstraint(condition=models.Q(is_parent=False) | models.Q(active=True), name="parent_always_active"),
-                       models.UniqueConstraint(fields=["id", "company"], name="entity_id_group_uniq")]
+        constraints = [
+            models.UniqueConstraint(Upper(Trim("name")), "company", name="entity_group_normal_name"),
+            models.UniqueConstraint(
+                fields=["company"], condition=models.Q(is_parent=True), name="one_parent_per_group"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(is_parent=False) | models.Q(active=True), name="parent_always_active"
+            ),
+            models.UniqueConstraint(fields=["id", "company"], name="entity_id_group_uniq"),
+        ]
 
     def __str__(self):
         return self.name
@@ -60,6 +70,7 @@ class Entity(models.Model):
         if self.pk and type(self).objects.filter(pk=self.pk).exclude(company_id=self.company_id).exists():
             if self.tickets.exists():
                 raise ValidationError({"company": "An entity used by cases cannot change group."})
+
 
 @receiver(pre_delete, sender=Company)
 def protect_group_permissions(sender, instance, using, **kwargs):
@@ -85,14 +96,28 @@ class User(AbstractUser):
     position = models.CharField(max_length=100, blank=True)
     department = models.CharField(max_length=100, blank=True)
     time_zone = models.CharField(max_length=100, default="Asia/Kuala_Lumpur")
-    font_family = models.CharField(max_length=20, default="system", choices=[("system", "System default"), ("segoe", "Segoe UI"), ("arial", "Arial"), ("verdana", "Verdana"), ("georgia", "Georgia")])
-    font_size = models.PositiveSmallIntegerField(default=16, choices=[(14, "Small"), (16, "Default"), (18, "Large"), (20, "Extra large")])
+    font_family = models.CharField(
+        max_length=20,
+        default="system",
+        choices=[
+            ("system", "System default"),
+            ("segoe", "Segoe UI"),
+            ("arial", "Arial"),
+            ("verdana", "Verdana"),
+            ("georgia", "Georgia"),
+        ],
+    )
+    font_size = models.PositiveSmallIntegerField(
+        default=16, choices=[(14, "Small"), (16, "Default"), (18, "Large"), (20, "Extra large")]
+    )
     cases_per_page = models.PositiveSmallIntegerField(default=30, editable=False)
     must_change_password = models.BooleanField(default=True)
 
     class Meta(AbstractUser.Meta):
         constraints = [
-            models.CheckConstraint(condition=models.Q(cases_per_page__range=(1, 500)), name="user_cases_per_page_range"),
+            models.CheckConstraint(
+                condition=models.Q(cases_per_page__range=(1, 500)), name="user_cases_per_page_range"
+            ),
             models.UniqueConstraint(Upper("username"), name="user_username_ci_uniq"),
             models.UniqueConstraint(Upper("email"), condition=~models.Q(email=""), name="user_email_ci_uniq"),
         ]
@@ -106,45 +131,72 @@ class User(AbstractUser):
         company_id = self.company_id if company_id is None else company_id
         if not self.pk or not company_id:
             return Entity.objects.none()
-        return Entity.objects.filter(company_id=company_id, company__in=self.support_companies(), company__archived=False, active=True)
+        return Entity.objects.filter(
+            company_id=company_id, company__in=self.support_companies(), company__archived=False, active=True
+        )
 
     @property
     def role(self):
-        if self.is_superuser:return "admin"
+        if self.is_superuser:
+            return "admin"
         return "staff" if self.groups.filter(name="Support").exists() else "customer"
 
     @property
     def role_label(self):
-        return {"admin":"Admin", "staff":"Staff", "customer":"Customer"}[self.role]
+        return {"admin": "Admin", "staff": "Staff", "customer": "Customer"}[self.role]
 
 
 class ActivityLog(models.Model):
     ACTION_LABELS = {
-        'case_created': 'Case created', 'case_claimed': 'Case claimed',
-        'case_reassigned': 'Case reassigned', 'case_owner_deactivated': 'Case owner deactivated',
+        'case_created': 'Case created',
+        'case_claimed': 'Case claimed',
+        'case_reassigned': 'Case reassigned',
+        'case_owner_deactivated': 'Case owner deactivated',
         'case_classification_changed': 'Case classification changed',
-        'case_priority_override': 'Case priority changed', 'case_status_changed': 'Case status changed',
-        'case_reopened': 'Case reopened', 'case_auto_closed': 'Case automatically closed',
-        'case_duplicate_linked': 'Duplicate case linked', 'case_archived': 'Case archived',
-        'case_restored': 'Case restored', 'case_deleted': 'Case deleted',
-        'case_details_updated': 'Case details updated', 'case_viewed': 'Case viewed',
+        'case_priority_override': 'Case priority changed',
+        'case_status_changed': 'Case status changed',
+        'case_reopened': 'Case reopened',
+        'case_auto_closed': 'Case automatically closed',
+        'case_duplicate_linked': 'Duplicate case linked',
+        'case_archived': 'Case archived',
+        'case_restored': 'Case restored',
+        'case_deleted': 'Case deleted',
+        'case_details_updated': 'Case details updated',
+        'case_viewed': 'Case viewed',
         'case_upload_policy_changed': 'Case upload policy changed',
-        'case_email_received': 'Email reply received', 'reply_added': 'Public reply added',
-        'note_added': 'Internal note added', 'configuration_changed': 'Configuration changed',
-        'data_exported': 'Data exported', 'activity_exported': 'Activity log exported',
-        'file_uploaded': 'File uploaded', 'file_upload_failed': 'File upload failed',
-        'file_downloaded': 'File download served', 'file_previewed': 'File preview served',
-        'profile_updated': 'Profile updated', 'account_created': 'Account created',
-        'account_updated': 'Account updated', 'account_deleted': 'Account deleted',
-        'password_changed': 'Password changed', 'permissions_changed': 'Permissions changed',
-        'company_created': 'Group created', 'company_updated': 'Group updated',
-        'company_deleted': 'Group deleted', 'company_archived': 'Group archived',
-        'company_restored': 'Group restored', 'group_created': 'Role group created',
-        'group_updated': 'Role group updated', 'group_deleted': 'Role group deleted',
-        'signed_in': 'Signed in', 'signed_out': 'Signed out', 'session_expired': 'Session expired',
-        'sign_in_failed': 'Sign-in failed', 'permission_denied': 'Access denied',
-        'request_failed': 'Action failed', 'email_verified': 'Email verified',
-        'email_rejected': 'Incoming email rejected', 'email_retried': 'Email delivery retried',
+        'case_email_received': 'Email reply received',
+        'reply_added': 'Public reply added',
+        'note_added': 'Internal note added',
+        'configuration_changed': 'Configuration changed',
+        'data_exported': 'Data exported',
+        'activity_exported': 'Activity log exported',
+        'file_uploaded': 'File uploaded',
+        'file_upload_failed': 'File upload failed',
+        'file_downloaded': 'File download served',
+        'file_previewed': 'File preview served',
+        'profile_updated': 'Profile updated',
+        'account_created': 'Account created',
+        'account_updated': 'Account updated',
+        'account_deleted': 'Account deleted',
+        'password_changed': 'Password changed',
+        'permissions_changed': 'Permissions changed',
+        'company_created': 'Group created',
+        'company_updated': 'Group updated',
+        'company_deleted': 'Group deleted',
+        'company_archived': 'Group archived',
+        'company_restored': 'Group restored',
+        'group_created': 'Role group created',
+        'group_updated': 'Role group updated',
+        'group_deleted': 'Role group deleted',
+        'signed_in': 'Signed in',
+        'signed_out': 'Signed out',
+        'session_expired': 'Session expired',
+        'sign_in_failed': 'Sign-in failed',
+        'permission_denied': 'Access denied',
+        'request_failed': 'Action failed',
+        'email_verified': 'Email verified',
+        'email_rejected': 'Incoming email rejected',
+        'email_retried': 'Email delivery retried',
     }
     created_at = models.DateTimeField(default=timezone.now, db_index=True, editable=False)
     actor = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='activity_logs')

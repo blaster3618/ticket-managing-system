@@ -41,11 +41,20 @@ class OutboxTests(TestCase):
 
     def test_bad_configuration_queues_one_alert_when_notification_is_created(self):
         company = Company.objects.create(name="Test company")
-        customer = User.objects.create_user("customer", email="customer@example.com", first_name="Cust", company=company)
+        customer = User.objects.create_user(
+            "customer", email="customer@example.com", first_name="Cust", company=company
+        )
         with override_settings(PORTAL_MAIL_ENABLED=False):
             ticket = create_ticket(
-                customer, customer, "Printer", Component.objects.filter(active=True).first(),
-                "Cannot print", "", "", None, "normal",
+                customer,
+                customer,
+                "Printer",
+                Component.objects.filter(active=True).first(),
+                "Cannot print",
+                "",
+                "",
+                None,
+                "normal",
             )
         event = TicketEvent.objects.create(ticket=ticket, kind="public_reply", actor=self.admin)
         with override_settings(PORTAL_BASE_URL="http://invalid.example.com"):
@@ -59,8 +68,9 @@ class OutboxTests(TestCase):
 
     def test_crash_while_recording_failure_is_recovered_without_resending(self):
         row = services.enqueue(self.admin, "reset", "reset", "Reset", "Private link")
-        with patch("mail_integration.transport.send", side_effect=DeliveryFailure("Rejected")), patch.object(
-            services, "alert_delivery_failure", side_effect=RuntimeError("Interrupted")
+        with (
+            patch("mail_integration.transport.send", side_effect=DeliveryFailure("Rejected")),
+            patch.object(services, "alert_delivery_failure", side_effect=RuntimeError("Interrupted")),
         ):
             with self.assertRaises(RuntimeError):
                 services.process_outbox()

@@ -23,12 +23,20 @@ class RuntimeTests(unittest.TestCase):
             self.assertIs(getattr(windows, name), getattr(production, name))
 
         # Installed YARP adapters check the whole command before substituting their guarded listener.
-        self.assertEqual(web_command(8080, production=True, lan=False), [
-            sys.executable, '-u', '-m', 'waitress', '--listen=127.0.0.1:8080',
-            '--trusted-proxy=127.0.0.1', '--trusted-proxy-count=1',
-            '--trusted-proxy-headers=x-forwarded-proto x-forwarded-for x-forwarded-host',
-            'config.wsgi:application',
-        ])
+        self.assertEqual(
+            web_command(8080, production=True, lan=False),
+            [
+                sys.executable,
+                '-u',
+                '-m',
+                'waitress',
+                '--listen=127.0.0.1:8080',
+                '--trusted-proxy=127.0.0.1',
+                '--trusted-proxy-count=1',
+                '--trusted-proxy-headers=x-forwarded-proto x-forwarded-for x-forwarded-host',
+                'config.wsgi:application',
+            ],
+        )
 
     @unittest.skipIf(os.name == 'nt', 'POSIX native launcher')
     def test_native_lan_access_requires_an_explicit_host(self):
@@ -44,8 +52,13 @@ class RuntimeTests(unittest.TestCase):
             python.chmod(0o700)
             for host in ('', '192.168.1.20', '*'):
                 with self.subTest(host=host):
-                    run = subprocess.run(['sh', str(launcher)], env=dict(os.environ, PORTAL_LAN_HOST=host),
-                                         capture_output=True, text=True, timeout=10)
+                    run = subprocess.run(
+                        ['sh', str(launcher)],
+                        env=dict(os.environ, PORTAL_LAN_HOST=host),
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
                     if host == '*':
                         self.assertNotEqual(run.returncode, 0)
                         self.assertNotIn('local_runtime.py', run.stdout)
@@ -58,9 +71,14 @@ class RuntimeTests(unittest.TestCase):
 
     def test_every_launch_mode_runs_one_combined_worker_at_thirty_seconds(self):
         for standalone, combined in ((True, False), (False, True), (False, False)):
-            with self.subTest(standalone=standalone, combined=combined), tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
-                args = SimpleNamespace(parent_pid=0, runtime=Path(folder), mail_worker=standalone,
-                                       with_mail=combined, port=8080)
+            with (
+                self.subTest(standalone=standalone, combined=combined),
+                tempfile.TemporaryDirectory() as folder,
+                ExitStack() as stack,
+            ):
+                args = SimpleNamespace(
+                    parent_pid=0, runtime=Path(folder), mail_worker=standalone, with_mail=combined, port=8080
+                )
                 if os.name == 'nt':
                     owner = stack.enter_context(patch('scripts.windows_processes.OwnedProcesses'))
                     owner.return_value.parent_alive.return_value = False
@@ -94,24 +112,31 @@ class RuntimeTests(unittest.TestCase):
     def test_combined_mail_runs_once_with_web_and_stops_with_launcher(self):
         for enabled in (False, True):
             with self.subTest(with_mail=enabled), tempfile.TemporaryDirectory() as folder:
-                args = SimpleNamespace(parent_pid=os.getpid(), runtime=Path(folder),
-                                       mail_worker=False, with_mail=enabled, port=8080)
+                args = SimpleNamespace(
+                    parent_pid=os.getpid(), runtime=Path(folder), mail_worker=False, with_mail=enabled, port=8080
+                )
                 children = []
+
                 def child(name, command, project, logs):
                     result = Mock(name=name)
                     result.process = None
                     children.append((name, command, result))
                     return result
-                with patch('scripts.windows_processes.OwnedProcesses') as owner, \
-                        patch('scripts.local_runtime.Child', side_effect=child), \
-                        patch('scripts.local_runtime.next_backup_due', return_value=None), \
-                        patch('scripts.local_runtime.weekly_backup.cleanup_incomplete'), \
-                        patch('scripts.local_runtime.time.sleep'):
+
+                with (
+                    patch('scripts.windows_processes.OwnedProcesses') as owner,
+                    patch('scripts.local_runtime.Child', side_effect=child),
+                    patch('scripts.local_runtime.next_backup_due', return_value=None),
+                    patch('scripts.local_runtime.weekly_backup.cleanup_incomplete'),
+                    patch('scripts.local_runtime.time.sleep'),
+                ):
                     owner.return_value.parent_alive.side_effect = [True, False]
                     supervise(args, Path(folder))
                 self.assertEqual([row[0] for row in children], ['web', 'mail', 'backup'])
                 self.assertNotIn('--deadlines-only', children[1][1])
-                self.assertEqual(children[0][1][2:], ['-m', 'waitress', '--listen=127.0.0.1:8080', 'config.pilot_wsgi:application'])
+                self.assertEqual(
+                    children[0][1][2:], ['-m', 'waitress', '--listen=127.0.0.1:8080', 'config.pilot_wsgi:application']
+                )
                 for _, _, process in children:
                     process.stop.assert_called_once()
                 children[0][2].tick.assert_called_once()
@@ -146,15 +171,24 @@ class RuntimeTests(unittest.TestCase):
 
     def test_unavailable_backup_history_defers_backup_without_stopping_runtime(self):
         from datetime import datetime, timezone
+
         before = datetime.now(timezone.utc)
-        with patch('scripts.local_runtime.weekly_backup.due_at', side_effect=OSError('disk unavailable')), self.assertLogs('local-runtime', level='ERROR'):
+        with (
+            patch('scripts.local_runtime.weekly_backup.due_at', side_effect=OSError('disk unavailable')),
+            self.assertLogs('local-runtime', level='ERROR'),
+        ):
             due = next_backup_due()
         self.assertGreaterEqual((due - before).total_seconds(), 3600)
         self.assertLess((due - before).total_seconds(), 3605)
 
     def test_failed_child_restarts_and_retains_both_outputs(self):
         with tempfile.TemporaryDirectory() as folder:
-            child = Child('worker', [sys.executable, '-u', '-c', "print('failure evidence'); raise SystemExit(7)"], Path(folder), Path(folder))
+            child = Child(
+                'worker',
+                [sys.executable, '-u', '-c', "print('failure evidence'); raise SystemExit(7)"],
+                Path(folder),
+                Path(folder),
+            )
             child.tick(0)
             child.process.wait(timeout=10)
             child.tick(1)
@@ -170,22 +204,29 @@ class RuntimeTests(unittest.TestCase):
     @unittest.skipUnless(os.name == 'nt', 'Windows supervisor')
     def test_failed_backup_is_not_retried_in_a_tight_loop_and_children_stop(self):
         from datetime import datetime, timezone
+
         with tempfile.TemporaryDirectory() as folder:
             args = SimpleNamespace(parent_pid=os.getpid(), runtime=Path(folder), mail_worker=False, port=8000)
             web, worker, backup = Mock(), Mock(), Mock()
             backup.process = None
+
             def started(now):
                 backup.process = Mock()
                 backup.process.poll.return_value = 1
                 backup.started_at = now
+
             backup.start.side_effect = started
             backup.stop.side_effect = lambda: setattr(backup, 'process', None)
-            with patch('scripts.windows_processes.OwnedProcesses') as owner, \
-                    patch('scripts.local_runtime.Child', side_effect=[web, worker, backup]), \
-                    patch('scripts.local_runtime.weekly_backup.due_at', return_value=datetime(2020, 1, 1, tzinfo=timezone.utc)), \
-                    patch('scripts.local_runtime.weekly_backup.cleanup_incomplete'), \
-                    patch('scripts.local_runtime.time.sleep'), \
-                    self.assertLogs('local-runtime', level='ERROR') as logs:
+            with (
+                patch('scripts.windows_processes.OwnedProcesses') as owner,
+                patch('scripts.local_runtime.Child', side_effect=[web, worker, backup]),
+                patch(
+                    'scripts.local_runtime.weekly_backup.due_at', return_value=datetime(2020, 1, 1, tzinfo=timezone.utc)
+                ),
+                patch('scripts.local_runtime.weekly_backup.cleanup_incomplete'),
+                patch('scripts.local_runtime.time.sleep'),
+                self.assertLogs('local-runtime', level='ERROR') as logs,
+            ):
                 owner.return_value.parent_alive.side_effect = [True, True, True, False]
                 supervise(args, Path(folder))
             backup.start.assert_called_once()
@@ -198,23 +239,30 @@ class RuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             ready = root / 'actual.pid'
-            command = [sys.executable, '-u', '-c', 'import os, sys, time; from pathlib import Path; Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(120)', str(ready)]
+            command = [
+                sys.executable,
+                '-u',
+                '-c',
+                'import os, sys, time; from pathlib import Path; Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(120)',
+                str(ready),
+            ]
             child = Child('worker', command, root, root)
             child.tick(0)
             handle = None
             try:
                 deadline = time.monotonic() + 10
                 while not ready.exists() and time.monotonic() < deadline:
-                    time.sleep(.05)
+                    time.sleep(0.05)
                 self.assertTrue(ready.exists())
                 from scripts.windows_processes import process_handle, is_running, close_handle
+
                 handle = process_handle(int(ready.read_text()))
                 child.process.kill()
                 child.process.wait(timeout=10)
                 child.tick(1)
                 deadline = time.monotonic() + 2
                 while is_running(handle) and time.monotonic() < deadline:
-                    time.sleep(.05)
+                    time.sleep(0.05)
                 self.assertFalse(is_running(handle), 'An actual worker survived its failed launcher wrapper')
             finally:
                 child.stop()
@@ -222,6 +270,7 @@ class RuntimeTests(unittest.TestCase):
                     # Cleanup the deliberately orphaned command when running against the old code.
                     from scripts.windows_processes import kernel
                     from ctypes import wintypes
+
                     kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
                     kill_handle = kernel.OpenProcess(1, False, int(ready.read_text()))
                     if kill_handle:
@@ -249,9 +298,10 @@ with single_instance(sys.argv[2]):
             try:
                 deadline = time.monotonic() + 10
                 while not ready.exists() and process.poll() is None and time.monotonic() < deadline:
-                    time.sleep(.05)
+                    time.sleep(0.05)
                 self.assertTrue(ready.exists(), 'Supervisor could not establish process ownership')
                 from scripts.windows_processes import process_handle, is_running, close_handle
+
                 child_handle = process_handle(int(ready.read_text()))
                 try:
                     self.assertTrue(is_running(child_handle))
@@ -259,7 +309,7 @@ with single_instance(sys.argv[2]):
                     process.wait(timeout=10)
                     deadline = time.monotonic() + 5
                     while is_running(child_handle) and time.monotonic() < deadline:
-                        time.sleep(.05)
+                        time.sleep(0.05)
                     self.assertFalse(is_running(child_handle), 'Child survived supervisor crash')
                     with single_instance(key):
                         pass

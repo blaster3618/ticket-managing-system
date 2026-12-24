@@ -1,4 +1,5 @@
 """SMTP/Sent-folder contracts using isolated mail server doubles."""
+
 import smtplib
 from email import policy
 from email.parser import BytesParser
@@ -14,16 +15,32 @@ from ..transport import DeliveryFailure, send
 from ..models import MailWorkerState, OutboundMail
 
 
-@override_settings(MAIL_FROM='no-reply@example.com', MAIL_SMTP_HOST='smtp.example.com',
-                   MAIL_SMTP_PORT=465, MAIL_SMTP_SECURITY='ssl', MAIL_SMTP_USER='',
-                   MAIL_SMTP_PASSWORD='', MAIL_SMTP_OAUTH2_TOKEN='', PORTAL_BASE_URL='https://portal.example.com')
+@override_settings(
+    MAIL_FROM='no-reply@example.com',
+    MAIL_SMTP_HOST='smtp.example.com',
+    MAIL_SMTP_PORT=465,
+    MAIL_SMTP_SECURITY='ssl',
+    MAIL_SMTP_USER='',
+    MAIL_SMTP_PASSWORD='',
+    MAIL_SMTP_OAUTH2_TOKEN='',
+    PORTAL_BASE_URL='https://portal.example.com',
+)
 class SMTPTransportTests(SimpleTestCase):
     def row(self):
-        row = OutboundMail(recipient='first@example.com', cc=['second@example.com'],
-            subject='Case update', rfc_message_id='<notice@example.com>', created_at=timezone.now(),
-            kind='notification', in_reply_to='', body='Do not reply. Visit the portal.',
-            raw_mime=b'', sent_sync_status='failed', sent_sync_error='Earlier failure',
-            sent_synced_at=timezone.now())
+        row = OutboundMail(
+            recipient='first@example.com',
+            cc=['second@example.com'],
+            subject='Case update',
+            rfc_message_id='<notice@example.com>',
+            created_at=timezone.now(),
+            kind='notification',
+            in_reply_to='',
+            body='Do not reply. Visit the portal.',
+            raw_mime=b'',
+            sent_sync_status='failed',
+            sent_sync_error='Earlier failure',
+            sent_synced_at=timezone.now(),
+        )
         row.save = Mock()
         return row
 
@@ -31,6 +48,7 @@ class SMTPTransportTests(SimpleTestCase):
     def test_original_mime_is_saved_before_data_and_cc_is_in_envelope(self, smtp):
         row = self.row()
         transmitted = []
+
         def transmit(sender, recipients, raw):
             self.assertEqual(row.raw_mime, raw)
             self.assertEqual(row.sent_sync_status, 'pending')
@@ -40,6 +58,7 @@ class SMTPTransportTests(SimpleTestCase):
             self.assertEqual(recipients, ['first@example.com', 'second@example.com'])
             transmitted.append(raw)
             return {}
+
         smtp.return_value.sendmail.side_effect = transmit
         raw = send(row)
         self.assertEqual(transmitted, [raw])
@@ -53,12 +72,15 @@ class SMTPTransportTests(SimpleTestCase):
     @patch('mail_integration.transport.smtplib.SMTP_SSL')
     def test_verification_button_preserves_private_link_and_plain_text(self, smtp):
         from html.parser import HTMLParser
+
         class VisibleText(HTMLParser):
             def __init__(self):
                 super().__init__()
                 self.text, self.links = [], []
+
             def handle_data(self, data):
                 self.text.append(data)
+
             def handle_starttag(self, tag, attrs):
                 if tag == 'a':
                     self.links.append(dict(attrs).get('href'))
@@ -73,7 +95,9 @@ class SMTPTransportTests(SimpleTestCase):
                 raw = send(row)
                 mail = BytesParser(policy=policy.default).parsebytes(raw)
                 self.assertEqual(mail.get_content_type(), 'multipart/alternative')
-                self.assertEqual(mail.get_body(preferencelist=('plain',)).get_content().replace('\r\n', '\n').strip(), row.body)
+                self.assertEqual(
+                    mail.get_body(preferencelist=('plain',)).get_content().replace('\r\n', '\n').strip(), row.body
+                )
                 html = mail.get_body(preferencelist=('html',)).get_content()
                 visible = VisibleText()
                 visible.feed(html)
@@ -89,22 +113,36 @@ class SMTPTransportTests(SimpleTestCase):
                 self.assertEqual(logos[0]['Content-ID'], '<aureus-logo>')
                 self.assertEqual(logos[0].get_content_disposition(), 'inline')
                 from django.conf import settings
-                self.assertEqual(logos[0].get_payload(decode=True),
-                                 (settings.BASE_DIR / 'static' / 'logo-aureus.png').read_bytes())
+
+                self.assertEqual(
+                    logos[0].get_payload(decode=True), (settings.BASE_DIR / 'static' / 'logo-aureus.png').read_bytes()
+                )
                 self.assertEqual(row.raw_mime, raw)
                 self.assertEqual(smtp.return_value.sendmail.call_args.args[2], raw)
 
     @patch('mail_integration.transport.smtplib.SMTP_SSL')
     def test_every_mail_kind_uses_branding_and_preserves_content_without_a_link(self, smtp):
         smtp.return_value.sendmail.return_value = {}
-        for kind in ['verify', 'email_change', 'email_alert', 'welcome', 'reset', 'notification', 'failure', 'ack', 'reply']:
+        for kind in [
+            'verify',
+            'email_change',
+            'email_alert',
+            'welcome',
+            'reset',
+            'notification',
+            'failure',
+            'ack',
+            'reply',
+        ]:
             with self.subTest(kind=kind):
                 row = self.row()
                 row.kind, row.cc = kind, []
                 row.body = 'Private content <script>alert(1)</script>\nSecond line\n\nDo not reply.'
                 mail = BytesParser(policy=policy.default).parsebytes(send(row))
                 self.assertEqual(mail.get_content_type(), 'multipart/alternative')
-                self.assertEqual(mail.get_body(preferencelist=('plain',)).get_content().replace('\r\n', '\n').strip(), row.body)
+                self.assertEqual(
+                    mail.get_body(preferencelist=('plain',)).get_content().replace('\r\n', '\n').strip(), row.body
+                )
                 html = mail.get_body(preferencelist=('html',)).get_content()
                 self.assertIn('src="cid:aureus-logo"', html)
                 self.assertIn('&lt;script&gt;', html)
@@ -206,7 +244,8 @@ class SMTPTransportTests(SimpleTestCase):
     @patch('mail_integration.transport.smtplib.SMTP_SSL')
     def test_all_temporary_refusals_can_retry_without_unknown_delivery(self, smtp):
         smtp.return_value.sendmail.side_effect = smtplib.SMTPRecipientsRefused(
-            {'first@example.com': (450, b'retry'), 'second@example.com': (451, b'retry')})
+            {'first@example.com': (450, b'retry'), 'second@example.com': (451, b'retry')}
+        )
         with self.assertRaises(DeliveryFailure) as error:
             send(self.row())
         self.assertTrue(error.exception.retry)
@@ -227,25 +266,32 @@ class MailWorkerTests(TestCase):
         self.enterContext(patch('mail_integration.management.commands.process_mail.close_old_connections'))
         if connection.vendor == 'sqlite':
             connection.ensure_connection()
-            for name in ['pg_try_advisory_lock', 'pg_advisory_unlock',
-                         'pg_try_advisory_lock_shared', 'pg_advisory_unlock_shared']:
+            for name in [
+                'pg_try_advisory_lock',
+                'pg_advisory_unlock',
+                'pg_try_advisory_lock_shared',
+                'pg_advisory_unlock_shared',
+            ]:
                 connection.connection.create_function(name, 1, lambda key: True)
         self.command = Command(stdout=StringIO(), stderr=StringIO())
 
     def test_backup_freezes_worker_state_including_startup_and_retry_heartbeats(self):
         from config.maintenance import MaintenanceBusy
-        with patch('mail_integration.management.commands.process_mail.shared_access',
-                   side_effect=MaintenanceBusy), \
-             patch('mail_integration.management.commands.process_mail.time.sleep',
-                   side_effect=KeyboardInterrupt):
+
+        with (
+            patch('mail_integration.management.commands.process_mail.shared_access', side_effect=MaintenanceBusy),
+            patch('mail_integration.management.commands.process_mail.time.sleep', side_effect=KeyboardInterrupt),
+        ):
             self.command.run_cycles(30, False)
             self.command._heartbeat(error='OSError')
         self.assertFalse(MailWorkerState.objects.exists())
         self.assertIn('Backup in progress', self.command.stdout._out.getvalue())
 
     def test_cycle_failure_records_only_error_type(self):
-        with patch('mail_integration.management.commands.process_mail.poll_inboxes',
-                   side_effect=OSError('private server detail')):
+        with patch(
+            'mail_integration.management.commands.process_mail.poll_inboxes',
+            side_effect=OSError('private server detail'),
+        ):
             with self.assertRaises(OSError):
                 self.command.run_cycles(0, False)
         state = MailWorkerState.objects.get(pk=1)
@@ -253,23 +299,33 @@ class MailWorkerTests(TestCase):
         self.assertIsNotNone(state.checked_at)
 
     def test_worker_retries_after_failure_and_clears_heartbeat_error(self):
-        with patch('mail_integration.management.commands.process_mail.poll_inboxes',
-                   side_effect=[OSError('private server detail'), 0]), \
-             patch('mail_integration.management.commands.process_mail.time.sleep',
-                   side_effect=[None, KeyboardInterrupt]), \
-             patch('mail_integration.management.commands.process_mail.connection.close'), \
-             self.assertLogs('mail_integration.management.commands.process_mail', level='ERROR') as logs:
+        with (
+            patch(
+                'mail_integration.management.commands.process_mail.poll_inboxes',
+                side_effect=[OSError('private server detail'), 0],
+            ),
+            patch(
+                'mail_integration.management.commands.process_mail.time.sleep', side_effect=[None, KeyboardInterrupt]
+            ),
+            patch('mail_integration.management.commands.process_mail.connection.close'),
+            self.assertLogs('mail_integration.management.commands.process_mail', level='ERROR') as logs,
+        ):
             self.command.run_cycles(10, False)
         self.assertEqual(MailWorkerState.objects.get(pk=1).last_error, '')
         self.assertIn('retrying in 10 seconds', self.command.stderr._out.getvalue())
         self.assertNotIn('private server detail', '\n'.join(logs.output))
 
     def test_heartbeat_database_failure_does_not_hide_cycle_failure(self):
-        with patch.object(MailWorkerState.objects, 'update_or_create',
-                          side_effect=DatabaseError('private database detail')), \
-             patch('mail_integration.management.commands.process_mail.poll_inboxes',
-                   side_effect=OSError('mail cycle failed')), \
-             self.assertLogs('mail_integration.management.commands.process_mail', level='WARNING') as logs:
+        with (
+            patch.object(
+                MailWorkerState.objects, 'update_or_create', side_effect=DatabaseError('private database detail')
+            ),
+            patch(
+                'mail_integration.management.commands.process_mail.poll_inboxes',
+                side_effect=OSError('mail cycle failed'),
+            ),
+            self.assertLogs('mail_integration.management.commands.process_mail', level='WARNING') as logs,
+        ):
             with self.assertRaisesRegex(OSError, 'mail cycle failed'):
                 self.command.run_cycles(0, False)
         self.assertFalse(MailWorkerState.objects.exists())

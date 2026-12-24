@@ -9,7 +9,9 @@ from ..views import InitialPasswordChangeView
 class PasswordPolicyTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
-            'alexuser', email='alex@example.com', password='previous-password',
+            'alexuser',
+            email='alex@example.com',
+            password='previous-password',
             must_change_password=False,
         )
 
@@ -20,10 +22,15 @@ class PasswordPolicyTests(TestCase):
             (PortalUserAdmin.change_password_form, 'password1', 'password2'),
         ):
             user = User.objects.get(pk=self.user.pk)
-            yield form_class(user, {
-                first: password, second: password if confirmation is None else confirmation,
-                'usable_password': 'true', 'old_password': current,
-            })
+            yield form_class(
+                user,
+                {
+                    first: password,
+                    second: password if confirmation is None else confirmation,
+                    'usable_password': 'true',
+                    'old_password': current,
+                },
+            )
 
     def test_eight_characters_accepts_numeric_common_and_user_similar_passwords(self):
         current = 'previous-password'

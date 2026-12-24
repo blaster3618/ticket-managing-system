@@ -21,9 +21,15 @@ class CaseEntityTests(TestCase):
         cls.other_company = Company.objects.create(name="Second company")
         cls.unassigned = Company.objects.create(name="Unassigned company")
         cls.company_only = Company.objects.create(name="Company without entities")
-        cls.customer = User.objects.create_user("entity-customer", first_name="Customer", company=cls.company, must_change_password=False)
-        cls.colleague = User.objects.create_user("entity-colleague", first_name="Colleague", company=cls.company, must_change_password=False)
-        cls.foreign_customer = User.objects.create_user("foreign-customer", first_name="Foreign", company=cls.unassigned, must_change_password=False)
+        cls.customer = User.objects.create_user(
+            "entity-customer", first_name="Customer", company=cls.company, must_change_password=False
+        )
+        cls.colleague = User.objects.create_user(
+            "entity-colleague", first_name="Colleague", company=cls.company, must_change_password=False
+        )
+        cls.foreign_customer = User.objects.create_user(
+            "foreign-customer", first_name="Foreign", company=cls.unassigned, must_change_password=False
+        )
         cls.support = User.objects.create_user("entity-support", is_superuser=True, must_change_password=False)
         cls.staff = User.objects.create_user("entity-staff", must_change_password=False)
         cls.staff.groups.add(Group.objects.get_or_create(name="Support")[0])
@@ -36,11 +42,28 @@ class CaseEntityTests(TestCase):
 
     def create(self, *, requester=None, actor=None, **kwargs):
         requester = requester or self.customer
-        return create_ticket(actor or requester, requester, "Entity support request", self.component, "Problem", "", "", None, "normal", **kwargs)
+        return create_ticket(
+            actor or requester,
+            requester,
+            "Entity support request",
+            self.component,
+            "Problem",
+            "",
+            "",
+            None,
+            "normal",
+            **kwargs,
+        )
 
     def data(self, **extra):
-        return {"subject": "Entity support request", "component": self.component.pk,
-                "category": self.category.pk, "scenario": "Problem", "requester_priority": "normal", **extra}
+        return {
+            "subject": "Entity support request",
+            "component": self.component.pk,
+            "category": self.category.pk,
+            "scenario": "Problem",
+            "requester_priority": "normal",
+            **extra,
+        }
 
     def test_customer_uses_profile_group_and_staff_can_choose_any_group(self):
         primary = self.create(entity=self.b)
@@ -69,9 +92,12 @@ class CaseEntityTests(TestCase):
         self.b.active = False
         self.b.save()
         for actor in (self.customer, self.staff, self.support):
-            for values in ({"company": self.company, "entity": self.foreign},
-                           {"company": self.company, "entity": self.b},
-                           {"company": Company(pk=999999)}, {"entity": Entity(pk=999999)}):
+            for values in (
+                {"company": self.company, "entity": self.foreign},
+                {"company": self.company, "entity": self.b},
+                {"company": Company(pk=999999)},
+                {"entity": Entity(pk=999999)},
+            ):
                 with self.subTest(values=values, actor=actor.pk), self.assertRaises(ValidationError):
                     self.create(actor=actor, **values)
         for group in (self.other_company, self.unassigned, self.company_only):
@@ -117,8 +143,11 @@ class CaseEntityTests(TestCase):
             self.assertEqual(response.status_code, 302)
             self.assertEqual(Ticket.objects.latest("pk").company_id, group.pk)
             mismatched = self.foreign if actor == self.customer else self.a
-            invalid_values = [{"entity": mismatched.pk}, {"entity": "bad"},
-                              {"company": self.company.pk, "entity": self.b.pk}]
+            invalid_values = [
+                {"entity": mismatched.pk},
+                {"entity": "bad"},
+                {"company": self.company.pk, "entity": self.b.pk},
+            ]
             if actor != self.customer:
                 invalid_values += [{"company": ""}, {"company": "bad"}, {"company": "1" * 40}]
             for invalid in invalid_values:
@@ -127,7 +156,9 @@ class CaseEntityTests(TestCase):
                     self.assertEqual(response.status_code, 200)
                     self.assertTrue(response.context["form"].errors)
         self.client.force_login(self.customer)
-        response = self.client.post(reverse("ticket_create"), self.data(company=self.other_company.pk, entity=self.foreign.pk))
+        response = self.client.post(
+            reverse("ticket_create"), self.data(company=self.other_company.pk, entity=self.foreign.pk)
+        )
         self.assertIn("entity", response.context["form"].errors)
         self.assertEqual(Ticket.objects.count(), 3)
 
@@ -180,7 +211,10 @@ class CaseEntityTests(TestCase):
         self.assertFalse(Ticket.objects.exists())
 
     def test_staff_role_revocation_after_form_validation_is_rechecked(self):
-        form = TicketForm(self.data(requester=self.customer.pk, company=self.other_company.pk, entity=self.foreign.pk), actor=self.staff)
+        form = TicketForm(
+            self.data(requester=self.customer.pk, company=self.other_company.pk, entity=self.foreign.pk),
+            actor=self.staff,
+        )
         self.assertTrue(form.is_valid(), form.errors)
         self.staff.groups.clear()
         with self.assertRaises(PermissionDenied):
@@ -188,7 +222,10 @@ class CaseEntityTests(TestCase):
         self.assertFalse(Ticket.objects.exists())
 
     def test_staff_requester_change_allows_other_groups_but_validates_customer(self):
-        form = TicketForm(self.data(requester=self.colleague.pk, company=self.other_company.pk, entity=self.foreign.pk), actor=self.staff)
+        form = TicketForm(
+            self.data(requester=self.colleague.pk, company=self.other_company.pk, entity=self.foreign.pk),
+            actor=self.staff,
+        )
         self.assertTrue(form.is_valid(), form.errors)
         for invalid in ("x", "1" * 40, self.staff.pk, self.support.pk):
             form = TicketForm(self.data(requester=invalid, company=self.company.pk, entity=self.a.pk), actor=self.staff)
@@ -225,11 +262,17 @@ class CaseEntityTests(TestCase):
             self.client.force_login(actor)
             response = self.client.get(reverse("ticket_create"), {"requester": self.customer.pk})
             details = response.context["requester_details"][str(self.customer.pk)]
-            expected = {self.company.pk} if actor == self.customer else set(Company.objects.values_list("pk", flat=True))
+            expected = (
+                {self.company.pk} if actor == self.customer else set(Company.objects.values_list("pk", flat=True))
+            )
             self.assertEqual({item["id"] for item in details["companies"]}, expected)
-            self.assertEqual(set(response.context["form"].fields["company"].queryset.values_list("pk", flat=True)), expected)
+            self.assertEqual(
+                set(response.context["form"].fields["company"].queryset.values_list("pk", flat=True)), expected
+            )
             primary = next(item for item in details["companies"] if item["id"] == self.company.pk)
-            self.assertEqual({item["id"] for item in primary["entities"]}, {self.a.pk, self.company.entities.get(is_parent=True).pk})
+            self.assertEqual(
+                {item["id"] for item in primary["entities"]}, {self.a.pk, self.company.entities.get(is_parent=True).pk}
+            )
             self.assertContains(response, 'id="id_company"')
             self.assertNotContains(response, 'id="id_company_name"')
             form = response.context["form"]
@@ -266,7 +309,9 @@ class CaseEntityTests(TestCase):
         allowed = self.create(requester=self.colleague, entity=self.a)
         hidden = self.create(requester=self.foreign_customer)
         own = self.create(actor=self.staff, company=self.other_company, entity=self.foreign)
-        foreign = self.create(actor=self.staff, requester=self.colleague, company=self.other_company, entity=self.foreign)
+        foreign = self.create(
+            actor=self.staff, requester=self.colleague, company=self.other_company, entity=self.foreign
+        )
         self.assertEqual(set(filtered_tickets(self.customer, {}, organisation_table=True)), {allowed, own})
         self.client.force_login(self.customer)
         for ticket in (allowed, hidden, foreign):
@@ -292,7 +337,10 @@ class CaseEntityTests(TestCase):
 
     def test_posted_free_text_group_cannot_override_selected_group(self):
         self.client.force_login(self.customer)
-        response = self.client.post(reverse("ticket_create"), self.data(company=self.company.pk, entity=self.a.pk, company_name="Forged group label"))
+        response = self.client.post(
+            reverse("ticket_create"),
+            self.data(company=self.company.pk, entity=self.a.pk, company_name="Forged group label"),
+        )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Ticket.objects.latest("pk").company_name_at_submission, self.company.name)
 

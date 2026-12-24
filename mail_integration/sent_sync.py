@@ -4,6 +4,7 @@ SMTP delivery and Sent-folder archival are deliberately separate operations.  A
 worker crash after SMTP accepts DATA can therefore be recovered by searching
 for the original Message-ID before attempting an IMAP APPEND.
 """
+
 from contextlib import suppress
 from datetime import timedelta
 import imaplib
@@ -44,8 +45,7 @@ def _search_message_id(connection, message_id):
         status, result = connection.uid('search', None, 'HEADER', 'Message-ID', message_id)
     except Exception as error:
         raise OSError('Sent-folder SEARCH failed.') from error
-    if (status != 'OK' or not result or len(result) != 1
-            or not isinstance(result[0], bytes)):
+    if status != 'OK' or not result or len(result) != 1 or not isinstance(result[0], bytes):
         raise OSError('Sent-folder SEARCH failed.')
     uids = result[0].split()
     if any(not uid.isdigit() for uid in uids):
@@ -66,44 +66,52 @@ def _append(connection, folder, row):
 
 def _mark_expired(now=None):
     now = now or timezone.now()
-    return OutboundMail.objects.filter(
-        status='sent',
-        kind__in=SENSITIVE_MAIL_KINDS,
-        expires_at__isnull=False,
-        expires_at__lte=now,
-    ).exclude(sent_sync_status__in=['synced', 'skipped', 'expired']).update(
-        sent_sync_status='expired',
-        sent_sync_error='Original MIME expired before Sent synchronization.',
-        raw_mime=b'',
-        sent_sync_next_attempt_at=now,
+    return (
+        OutboundMail.objects.filter(
+            status='sent',
+            kind__in=SENSITIVE_MAIL_KINDS,
+            expires_at__isnull=False,
+            expires_at__lte=now,
+        )
+        .exclude(sent_sync_status__in=['synced', 'skipped', 'expired'])
+        .update(
+            sent_sync_status='expired',
+            sent_sync_error='Original MIME expired before Sent synchronization.',
+            raw_mime=b'',
+            sent_sync_next_attempt_at=now,
+        )
     )
 
 
 def _candidate(now):
     stale = now - timedelta(minutes=5)
-    return (OutboundMail.objects.select_for_update(skip_locked=True)
-            .filter(status='sent')
-            .exclude(kind__in=NO_SENT_COPY_KINDS)
-            .filter(
-                Q(sent_sync_next_attempt_at__lte=now,
-                  sent_sync_status__in=['', 'pending', 'failed'])
-                | Q(sent_sync_status='syncing', sent_sync_next_attempt_at__lte=stale)
-            )
-            .exclude(raw_mime=b'')
-            .order_by('sent_at', 'created_at'))
+    return (
+        OutboundMail.objects.select_for_update(skip_locked=True)
+        .filter(status='sent')
+        .exclude(kind__in=NO_SENT_COPY_KINDS)
+        .filter(
+            Q(sent_sync_next_attempt_at__lte=now, sent_sync_status__in=['', 'pending', 'failed'])
+            | Q(sent_sync_status='syncing', sent_sync_next_attempt_at__lte=stale)
+        )
+        .exclude(raw_mime=b'')
+        .order_by('sent_at', 'created_at')
+    )
 
 
 def _fail_unconfigured(now):
-    return (OutboundMail.objects.filter(status='sent')
+    return (
+        OutboundMail.objects.filter(status='sent')
         .exclude(kind__in=NO_SENT_COPY_KINDS)
-        .filter(Q(sent_sync_next_attempt_at__lte=now,
-                 sent_sync_status__in=['', 'pending', 'failed'])
-                | Q(sent_sync_status='syncing', sent_sync_next_attempt_at__lte=now - timedelta(minutes=5)))
+        .filter(
+            Q(sent_sync_next_attempt_at__lte=now, sent_sync_status__in=['', 'pending', 'failed'])
+            | Q(sent_sync_status='syncing', sent_sync_next_attempt_at__lte=now - timedelta(minutes=5))
+        )
         .update(
-        sent_sync_status='failed',
-        sent_sync_error='Sent synchronization is not configured.',
-        sent_sync_next_attempt_at=now + timedelta(hours=1),
-    ))
+            sent_sync_status='failed',
+            sent_sync_error='Sent synchronization is not configured.',
+            sent_sync_next_attempt_at=now + timedelta(hours=1),
+        )
+    )
 
 
 def process_sent_sync(limit=25):
@@ -117,7 +125,8 @@ def process_sent_sync(limit=25):
     _mark_expired(now)
     # Discard queued copies left by older releases, including interrupted IMAP attempts.
     OutboundMail.objects.filter(
-        status='sent', kind__in=NO_SENT_COPY_KINDS,
+        status='sent',
+        kind__in=NO_SENT_COPY_KINDS,
         sent_sync_status__in=['', 'pending', 'failed', 'uncertain', 'syncing'],
     ).update(raw_mime=b'', body='', sent_sync_status='skipped', sent_sync_error='')
     if not settings.PORTAL_MAIL_ENABLED:
@@ -128,9 +137,11 @@ def process_sent_sync(limit=25):
     except ValueError:
         _fail_unconfigured(now)
         return 0
-    if (not mailbox.get('host')
-            or not mailbox.get('user')
-            or not (mailbox.get('password') or mailbox.get('oauth2_token'))):
+    if (
+        not mailbox.get('host')
+        or not mailbox.get('user')
+        or not (mailbox.get('password') or mailbox.get('oauth2_token'))
+    ):
         _fail_unconfigured(now)
         return 0
 
@@ -141,21 +152,20 @@ def process_sent_sync(limit=25):
             row = _candidate(now).first()
             if row is None:
                 break
-            if (row.kind in SENSITIVE_MAIL_KINDS
-                    and row.expires_at and row.expires_at <= now):
+            if row.kind in SENSITIVE_MAIL_KINDS and row.expires_at and row.expires_at <= now:
                 row.sent_sync_status = 'expired'
                 row.sent_sync_error = 'Original MIME expired before Sent synchronization.'
                 row.raw_mime = b''
                 row.sent_sync_next_attempt_at = now
-                row.save(update_fields=['sent_sync_status', 'sent_sync_error',
-                                        'sent_sync_next_attempt_at', 'raw_mime'])
+                row.save(update_fields=['sent_sync_status', 'sent_sync_error', 'sent_sync_next_attempt_at', 'raw_mime'])
                 continue
             row.sent_sync_status = 'syncing'
             row.sent_sync_attempts += 1
             row.sent_sync_error = ''
             row.sent_sync_next_attempt_at = now
-            row.save(update_fields=['sent_sync_status', 'sent_sync_attempts', 'sent_sync_error',
-                                    'sent_sync_next_attempt_at'])
+            row.save(
+                update_fields=['sent_sync_status', 'sent_sync_attempts', 'sent_sync_error', 'sent_sync_next_attempt_at']
+            )
 
         connection = None
         try:
@@ -167,8 +177,11 @@ def process_sent_sync(limit=25):
                 _append(connection, folder, row)
             now = timezone.now()
             OutboundMail.objects.filter(pk=row.pk, sent_sync_status='syncing').update(
-                sent_sync_status='synced', sent_synced_at=now, sent_sync_error='',
-                sent_sync_next_attempt_at=now, raw_mime=b'',
+                sent_sync_status='synced',
+                sent_synced_at=now,
+                sent_sync_error='',
+                sent_sync_next_attempt_at=now,
+                raw_mime=b'',
             )
             synced += 1
         except Exception as error:

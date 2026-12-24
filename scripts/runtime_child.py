@@ -1,4 +1,5 @@
 """Keep each service's descendants owned even when that service crashes."""
+
 import os
 from pathlib import Path
 import signal

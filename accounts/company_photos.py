@@ -1,4 +1,5 @@
 """Small, normalized group photos kept private with their group record."""
+
 from io import BytesIO
 import warnings
 
@@ -37,12 +38,15 @@ def clean_company_photo(uploaded):
                 picture.save(output, format="PNG")
                 return output.getvalue()
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError, Image.DecompressionBombWarning) as error:
-        raise forms.ValidationError("Choose a readable PNG, JPEG or WebP image with no more than 16 million pixels.") from error
+        raise forms.ValidationError(
+            "Choose a readable PNG, JPEG or WebP image with no more than 16 million pixels."
+        ) from error
 
 
 class CompanyPhotoForm(forms.ModelForm):
     photo_upload = forms.FileField(
-        label="Group photo", required=False,
+        label="Group photo",
+        required=False,
         widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
         help_text="Optional. PNG, JPEG or WebP, up to 5 MB and 16 million pixels. Replaces the top-left logo on the user page for this group.",
     )

@@ -1,4 +1,5 @@
 """SMTP and IMAP transports with verified TLS and no credential logging."""
+
 import imaplib
 import smtplib
 import ssl
@@ -39,12 +40,15 @@ def send(row):
     for address in [settings.MAIL_FROM, *recipients]:
         validate_email(address)
     mail = EmailMessage(policy=policy.SMTP)
-    for key, value in {'From':settings.MAIL_FROM, 'To':row.recipient,
-                       'Subject':' '.join(row.subject.splitlines()),
-                       'Message-ID':row.rfc_message_id,
-                       'Date':format_datetime(row.created_at),
-                       'Auto-Submitted':'auto-generated',
-                       'X-Auto-Response-Suppress':'All'}.items():
+    for key, value in {
+        'From': settings.MAIL_FROM,
+        'To': row.recipient,
+        'Subject': ' '.join(row.subject.splitlines()),
+        'Message-ID': row.rfc_message_id,
+        'Date': format_datetime(row.created_at),
+        'Auto-Submitted': 'auto-generated',
+        'X-Auto-Response-Suppress': 'All',
+    }.items():
         mail[key] = value
     if len(recipients) > 1:
         mail['Cc'] = ', '.join(recipients[1:])
@@ -72,25 +76,36 @@ def send(row):
             candidate = line.removeprefix('Sign in: ')
             try:
                 url = urlsplit(candidate)
-                valid_origin = (url.scheme in {'http', 'https'} and url.hostname
-                                and url.username is None and url.password is None and not url.fragment)
+                valid_origin = (
+                    url.scheme in {'http', 'https'}
+                    and url.hostname
+                    and url.username is None
+                    and url.password is None
+                    and not url.fragment
+                )
                 url.port  # Reject malformed ports before constructing a replacement URL.
             except ValueError:
                 continue
             valid_path = url.path == action_path and not url.query
             if row.kind in {'verify', 'email_change', 'reset'}:
                 parts = url.path.removeprefix(action_path).removesuffix('/').split('/')
-                valid_path = (url.path.startswith(action_path) and url.path.endswith('/')
-                              and len(parts) == (2 if row.kind == 'reset' else 1)
-                              and all(part and part not in {'.', '..'} for part in parts))
+                valid_path = (
+                    url.path.startswith(action_path)
+                    and url.path.endswith('/')
+                    and len(parts) == (2 if row.kind == 'reset' else 1)
+                    and all(part and part not in {'.', '..'} for part in parts)
+                )
             if not valid_origin or not valid_path:
                 continue
             current_origin = urlunsplit((url.scheme, url.netloc, '', '', '')) == origin
             generated = row.kind in {'verify', 'email_change', 'reset', 'welcome', 'failure'} or (
-                index > 0 and lines[index - 1] in {
+                index > 0
+                and lines[index - 1]
+                in {
                     'Use the support portal to view this case and reply:',
                     'View this case in the support portal:',
-                })
+                }
+            )
             if not current_origin and not generated:
                 continue
             # Rebase only a generated action; case authors' external links stay untouched.
@@ -100,22 +115,35 @@ def send(row):
             row.body = '\n'.join(lines)
             break
     mail.set_content(row.body)
-    mail.add_alternative(render_to_string('mail_integration/portal_email.html', {
-        'subject': row.subject,
-        'paragraphs': [part.splitlines() for part in row.body.split('\n\n') if part.strip()],
-        'action_line': action_line, 'action_url': action_url, 'action_label': action_label,
-    }), subtype='html')
+    mail.add_alternative(
+        render_to_string(
+            'mail_integration/portal_email.html',
+            {
+                'subject': row.subject,
+                'paragraphs': [part.splitlines() for part in row.body.split('\n\n') if part.strip()],
+                'action_line': action_line,
+                'action_url': action_url,
+                'action_label': action_label,
+            },
+        ),
+        subtype='html',
+    )
     mail.get_payload()[-1].add_related(
         (settings.BASE_DIR / 'static' / 'logo-aureus.png').read_bytes(),
-        maintype='image', subtype='png', cid='<aureus-logo>',
-        disposition='inline', filename='aureus-logo.png')
+        maintype='image',
+        subtype='png',
+        cid='<aureus-logo>',
+        disposition='inline',
+        filename='aureus-logo.png',
+    )
     raw = mail.as_bytes()
     # Save eligible DATA bytes before SMTP so a worker crash cannot lose the Sent copy.
     prepare_sent_copy(row, raw)
     row.sent_sync_error = ''
     row.sent_synced_at = None
-    row.save(update_fields=['raw_mime', 'sent_sync_status', 'sent_sync_error',
-                            'sent_sync_next_attempt_at', 'sent_synced_at'])
+    row.save(
+        update_fields=['raw_mime', 'sent_sync_status', 'sent_sync_error', 'sent_sync_next_attempt_at', 'sent_synced_at']
+    )
     connection, transmitting = None, False
     try:
         context = ssl.create_default_context()
@@ -134,28 +162,39 @@ def send(row):
         transmitting = True
         refused = connection.sendmail(settings.MAIL_FROM, recipients, raw)
         if refused:
-            raise DeliveryFailure('Some recipients were rejected after others accepted delivery. Review before retrying.', uncertain=True)
+            raise DeliveryFailure(
+                'Some recipients were rejected after others accepted delivery. Review before retrying.', uncertain=True
+            )
     except smtplib.SMTPResponseException as error:
-        raise DeliveryFailure(f'SMTP rejected the request (code {error.smtp_code}).', retry=400 <= error.smtp_code < 500) from None
+        raise DeliveryFailure(
+            f'SMTP rejected the request (code {error.smtp_code}).', retry=400 <= error.smtp_code < 500
+        ) from None
     except smtplib.SMTPRecipientsRefused as error:
         retry = all(400 <= result[0] < 500 for result in error.recipients.values())
         raise DeliveryFailure('SMTP rejected the recipient.', retry=retry) from None
     except (OSError, smtplib.SMTPException):
-        raise DeliveryFailure('SMTP delivery is unconfirmed.' if transmitting else 'SMTP connection or authentication failed.',
-                              uncertain=transmitting, retry=not transmitting) from None
+        raise DeliveryFailure(
+            'SMTP delivery is unconfirmed.' if transmitting else 'SMTP connection or authentication failed.',
+            uncertain=transmitting,
+            retry=not transmitting,
+        ) from None
     finally:
         if connection:
             # QUIT failures after an accepted DATA must not cause a duplicate send.
-            with suppress(Exception): connection.quit()
-            with suppress(Exception): connection.close()
+            with suppress(Exception):
+                connection.quit()
+            with suppress(Exception):
+                connection.close()
     return raw
 
 
 def mailbox_settings(support=False):
     settings = mail_settings.snapshot()
     prefix = 'MAIL_SUPPORT_IMAP_' if support else 'MAIL_IMAP_'
-    return {key.lower(): getattr(settings, prefix + key) for key in
-            ('HOST', 'PORT', 'SECURITY', 'USER', 'PASSWORD', 'OAUTH2_TOKEN', 'FOLDER')}
+    return {
+        key.lower(): getattr(settings, prefix + key)
+        for key in ('HOST', 'PORT', 'SECURITY', 'USER', 'PASSWORD', 'OAUTH2_TOKEN', 'FOLDER')
+    }
 
 
 def open_inbox(mailbox=None):
@@ -164,28 +203,29 @@ def open_inbox(mailbox=None):
     context = ssl.create_default_context()
     if mailbox['security'] == 'ssl':
         connection = imaplib.IMAP4_SSL(
-            mailbox['host'], mailbox['port'],
-            ssl_context=context, timeout=30,
+            mailbox['host'],
+            mailbox['port'],
+            ssl_context=context,
+            timeout=30,
         )
     elif mailbox['security'] == 'starttls':
         connection = imaplib.IMAP4(mailbox['host'], mailbox['port'], timeout=30)
         try:
             connection.starttls(ssl_context=context)
         except Exception:
-            with suppress(Exception): connection.shutdown()
+            with suppress(Exception):
+                connection.shutdown()
             raise
     else:
         raise ValueError('IMAP requires SSL or STARTTLS.')
     try:
         if mailbox['oauth2_token']:
-            token = (
-                f'user={mailbox["user"]}\x01'
-                f'auth=Bearer {mailbox["oauth2_token"]}\x01\x01'
-            ).encode()
+            token = (f'user={mailbox["user"]}\x01auth=Bearer {mailbox["oauth2_token"]}\x01\x01').encode()
             connection.authenticate('XOAUTH2', lambda challenge: token)
         else:
             connection.login(mailbox['user'], mailbox['password'])
         return connection
     except Exception:
-        with suppress(Exception): connection.shutdown()
+        with suppress(Exception):
+            connection.shutdown()
         raise

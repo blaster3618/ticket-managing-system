@@ -22,19 +22,34 @@ class CompanyGrantMigrationTests(TransactionTestCase):
             retired = Entity.objects.create(company=additional, name='Retired', active=False)
             user = User.objects.create(username='migration-customer', company=primary)
             user.allowed_entities.add(first, second, retired)
-            ticket = Ticket.objects.create(requester=user, created_by=user, company=primary,
-                entity=first, entity_name_at_submission='Historical entity',
-                company_name_at_submission='Historical company', requester_name_at_submission='Customer',
-                subject='Historical case', scenario='Issue', requester_priority='normal')
+            ticket = Ticket.objects.create(
+                requester=user,
+                created_by=user,
+                company=primary,
+                entity=first,
+                entity_name_at_submission='Historical entity',
+                company_name_at_submission='Historical company',
+                requester_name_at_submission='Customer',
+                subject='Historical case',
+                scenario='Issue',
+                requester_priority='normal',
+            )
             executor = MigrationExecutor(connection)
             executor.migrate(latest)
             apps = executor.loader.project_state(latest).apps
             migrated_user = apps.get_model('accounts', 'User').objects.get(pk=user.pk)
-            self.assertSetEqual(set(migrated_user.allowed_companies.values_list('pk', flat=True)),
-                                {primary.pk, additional.pk})
+            self.assertSetEqual(
+                set(migrated_user.allowed_companies.values_list('pk', flat=True)), {primary.pk, additional.pk}
+            )
             migrated_ticket = apps.get_model('tickets', 'Ticket').objects.get(pk=ticket.pk)
-            self.assertEqual((migrated_ticket.company_id, migrated_ticket.entity_id,
-                              migrated_ticket.company_name_at_submission, migrated_ticket.entity_name_at_submission),
-                             (primary.pk, first.pk, 'Historical company', 'Historical entity'))
+            self.assertEqual(
+                (
+                    migrated_ticket.company_id,
+                    migrated_ticket.entity_id,
+                    migrated_ticket.company_name_at_submission,
+                    migrated_ticket.entity_name_at_submission,
+                ),
+                (primary.pk, first.pk, 'Historical company', 'Historical entity'),
+            )
         finally:
             MigrationExecutor(connection).migrate(latest)

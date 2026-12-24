@@ -21,15 +21,20 @@ class ProductionStorageTests(unittest.TestCase):
         (self.state / 'attachments').mkdir(parents=True)
         for filename in ('age', 'recipient', 'pg_dump.exe' if os.name == 'nt' else 'pg_dump'):
             (self.root / filename).touch()
-        self.enterContext(patch.dict(os.environ, {
-            'DJANGO_SETTINGS_MODULE': 'config.production',
-            'DJANGO_ALLOWED_HOSTS': 'support.example.com',
-            'DJANGO_SECRET_KEY': 'isolated-test-only-' * 4,
-            'PORTAL_STATE_DIR': str(self.state),
-            'PORTAL_PG_BIN': str(self.root),
-            'PORTAL_BACKUP_AGE': str(self.root / 'age'),
-            'PORTAL_BACKUP_RECIPIENTS': str(self.root / 'recipient'),
-        }))
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                {
+                    'DJANGO_SETTINGS_MODULE': 'config.production',
+                    'DJANGO_ALLOWED_HOSTS': 'support.example.com',
+                    'DJANGO_SECRET_KEY': 'isolated-test-only-' * 4,
+                    'PORTAL_STATE_DIR': str(self.state),
+                    'PORTAL_PG_BIN': str(self.root),
+                    'PORTAL_BACKUP_AGE': str(self.root / 'age'),
+                    'PORTAL_BACKUP_RECIPIENTS': str(self.root / 'recipient'),
+                },
+            )
+        )
         os.environ.pop('PRIVATE_ATTACHMENT_ROOT', None)
 
     def test_django_and_backup_share_private_paths_across_releases(self):
@@ -40,14 +45,24 @@ class ProductionStorageTests(unittest.TestCase):
             args = weekly_backup.configuration(self.release, self.root)
             self.assertEqual(args.files, files)
             self.assertEqual(args.mail_settings, self.state / 'mail-settings.json')
-            subprocess.run([sys.executable, '-B', '-c', '''
+            subprocess.run(
+                [
+                    sys.executable,
+                    '-B',
+                    '-c',
+                    '''
 import sys
 from pathlib import Path
 from django.conf import settings
 assert settings.PRIVATE_ATTACHMENT_ROOT == Path(sys.argv[1])
 assert settings.MAIL_CONFIGURATION_FILE == Path(sys.argv[2])
 assert settings.STATIC_ROOT == Path(sys.argv[2]).parent / 'staticfiles'
-''', str(args.files), str(args.mail_settings)], check=True)
+''',
+                    str(args.files),
+                    str(args.mail_settings),
+                ],
+                check=True,
+            )
         backup = weekly_backup.backup_directory(self.release)
         self.assertEqual(backup.parent, self.state / 'backups/weekly')
         self.assertEqual(backup, weekly_backup.backup_directory(self.root / 'next release'))
@@ -55,8 +70,16 @@ assert settings.STATIC_ROOT == Path(sys.argv[2]).parent / 'staticfiles'
     def test_rejects_unsafe_locations(self):
         for key, paths in (
             ('PORTAL_STATE_DIR', [self.release, self.release / 'config', self.root, 'relative']),
-            ('PRIVATE_ATTACHMENT_ROOT', [self.release / 'uploads', self.state, 'relative',
-                                         self.state / 'staticfiles/uploads', self.state / 'backups']),
+            (
+                'PRIVATE_ATTACHMENT_ROOT',
+                [
+                    self.release / 'uploads',
+                    self.state,
+                    'relative',
+                    self.state / 'staticfiles/uploads',
+                    self.state / 'backups',
+                ],
+            ),
         ):
             for path in paths:
                 with self.subTest(key=key, path=path), patch.dict(os.environ, {key: str(path)}):
@@ -84,8 +107,7 @@ assert settings.STATIC_ROOT == Path(sys.argv[2]).parent / 'staticfiles'
 
     def test_pilot_ignores_production_state(self):
         os.environ['DJANGO_SETTINGS_MODULE'] = 'config.pilot'
-        self.assertEqual(storage_paths(self.release),
-                         (self.release / '.local', self.release / 'private-attachments'))
+        self.assertEqual(storage_paths(self.release), (self.release / '.local', self.release / 'private-attachments'))
 
 
 if __name__ == '__main__':

@@ -13,25 +13,43 @@ from .. import services
 from ..models import EmailProof, OutboundMail
 
 
-@override_settings(PORTAL_MAIL_ENABLED=True, MAIL_FROM='no-reply@example.com',
-                   MAIL_SUPPORT_ADDRESS='support@example.com', MAIL_SMTP_HOST='smtp.example.com',
-                   PORTAL_BASE_URL='https://portal.example.com')
+@override_settings(
+    PORTAL_MAIL_ENABLED=True,
+    MAIL_FROM='no-reply@example.com',
+    MAIL_SUPPORT_ADDRESS='support@example.com',
+    MAIL_SMTP_HOST='smtp.example.com',
+    PORTAL_BASE_URL='https://portal.example.com',
+)
 class NotificationTests(TestCase):
     def setUp(self):
         company = Company.objects.create(name='Notification customer')
-        self.customer = User.objects.create_user('notification-customer', email='customer@example.com',
-            first_name='Customer', company=company, must_change_password=False)
-        self.staff = User.objects.create_user('notification-staff', email='staff@example.com',
-            is_superuser=True, must_change_password=False)
+        self.customer = User.objects.create_user(
+            'notification-customer',
+            email='customer@example.com',
+            first_name='Customer',
+            company=company,
+            must_change_password=False,
+        )
+        self.staff = User.objects.create_user(
+            'notification-staff', email='staff@example.com', is_superuser=True, must_change_password=False
+        )
         EmailProof.objects.create(user=self.customer, address=self.customer.email)
         with override_settings(PORTAL_MAIL_ENABLED=False):
-            self.ticket = create_ticket(self.customer, self.customer, 'Printer failure',
-                Component.objects.filter(active=True).first(), 'Cannot print', '', '', None, 'normal',
-                additional_emails='extra@example.com')
+            self.ticket = create_ticket(
+                self.customer,
+                self.customer,
+                'Printer failure',
+                Component.objects.filter(active=True).first(),
+                'Cannot print',
+                '',
+                '',
+                None,
+                'normal',
+                additional_emails='extra@example.com',
+            )
 
     def event(self, kind, actor=None, **after):
-        return TicketEvent.objects.create(ticket=self.ticket, actor=actor, kind=kind,
-            visibility='public', after=after)
+        return TicketEvent.objects.create(ticket=self.ticket, actor=actor, kind=kind, visibility='public', after=after)
 
     def notify(self, event, message=None):
         with transaction.atomic():
@@ -127,6 +145,7 @@ class NotificationTests(TestCase):
 
     def test_failed_notification_alert_is_deduplicated_without_loop(self):
         from ..transport import DeliveryFailure
+
         self.ticket.owner = self.staff
         self.ticket.save()
         self.notify(self.event('public_reply', self.staff))
@@ -149,8 +168,9 @@ class NotificationTests(TestCase):
         self.assertEqual(OutboundMail.objects.filter(status='failed').count(), 2)
 
     def test_sensitive_mime_is_purged_at_expiry_with_mail_disabled(self):
-        row = services.enqueue(self.customer, 'reset', 'expired-link', 'Reset', 'Secret',
-            expires_at=timezone.now() - timedelta(seconds=1))
+        row = services.enqueue(
+            self.customer, 'reset', 'expired-link', 'Reset', 'Secret', expires_at=timezone.now() - timedelta(seconds=1)
+        )
         row.raw_mime = b'Secret MIME'
         row.sent_sync_status = 'pending'
         row.save()
@@ -213,11 +233,22 @@ class NotificationTests(TestCase):
             services.process_outbox()
         verification.refresh_from_db()
         self.assertEqual(verification.status, 'sent')
-        self.assertEqual(OutboundMail.objects.get(kind='notification', audience='customer', event__kind='public_reply').recipient, 'extra@example.com')
+        self.assertEqual(
+            OutboundMail.objects.get(kind='notification', audience='customer', event__kind='public_reply').recipient,
+            'extra@example.com',
+        )
 
     def test_legacy_ticket_verification_is_cancelled_before_delivery(self):
-        row = services.enqueue(self.customer, 'verify', 'obsolete-ticket-verification', 'Verify', 'Old link',
-            ticket=self.ticket, recipient=self.customer.email, expires_at=timezone.now() + timedelta(hours=1))
+        row = services.enqueue(
+            self.customer,
+            'verify',
+            'obsolete-ticket-verification',
+            'Verify',
+            'Old link',
+            ticket=self.ticket,
+            recipient=self.customer.email,
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
         with patch('mail_integration.transport.send', return_value=b'MIME') as send:
             services.process_outbox()
         send.assert_not_called()
@@ -227,17 +258,32 @@ class NotificationTests(TestCase):
     def test_profile_changes_do_not_erase_a_verified_ticket_contact(self):
         EmailProof.objects.create(user=self.customer, address='contact@example.com')
         self.client.force_login(self.customer)
-        response = self.client.post(reverse('profile_settings'), {'username': self.customer.username, 'first_name': 'Customer', 'last_name': '',
-            'email': self.customer.email, 'phone': '', 'position': '', 'department': '',
-            'font_size': 16, 'font_family': 'system', 'time_zone': 'Asia/Kuala_Lumpur'})
+        response = self.client.post(
+            reverse('profile_settings'),
+            {
+                'username': self.customer.username,
+                'first_name': 'Customer',
+                'last_name': '',
+                'email': self.customer.email,
+                'phone': '',
+                'position': '',
+                'department': '',
+                'font_size': 16,
+                'font_family': 'system',
+                'time_zone': 'Asia/Kuala_Lumpur',
+            },
+        )
         self.assertEqual(response.status_code, 302)
         self.assertTrue(EmailProof.objects.filter(user=self.customer, address='contact@example.com').exists())
 
     def test_solution_transition_combines_final_status_and_message_then_confirmation(self):
         from tickets.models import CasePolicy
         from tickets.workflow import transition_ticket
+
         CasePolicy.objects.update_or_create(pk=1, defaults={'solution_timeout_hours': 72})
-        transition_ticket(self.staff, self.ticket.pk, self.ticket.version, 'solution_given', 'Install the corrected driver.')
+        transition_ticket(
+            self.staff, self.ticket.pk, self.ticket.version, 'solution_given', 'Install the corrected driver.'
+        )
         row = OutboundMail.objects.get(audience='customer')
         self.assertIn('Install the corrected driver.', row.body)
         self.assertIn('Solution proposed', row.body)
@@ -248,11 +294,14 @@ class NotificationTests(TestCase):
         customer = OutboundMail.objects.get(audience='customer', event__kind='solution_confirmed')
         self.assertEqual(customer.recipient, 'customer@example.com')
         self.assertIn('Closed', customer.body)
-        self.assertEqual(OutboundMail.objects.get(audience='staff', event__kind='solution_confirmed').recipient, 'staff@example.com')
+        self.assertEqual(
+            OutboundMail.objects.get(audience='staff', event__kind='solution_confirmed').recipient, 'staff@example.com'
+        )
 
     def test_pending_reminder_is_cancelled_on_rejection(self):
         import uuid
         from tickets.workflow import transition_ticket
+
         self.ticket.owner = self.staff
         self.ticket.status = Ticket.Status.SOLUTION_GIVEN
         self.ticket.solution_cycle = uuid.uuid4()
@@ -268,6 +317,7 @@ class NotificationTests(TestCase):
 
     def test_transient_failure_retries_but_uncertain_does_not(self):
         from ..transport import DeliveryFailure
+
         self.ticket.owner = self.staff
         self.ticket.save()
         self.notify(self.event('public_reply', self.staff))

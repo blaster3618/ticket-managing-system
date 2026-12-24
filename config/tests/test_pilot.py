@@ -1,4 +1,5 @@
 """Pilot configuration remains usable over HTTP without debug error pages."""
+
 import os
 import subprocess
 import sys
@@ -20,8 +21,12 @@ assert isinstance(application, StaticFilesHandler)
 assert application._should_handle('/static/css/site.css')
 assert not application._should_handle('/private-attachments/secret.txt')
 '''
-        env = {**os.environ, 'DJANGO_SETTINGS_MODULE': 'config.pilot',
-               'DJANGO_DEBUG': '1', 'DJANGO_SECRET_KEY': 'isolated-pilot-test-key'}
+        env = {
+            **os.environ,
+            'DJANGO_SETTINGS_MODULE': 'config.pilot',
+            'DJANGO_DEBUG': '1',
+            'DJANGO_SECRET_KEY': 'isolated-pilot-test-key',
+        }
         result = subprocess.run([sys.executable, '-c', command], env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 

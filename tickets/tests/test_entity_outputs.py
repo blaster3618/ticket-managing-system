@@ -13,17 +13,30 @@ from ..models import Ticket, TicketEvent
 class EntityOutputTests(TestCase):
     def setUp(self):
         self.company = Company.objects.create(name='Entity output company')
-        self.customer = User.objects.create_user('entity-output-customer', first_name='Customer',
-            company=self.company, email='customer@example.com', must_change_password=False)
-        self.staff = User.objects.create_user('entity-output-staff', is_superuser=True,
-            email='staff@example.com', must_change_password=False)
+        self.customer = User.objects.create_user(
+            'entity-output-customer',
+            first_name='Customer',
+            company=self.company,
+            email='customer@example.com',
+            must_change_password=False,
+        )
+        self.staff = User.objects.create_user(
+            'entity-output-staff', is_superuser=True, email='staff@example.com', must_change_password=False
+        )
         self.entity = Entity.objects.create(company=self.company, name='Original entity')
-        self.ticket = Ticket.objects.create(requester=self.customer, created_by=self.customer,
-            company=self.company, company_name_at_submission=self.company.name,
-            requester_name_at_submission='Customer', entity=self.entity,
-            entity_name_at_submission='Original entity', subject='Entity output case',
-            scenario='Problem', requester_priority='normal',
-            contact_details={'email': self.customer.email, 'additional_emails': ['copy@example.com']})
+        self.ticket = Ticket.objects.create(
+            requester=self.customer,
+            created_by=self.customer,
+            company=self.company,
+            company_name_at_submission=self.company.name,
+            requester_name_at_submission='Customer',
+            entity=self.entity,
+            entity_name_at_submission='Original entity',
+            subject='Entity output case',
+            scenario='Problem',
+            requester_priority='normal',
+            contact_details={'email': self.customer.email, 'additional_emails': ['copy@example.com']},
+        )
 
     def test_detail_and_transcript_escape_the_snapshot_after_entity_rename(self):
         self.ticket.entity_name_at_submission = '<script>alert("entity")</script> & Original'
@@ -69,14 +82,17 @@ class EntityOutputTests(TestCase):
         self.assertEqual(row.get('entity_id'), str(self.ticket.entity_id))
         self.assertEqual(row.get('entity_name_at_submission'), '')
 
-    @override_settings(PORTAL_MAIL_ENABLED=True, MAIL_FROM='no-reply@example.com',
-        MAIL_SUPPORT_ADDRESS='support@example.com', PORTAL_BASE_URL='https://portal.example.com')
+    @override_settings(
+        PORTAL_MAIL_ENABLED=True,
+        MAIL_FROM='no-reply@example.com',
+        MAIL_SUPPORT_ADDRESS='support@example.com',
+        PORTAL_BASE_URL='https://portal.example.com',
+    )
     def test_notifications_share_snapshot_content_without_extra_recipients(self):
         self.entity.name = 'Renamed entity'
         self.entity.save(update_fields=['name'])
         EmailProof.objects.create(user=self.customer, address=self.customer.email)
-        event = TicketEvent.objects.create(ticket=self.ticket, actor=self.customer,
-            kind='created', visibility='public')
+        event = TicketEvent.objects.create(ticket=self.ticket, actor=self.customer, kind='created', visibility='public')
         notify(event)
         rows = OutboundMail.objects.filter(event=event)
         self.assertEqual(rows.count(), 2)
@@ -89,15 +105,18 @@ class EntityOutputTests(TestCase):
         self.assertNotIn('Renamed entity', customer.body)
         self.assertEqual(set(rows.values_list('status', flat=True)), {'pending'})
 
-    @override_settings(PORTAL_MAIL_ENABLED=True, MAIL_FROM='no-reply@example.com',
-        MAIL_SUPPORT_ADDRESS='support@example.com', PORTAL_BASE_URL='https://portal.example.com')
+    @override_settings(
+        PORTAL_MAIL_ENABLED=True,
+        MAIL_FROM='no-reply@example.com',
+        MAIL_SUPPORT_ADDRESS='support@example.com',
+        PORTAL_BASE_URL='https://portal.example.com',
+    )
     def test_legacy_notifications_display_the_group_name_as_company(self):
         self.ticket.entity = self.company.entities.get(is_parent=True)
         self.ticket.entity_name_at_submission = ''
         self.ticket.save(update_fields=['entity', 'entity_name_at_submission'])
         EmailProof.objects.create(user=self.customer, address=self.customer.email)
-        event = TicketEvent.objects.create(ticket=self.ticket, actor=self.customer,
-            kind='created', visibility='public')
+        event = TicketEvent.objects.create(ticket=self.ticket, actor=self.customer, kind='created', visibility='public')
         notify(event)
         rows = OutboundMail.objects.filter(event=event)
         self.assertEqual(rows.count(), 2)

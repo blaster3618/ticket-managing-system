@@ -18,10 +18,13 @@ from ..transport import send
 class EmailConfigurationTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.admin = User.objects.create_user('mail-admin', email='admin@example.com',
-            is_superuser=True, must_change_password=False)
+        cls.admin = User.objects.create_user(
+            'mail-admin', email='admin@example.com', is_superuser=True, must_change_password=False
+        )
         cls.staff = User.objects.create_user('mail-staff', email='staff@example.com', must_change_password=False)
-        cls.customer = User.objects.create_user('mail-customer', email='customer@example.com', must_change_password=False)
+        cls.customer = User.objects.create_user(
+            'mail-customer', email='customer@example.com', must_change_password=False
+        )
         support, _ = Group.objects.get_or_create(name='Support')
         support.user_set.add(cls.staff)
 
@@ -30,21 +33,30 @@ class EmailConfigurationTests(TestCase):
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / 'mail-settings.json'
         self.values = {
-            'PORTAL_MAIL_ENABLED': True, 'PORTAL_BASE_URL': 'https://portal.example.com',
-            'MAIL_FROM': 'support@example.com', 'MAIL_SUPPORT_ADDRESS': 'team@example.com',
-            'MAIL_SENT_FOLDER': 'Sent', 'MAIL_TRUSTED_AUTHSERV': '',
-            'MAIL_IMAP_FOLDER': 'INBOX', 'MAIL_SUPPORT_IMAP_FOLDER': 'INBOX',
+            'PORTAL_MAIL_ENABLED': True,
+            'PORTAL_BASE_URL': 'https://portal.example.com',
+            'MAIL_FROM': 'support@example.com',
+            'MAIL_SUPPORT_ADDRESS': 'team@example.com',
+            'MAIL_SENT_FOLDER': 'Sent',
+            'MAIL_TRUSTED_AUTHSERV': '',
+            'MAIL_IMAP_FOLDER': 'INBOX',
+            'MAIL_SUPPORT_IMAP_FOLDER': 'INBOX',
         }
         for prefix in ('MAIL_SMTP_', 'MAIL_IMAP_', 'MAIL_SUPPORT_IMAP_'):
-            self.values.update({prefix + key: value for key, value in {
-                'HOST': 'smtp.example.com' if prefix == 'MAIL_SMTP_' else '',
-                'PORT': 465 if prefix == 'MAIL_SMTP_' else 993, 'SECURITY': 'ssl',
-                'USER': 'smtp-user@example.com' if prefix == 'MAIL_SMTP_' else '',
-                'PASSWORD': 'stored-password-private' if prefix == 'MAIL_SMTP_' else '',
-                'OAUTH2_TOKEN': '',
-            }.items()})
-        override = override_settings(**self.values, MAIL_CONFIGURATION_FILE=self.path,
-                                     PORTAL_MAIL_PAUSED=False)
+            self.values.update(
+                {
+                    prefix + key: value
+                    for key, value in {
+                        'HOST': 'smtp.example.com' if prefix == 'MAIL_SMTP_' else '',
+                        'PORT': 465 if prefix == 'MAIL_SMTP_' else 993,
+                        'SECURITY': 'ssl',
+                        'USER': 'smtp-user@example.com' if prefix == 'MAIL_SMTP_' else '',
+                        'PASSWORD': 'stored-password-private' if prefix == 'MAIL_SMTP_' else '',
+                        'OAUTH2_TOKEN': '',
+                    }.items()
+                }
+            )
+        override = override_settings(**self.values, MAIL_CONFIGURATION_FILE=self.path, PORTAL_MAIL_PAUSED=False)
         override.enable()
         self.addCleanup(override.disable)
         self.url = reverse('email_settings')
@@ -59,9 +71,15 @@ class EmailConfigurationTests(TestCase):
         return values
 
     def outgoing(self):
-        return OutboundMail.objects.create(kind='email_alert', user=self.customer,
-            recipient=self.customer.email, dedup_key='configuration-test', subject='Test account alert',
-            body='Example account alert.', rfc_message_id='<configuration-test@example.com>')
+        return OutboundMail.objects.create(
+            kind='email_alert',
+            user=self.customer,
+            recipient=self.customer.email,
+            dedup_key='configuration-test',
+            subject='Test account alert',
+            body='Example account alert.',
+            rfc_message_id='<configuration-test@example.com>',
+        )
 
     def test_only_admin_can_change_configuration(self):
         self.client.logout()
@@ -80,8 +98,9 @@ class EmailConfigurationTests(TestCase):
         self.assertTrue(self.path.is_file())
 
     def test_saved_configuration_reopens_without_exposing_credentials(self):
-        response = self.client.post(self.url, self.payload(
-            MAIL_FROM='new-sender@example.com', MAIL_SMTP_PASSWORD='new-password-private'))
+        response = self.client.post(
+            self.url, self.payload(MAIL_FROM='new-sender@example.com', MAIL_SMTP_PASSWORD='new-password-private')
+        )
         self.assertEqual(response.status_code, 302)
         response = self.client.get(self.url)
         self.assertContains(response, 'new-sender@example.com')
@@ -92,8 +111,9 @@ class EmailConfigurationTests(TestCase):
         self.assertFalse(response.context['configuration_form']['MAIL_SMTP_PASSWORD'].value())
 
     def test_credentials_are_not_in_invalid_form_output_or_audit_records(self):
-        response = self.client.post(self.url, self.payload(
-            MAIL_SMTP_PORT=70000, MAIL_SMTP_PASSWORD='rejected-password-private'))
+        response = self.client.post(
+            self.url, self.payload(MAIL_SMTP_PORT=70000, MAIL_SMTP_PASSWORD='rejected-password-private')
+        )
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, 'rejected-password-private')
         self.assertFalse(self.path.exists())
@@ -114,13 +134,15 @@ class EmailConfigurationTests(TestCase):
         save_configuration({**self.values, 'MAIL_SMTP_PASSWORD': '', 'MAIL_SMTP_OAUTH2_TOKEN': 'saved-token-private'})
         form = EmailConfigurationForm(self.payload(MAIL_SMTP_PASSWORD='replacement-password'))
         self.assertTrue(form.is_valid(), form.errors)
-        self.assertEqual((form.values['MAIL_SMTP_PASSWORD'], form.values['MAIL_SMTP_OAUTH2_TOKEN']),
-                         ('replacement-password', ''))
+        self.assertEqual(
+            (form.values['MAIL_SMTP_PASSWORD'], form.values['MAIL_SMTP_OAUTH2_TOKEN']), ('replacement-password', '')
+        )
         save_configuration(self.values)
         form = EmailConfigurationForm(self.payload(MAIL_SMTP_OAUTH2_TOKEN='replacement-token'))
         self.assertTrue(form.is_valid(), form.errors)
-        self.assertEqual((form.values['MAIL_SMTP_PASSWORD'], form.values['MAIL_SMTP_OAUTH2_TOKEN']),
-                         ('', 'replacement-token'))
+        self.assertEqual(
+            (form.values['MAIL_SMTP_PASSWORD'], form.values['MAIL_SMTP_OAUTH2_TOKEN']), ('', 'replacement-token')
+        )
 
     def test_changed_host_or_user_requires_credentials_again(self):
         for field, value in [('MAIL_SMTP_HOST', 'other.example.com'), ('MAIL_SMTP_USER', 'other@example.com')]:
@@ -135,13 +157,17 @@ class EmailConfigurationTests(TestCase):
         save_configuration(self.values)
         original = self.path.read_bytes()
         for field, value in [
-            ('MAIL_SMTP_PORT', 0), ('MAIL_SMTP_PORT', 65536),
-            ('MAIL_SMTP_HOST', 'https://smtp.example.com/path'), ('MAIL_SMTP_HOST', 'smtp.example.com:465'),
-            ('MAIL_SMTP_SECURITY', 'none'), ('MAIL_IMAP_SECURITY', 'plain'),
+            ('MAIL_SMTP_PORT', 0),
+            ('MAIL_SMTP_PORT', 65536),
+            ('MAIL_SMTP_HOST', 'https://smtp.example.com/path'),
+            ('MAIL_SMTP_HOST', 'smtp.example.com:465'),
+            ('MAIL_SMTP_SECURITY', 'none'),
+            ('MAIL_IMAP_SECURITY', 'plain'),
             ('PORTAL_BASE_URL', 'http://portal.example.com'),
             ('PORTAL_BASE_URL', 'https://user:password@portal.example.com'),
             ('PORTAL_BASE_URL', 'https://portal.example.com/path'),
-            ('MAIL_IMAP_FOLDER', 'INBOX\r\nBAD'), ('MAIL_SENT_FOLDER', 'Sent\nBAD'),
+            ('MAIL_IMAP_FOLDER', 'INBOX\r\nBAD'),
+            ('MAIL_SENT_FOLDER', 'Sent\nBAD'),
             ('MAIL_SUPPORT_IMAP_FOLDER', 'INBOX\x00BAD'),
         ]:
             with self.subTest(field=field, value=value):
@@ -186,14 +212,17 @@ class EmailConfigurationTests(TestCase):
     def test_incomplete_host_configuration_does_not_block_administrator_repair(self):
         from django.core.checks import WARNING
         from ..apps import mail_configuration
+
         with override_settings(MAIL_SMTP_HOST=''):
             checks = mail_configuration()
             self.assertTrue(checks)
             self.assertTrue(all(check.level == WARNING for check in checks))
             response = self.client.get(self.url)
             self.assertContains(response, 'Configure an SMTP host')
-            self.assertEqual(self.client.post(self.url, self.payload(
-                MAIL_SMTP_PASSWORD='replacement')).status_code, 302)
+            self.assertEqual(
+                self.client.post(self.url, self.payload(MAIL_SMTP_PASSWORD='replacement')).status_code, 302
+            )
+
     def test_dynamic_reader_uses_environment_then_new_saved_configuration(self):
         self.assertEqual(mail_settings.MAIL_SMTP_HOST, 'smtp.example.com')
         save_configuration({**self.values, 'MAIL_SMTP_HOST': 'first.example.com'})
@@ -204,16 +233,22 @@ class EmailConfigurationTests(TestCase):
 
     def test_smtp_uses_new_saved_configuration_without_restart(self):
         row = self.outgoing()
-        save_configuration({**self.values, 'MAIL_SMTP_HOST': 'new-smtp.example.com',
-            'MAIL_SMTP_PORT': 1465, 'MAIL_SMTP_USER': 'new-user', 'MAIL_SMTP_PASSWORD': 'new-password',
-            'MAIL_FROM': 'new-from@example.com'})
+        save_configuration(
+            {
+                **self.values,
+                'MAIL_SMTP_HOST': 'new-smtp.example.com',
+                'MAIL_SMTP_PORT': 1465,
+                'MAIL_SMTP_USER': 'new-user',
+                'MAIL_SMTP_PASSWORD': 'new-password',
+                'MAIL_FROM': 'new-from@example.com',
+            }
+        )
         with patch('mail_integration.transport.smtplib.SMTP_SSL') as smtp:
             smtp.return_value.sendmail.return_value = {}
             raw = send(row)
         self.assertEqual(smtp.call_args.args, ('new-smtp.example.com', 1465))
         smtp.return_value.login.assert_called_once_with('new-user', 'new-password')
-        self.assertEqual(smtp.return_value.sendmail.call_args.args[:2],
-                         ('new-from@example.com', [self.customer.email]))
+        self.assertEqual(smtp.return_value.sendmail.call_args.args[:2], ('new-from@example.com', [self.customer.email]))
         self.assertIn(b'From: new-from@example.com', raw)
 
     def test_host_emergency_pause_overrides_enabled_saved_configuration(self):

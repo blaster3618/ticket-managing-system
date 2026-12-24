@@ -17,8 +17,12 @@ class PilotMailURLTests(SimpleTestCase):
 
     @override_settings(ALLOW_LOCAL_HTTP_MAIL=True)
     def test_pilot_exception_never_allows_remote_http_or_embedded_credentials(self):
-        for origin in ['http://192.168.1.2:8080', 'http://example.com',
-                       'http://127.0.0.1.example.com', 'http://user:password@localhost:8080']:
+        for origin in [
+            'http://192.168.1.2:8080',
+            'http://example.com',
+            'http://127.0.0.1.example.com',
+            'http://user:password@localhost:8080',
+        ]:
             with self.subTest(origin=origin), self.settings(PORTAL_BASE_URL=origin):
                 with self.assertRaises(ValidationError):
                     portal_url('/tickets/1/')

@@ -21,10 +21,22 @@ def _format_days(hours):
 
 
 class CasePolicyForm(forms.Form):
-    reminder_stage2_days = forms.IntegerField(label="Stage 2 reminder (days before closure)", min_value=0,
-        max_value=3650, required=False, initial=0, help_text="Whole days. 0 disables this reminder.")
-    reminder_stage3_days = forms.IntegerField(label="Stage 3 reminder (days before closure)", min_value=0,
-        max_value=3650, required=False, initial=0, help_text="Whole days. 0 disables this reminder.")
+    reminder_stage2_days = forms.IntegerField(
+        label="Stage 2 reminder (days before closure)",
+        min_value=0,
+        max_value=3650,
+        required=False,
+        initial=0,
+        help_text="Whole days. 0 disables this reminder.",
+    )
+    reminder_stage3_days = forms.IntegerField(
+        label="Stage 3 reminder (days before closure)",
+        min_value=0,
+        max_value=3650,
+        required=False,
+        initial=0,
+        help_text="Whole days. 0 disables this reminder.",
+    )
     solution_timeout_days = forms.DecimalField(
         label="Calendar days",
         required=False,
@@ -50,7 +62,9 @@ class CasePolicyForm(forms.Form):
         hours = cleaned.get("solution_timeout_hours")
         if days is not None and hours is not None:
             if abs(days * 24 - hours) >= Decimal("0.001"):
-                raise forms.ValidationError("Calendar days and hours must represent the same period (1 day = 24 hours).")
+                raise forms.ValidationError(
+                    "Calendar days and hours must represent the same period (1 day = 24 hours)."
+                )
             cleaned["resolved_hours"] = hours
         elif hours is not None:
             cleaned["resolved_hours"] = hours
@@ -92,14 +106,23 @@ def case_policy_settings(request):
         with transaction.atomic():
             CasePolicy.objects.get_or_create(pk=1)
             policy = CasePolicy.objects.select_for_update().get(pk=1)
-            before = {field: getattr(policy, field) for field in ["solution_timeout_hours", "reminder_stage2_days", "reminder_stage3_days"]}
+            before = {
+                field: getattr(policy, field)
+                for field in ["solution_timeout_hours", "reminder_stage2_days", "reminder_stage3_days"]
+            }
             policy.solution_timeout_hours = resolved_hours
             policy.reminder_stage2_days = form.cleaned_data["reminder_stage2_days"]
             policy.reminder_stage3_days = form.cleaned_data["reminder_stage3_days"]
             policy.save()
             if before["solution_timeout_hours"] != resolved_hours:
-                for ticket in Ticket.objects.select_for_update().filter(status=Ticket.Status.SOLUTION_GIVEN).order_by("pk"):
-                    ticket.solution_expires_at = ticket.resolved_at + timedelta(hours=resolved_hours) if ticket.resolved_at and resolved_hours else None
+                for ticket in (
+                    Ticket.objects.select_for_update().filter(status=Ticket.Status.SOLUTION_GIVEN).order_by("pk")
+                ):
+                    ticket.solution_expires_at = (
+                        ticket.resolved_at + timedelta(hours=resolved_hours)
+                        if ticket.resolved_at and resolved_hours
+                        else None
+                    )
                     ticket.solution_cycle = uuid.uuid4() if ticket.solution_expires_at else None
                     ticket.save(update_fields=["solution_expires_at", "solution_cycle"])
             ConfigurationEvent.objects.create(
