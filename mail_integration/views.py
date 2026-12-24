@@ -21,6 +21,7 @@ from tickets.models import CasePolicy, Ticket
 from .inbound import accept, parse, files
 from .models import InboundMail, MailboxCursor, MailWorkerState, OutboundMail, SENSITIVE_MAIL_KINDS
 from .services import unique_user
+from .transport import NO_SENT_COPY_KINDS
 
 
 class ReviewForm(forms.Form):
@@ -120,7 +121,7 @@ def email_settings(request):
                 .values('sent_sync_status').annotate(total=Count('pk')).values_list('sent_sync_status', 'total')),
             'sent_sync_failures': OutboundMail.objects.filter(
                 status='sent', sent_sync_status__in=('failed', 'uncertain'),
-            ).order_by('-sent_sync_next_attempt_at', '-created_at'),
+            ).exclude(kind__in=NO_SENT_COPY_KINDS).order_by('-sent_sync_next_attempt_at', '-created_at'),
             'worker': worker,
             'worker_stale': worker_stale,
             'worker_healthy': bool(worker and not worker_stale and not worker.last_error),
@@ -180,7 +181,7 @@ def retry_email(request, mail_id):
         if request.POST.get('action') == 'sent_sync':
             sensitive_expired = row.kind in SENSITIVE_MAIL_KINDS and row.expires_at and row.expires_at <= timezone.now()
             if (row.status != 'sent' or row.sent_sync_status not in {'failed', 'uncertain'}
-                    or not row.raw_mime or sensitive_expired):
+                    or row.kind in NO_SENT_COPY_KINDS or not row.raw_mime or sensitive_expired):
                 messages.error(request, 'This Sent-folder synchronization cannot be retried.')
             else:
                 row.sent_sync_status = 'pending'

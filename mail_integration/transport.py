@@ -14,10 +14,21 @@ from django.template.loader import render_to_string
 from .models import SENSITIVE_MAIL_KINDS
 
 
+NO_SENT_COPY_KINDS = ('welcome',)
+
+
 class DeliveryFailure(Exception):
     def __init__(self, message, *, retry=False, uncertain=False):
         super().__init__(message)
         self.retry, self.uncertain = retry, uncertain
+
+
+def prepare_sent_copy(row, raw):
+    # Welcome messages carry a temporary password. Keep it off the IMAP queue even during SMTP delivery.
+    skip = row.kind in NO_SENT_COPY_KINDS
+    row.raw_mime = b'' if skip else raw
+    row.sent_sync_status = 'skipped' if skip else 'pending'
+    row.sent_sync_next_attempt_at = timezone.now()
 
 
 def send(row):
@@ -99,11 +110,9 @@ def send(row):
         maintype='image', subtype='png', cid='<aureus-logo>',
         disposition='inline', filename='aureus-logo.png')
     raw = mail.as_bytes()
-    # Persist the exact DATA bytes before SMTP so a worker crash cannot lose the Sent copy.
-    row.raw_mime = raw
-    row.sent_sync_status = 'pending'
+    # Save eligible DATA bytes before SMTP so a worker crash cannot lose the Sent copy.
+    prepare_sent_copy(row, raw)
     row.sent_sync_error = ''
-    row.sent_sync_next_attempt_at = timezone.now()
     row.sent_synced_at = None
     row.save(update_fields=['raw_mime', 'sent_sync_status', 'sent_sync_error',
                             'sent_sync_next_attempt_at', 'sent_synced_at'])

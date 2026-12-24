@@ -158,7 +158,7 @@ class SMTPTransportTests(SimpleTestCase):
                 self.assertIn(f'https://portal.example.com{path}', plain)
                 self.assertIn(f'href="https://portal.example.com{path.replace("&", "&amp;")}"', html)
                 self.assertEqual(html.count('<a '), 1)
-                self.assertEqual(row.raw_mime, raw)
+                self.assertEqual(row.raw_mime, b'' if kind == 'welcome' else raw)
                 self.assertEqual(smtp.return_value.sendmail.call_args.args[2], raw)
 
     @patch('mail_integration.transport.smtplib.SMTP_SSL')

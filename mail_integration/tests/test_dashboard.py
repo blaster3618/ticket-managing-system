@@ -107,6 +107,17 @@ class MailDashboardTests(TestCase):
         self.assertEqual(row.sent_sync_attempts, 0)
         self.assertEqual(row.sent_sync_error, "")
 
+    def test_welcome_copy_cannot_be_retried_even_before_expiry(self):
+        row = self.outgoing(status="sent", sent_sync_status="failed")
+        row.kind = "welcome"
+        row.expires_at = timezone.now() + timedelta(days=1)
+        row.save(update_fields=["kind", "expires_at"])
+        response = self.client.get(reverse("email_settings"))
+        self.assertFalse(response.context["sent_sync_failures"].exists())
+        self.client.post(reverse("retry_email", args=[row.pk]), {"action": "sent_sync"})
+        row.refresh_from_db()
+        self.assertEqual(row.sent_sync_status, "failed")
+
     def test_sent_retry_rejects_missing_mime_and_expired_sensitive_mail(self):
         row = self.outgoing(status="sent", sent_sync_status="failed")
         row.expires_at = timezone.now() - timedelta(seconds=1)

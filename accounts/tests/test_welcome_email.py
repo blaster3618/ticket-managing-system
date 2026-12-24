@@ -55,8 +55,8 @@ class WelcomeEmailTests(TestCase):
         send.assert_called_once()
         row.refresh_from_db()
         user.refresh_from_db()
-        self.assertEqual((row.status, row.body, row.attempts, row.sent_sync_status), ('sent', '', 1, 'pending'))
-        self.assertEqual(bytes(row.raw_mime), b'Welcome MIME')
+        self.assertEqual((row.status, row.body, row.attempts, row.sent_sync_status), ('sent', '', 1, 'skipped'))
+        self.assertEqual(bytes(row.raw_mime), b'')
         self.assertTrue(user.check_password(password))
 
     @override_settings(PORTAL_MAIL_ENABLED=False)

@@ -14,7 +14,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .models import OutboundMail, SENSITIVE_MAIL_KINDS
-from .transport import mailbox_settings, open_inbox
+from .transport import NO_SENT_COPY_KINDS, mailbox_settings, open_inbox
 
 
 MAX_ATTEMPTS = 8
@@ -71,7 +71,7 @@ def _mark_expired(now=None):
         kind__in=SENSITIVE_MAIL_KINDS,
         expires_at__isnull=False,
         expires_at__lte=now,
-    ).exclude(sent_sync_status='synced').update(
+    ).exclude(sent_sync_status__in=['synced', 'skipped', 'expired']).update(
         sent_sync_status='expired',
         sent_sync_error='Original MIME expired before Sent synchronization.',
         raw_mime=b'',
@@ -83,6 +83,7 @@ def _candidate(now):
     stale = now - timedelta(minutes=5)
     return (OutboundMail.objects.select_for_update(skip_locked=True)
             .filter(status='sent')
+            .exclude(kind__in=NO_SENT_COPY_KINDS)
             .filter(
                 Q(sent_sync_next_attempt_at__lte=now,
                   sent_sync_status__in=['', 'pending', 'failed'])
@@ -94,6 +95,7 @@ def _candidate(now):
 
 def _fail_unconfigured(now):
     return (OutboundMail.objects.filter(status='sent')
+        .exclude(kind__in=NO_SENT_COPY_KINDS)
         .filter(Q(sent_sync_next_attempt_at__lte=now,
                  sent_sync_status__in=['', 'pending', 'failed'])
                 | Q(sent_sync_status='syncing', sent_sync_next_attempt_at__lte=now - timedelta(minutes=5)))
@@ -113,6 +115,11 @@ def process_sent_sync(limit=25):
     """
     now = timezone.now()
     _mark_expired(now)
+    # Discard queued copies left by older releases, including interrupted IMAP attempts.
+    OutboundMail.objects.filter(
+        status='sent', kind__in=NO_SENT_COPY_KINDS,
+        sent_sync_status__in=['', 'pending', 'failed', 'uncertain', 'syncing'],
+    ).update(raw_mime=b'', body='', sent_sync_status='skipped', sent_sync_error='')
     if not settings.PORTAL_MAIL_ENABLED:
         return 0
     mailbox = mailbox_settings()
