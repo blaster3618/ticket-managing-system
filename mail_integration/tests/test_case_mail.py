@@ -14,29 +14,47 @@ from ..models import EmailProof, InboundMail, MailboxCursor, OutboundMail
 from ..services import process_outbox, queue_case
 
 
-@override_settings(PORTAL_MAIL_ENABLED=True, MAIL_FROM='support@example.com',
-                   MAIL_SUPPORT_ADDRESS='support@example.com',
-                   MAIL_SMTP_HOST='smtp.example.com', PORTAL_BASE_URL='https://portal.example.com')
+@override_settings(
+    PORTAL_MAIL_ENABLED=True,
+    MAIL_FROM='support@example.com',
+    MAIL_SUPPORT_ADDRESS='support@example.com',
+    MAIL_SMTP_HOST='smtp.example.com',
+    PORTAL_BASE_URL='https://portal.example.com',
+)
 class CaseMailTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         company = Company.objects.create(name='Mail customer')
-        cls.customer = User.objects.create_user('customer', email='customer@example.com',
-            first_name='Customer', company=company, must_change_password=False)
-        cls.staff = User.objects.create_user('staff', email='staff@example.com',
-            is_superuser=True, must_change_password=False)
+        cls.customer = User.objects.create_user(
+            'customer', email='customer@example.com', first_name='Customer', company=company, must_change_password=False
+        )
+        cls.staff = User.objects.create_user(
+            'staff', email='staff@example.com', is_superuser=True, must_change_password=False
+        )
         cls.component = Component.objects.filter(active=True).first()
         EmailProof.objects.create(user=cls.customer, address=cls.customer.email)
 
     def create_case(self, actor=None, **details):
-        return create_ticket(actor or self.staff, self.customer, 'Case mail', self.component,
-                             'Example problem', '', '', None, 'normal', **details)
+        return create_ticket(
+            actor or self.staff,
+            self.customer,
+            'Case mail',
+            self.component,
+            'Example problem',
+            '',
+            '',
+            None,
+            'normal',
+            **details,
+        )
 
     def test_creation_and_replies_group_customers_and_follow_staff_routing(self):
         ticket = self.create_case(additional_emails=' EXTRA@example.com, customer@example.com, extra@example.com ')
         self.assertEqual(ticket.contact_details['additional_emails'], ['extra@example.com', 'customer@example.com'])
-        self.assertSetEqual(set(OutboundMail.objects.values_list('recipient', flat=True)),
-                           {'customer@example.com', 'support@example.com'})
+        self.assertSetEqual(
+            set(OutboundMail.objects.values_list('recipient', flat=True)),
+            {'customer@example.com', 'support@example.com'},
+        )
         self.assertEqual(OutboundMail.objects.get(audience='customer').cc, ['extra@example.com'])
         queue_case(ticket)
         self.assertEqual(OutboundMail.objects.count(), 2)
@@ -44,8 +62,7 @@ class CaseMailTests(TestCase):
             self.assertEqual(process_outbox(), 2)
         add_message(self.staff, ticket.pk, 'Public answer', 'public')
         replies = OutboundMail.objects.filter(event__kind='public_reply', audience='customer')
-        self.assertSetEqual(set(replies.values_list('recipient', flat=True)),
-                           {'customer@example.com'})
+        self.assertSetEqual(set(replies.values_list('recipient', flat=True)), {'customer@example.com'})
         self.assertEqual(replies.get().cc, ['extra@example.com'])
         self.assertTrue(all(row.in_reply_to for row in replies))
         self.assertTrue(all('Public answer' in row.body for row in replies))
@@ -55,21 +72,37 @@ class CaseMailTests(TestCase):
 
     def test_creation_form_and_details_preserve_multiple_recipients(self):
         self.client.force_login(self.customer)
-        response = self.client.post(reverse('ticket_create'), {
-            'requester_name': 'Customer', 'company_name': 'Mail customer',
-            'email': 'customer@example.com', 'additional_emails': 'one@example.com, two@example.com',
-            'subject': 'From form', 'component': self.component.pk,
-            'category': Category.objects.filter(active=True).first().pk,
-            'scenario': 'Problem', 'actual_result': 'Failure', 'requester_priority': 'normal',
-        })
+        response = self.client.post(
+            reverse('ticket_create'),
+            {
+                'requester_name': 'Customer',
+                'company_name': 'Mail customer',
+                'email': 'customer@example.com',
+                'additional_emails': 'one@example.com, two@example.com',
+                'subject': 'From form',
+                'component': self.component.pk,
+                'category': Category.objects.filter(active=True).first().pk,
+                'scenario': 'Problem',
+                'actual_result': 'Failure',
+                'requester_priority': 'normal',
+            },
+        )
         self.assertEqual(response.status_code, 302)
         ticket = Ticket.objects.get(subject='From form')
-        self.assertSetEqual(set(OutboundMail.objects.values_list('recipient', flat=True)),
-                           {'customer@example.com', 'support@example.com'})
+        self.assertSetEqual(
+            set(OutboundMail.objects.values_list('recipient', flat=True)),
+            {'customer@example.com', 'support@example.com'},
+        )
         self.assertEqual(OutboundMail.objects.get(audience='customer').cc, ['one@example.com', 'two@example.com'])
-        update_case_details(self.customer, ticket.pk, expected_version=ticket.version,
-            requester_name='Customer', company_name='Mail customer', email='customer@example.com',
-            additional_emails='two@example.com')
+        update_case_details(
+            self.customer,
+            ticket.pk,
+            expected_version=ticket.version,
+            requester_name='Customer',
+            company_name='Mail customer',
+            email='customer@example.com',
+            additional_emails='two@example.com',
+        )
         with patch('mail_integration.transport.send', return_value=b'MIME'):
             self.assertEqual(process_outbox(), 2)
         self.assertEqual(OutboundMail.objects.get(audience='customer').cc, ['two@example.com'])
@@ -89,8 +122,9 @@ class CaseMailTests(TestCase):
         self.assertFalse(response.context['form']['email'].value())
         response = self.client.post(reverse('ticket_create'), {})
         self.assertIn('requester', response.context['form'].errors)
-        response = self.client.post(reverse('ticket_create'), {
-            'requester': self.customer.pk, 'email': 'edited@example.com extra@example.com'})
+        response = self.client.post(
+            reverse('ticket_create'), {'requester': self.customer.pk, 'email': 'edited@example.com extra@example.com'}
+        )
         self.assertEqual(str(response.context['form']['requester'].value()), str(self.customer.pk))
         self.assertEqual(response.context['form']['email'].value(), 'edited@example.com extra@example.com')
         self.assertFalse(Ticket.objects.exists())
@@ -103,8 +137,10 @@ class CaseMailTests(TestCase):
         field = EmailListField()
         for separator in [',', ' ', ',  ', '\t', '\n']:
             with self.subTest(separator=separator):
-                self.assertEqual(field.clean(separator.join(['ONE@example.com', 'two@example.com', 'one@example.com'])),
-                                 ['one@example.com', 'two@example.com'])
+                self.assertEqual(
+                    field.clean(separator.join(['ONE@example.com', 'two@example.com', 'one@example.com'])),
+                    ['one@example.com', 'two@example.com'],
+                )
                 with self.assertRaises(ValidationError):
                     field.clean('one@example.com' + separator + 'invalid')
         with self.assertRaises(ValidationError):
@@ -112,32 +148,49 @@ class CaseMailTests(TestCase):
 
     def test_separated_email_field_saves_and_displays_to_and_cc_recipients(self):
         self.client.force_login(self.customer)
-        response = self.client.post(reverse('ticket_create'), {
-            'requester_name': 'Customer', 'company_name': 'Mail customer',
-            'email': 'customer@example.com one@example.com, two@example.com',
-            'subject': 'Inline recipients', 'component': self.component.pk,
-            'category': Category.objects.filter(active=True).first().pk,
-            'scenario': 'Problem', 'actual_result': 'Failure', 'requester_priority': 'normal',
-        })
+        response = self.client.post(
+            reverse('ticket_create'),
+            {
+                'requester_name': 'Customer',
+                'company_name': 'Mail customer',
+                'email': 'customer@example.com one@example.com, two@example.com',
+                'subject': 'Inline recipients',
+                'component': self.component.pk,
+                'category': Category.objects.filter(active=True).first().pk,
+                'scenario': 'Problem',
+                'actual_result': 'Failure',
+                'requester_priority': 'normal',
+            },
+        )
         self.assertEqual(response.status_code, 302)
         ticket = Ticket.objects.get(subject='Inline recipients')
-        self.assertEqual(ticket.notification_emails,
-                         ['customer@example.com', 'one@example.com', 'two@example.com'])
+        self.assertEqual(ticket.notification_emails, ['customer@example.com', 'one@example.com', 'two@example.com'])
         response = self.client.get(reverse('ticket_detail', args=[ticket.pk]))
         for number, address in enumerate(ticket.notification_emails):
             label = 'To' if number == 0 else 'Cc'
-            self.assertContains(response, f'<dt>Notification {label}</dt><dd><a href="mailto:{address}">{address}</a></dd>', html=True)
-        self.assertEqual(response.context['details_form']['email'].value(),
-                         'customer@example.com, one@example.com, two@example.com')
-        update_case_details(self.customer, ticket.pk, expected_version=ticket.version,
-            requester_name='Customer', company_name='Mail customer',
-            email='customer@example.com, replacement@example.com')
+            self.assertContains(
+                response, f'<dt>Notification {label}</dt><dd><a href="mailto:{address}">{address}</a></dd>', html=True
+            )
+        self.assertEqual(
+            response.context['details_form']['email'].value(), 'customer@example.com, one@example.com, two@example.com'
+        )
+        update_case_details(
+            self.customer,
+            ticket.pk,
+            expected_version=ticket.version,
+            requester_name='Customer',
+            company_name='Mail customer',
+            email='customer@example.com, replacement@example.com',
+        )
         ticket.refresh_from_db()
         self.assertEqual(ticket.notification_emails, ['customer@example.com', 'replacement@example.com'])
 
     def test_case_contact_override_is_a_recipient_without_changing_account(self):
         self.create_case(actor=self.customer, email='contact@example.com')
-        self.assertEqual(list(OutboundMail.objects.filter(audience='customer').values_list('recipient', flat=True)), ['contact@example.com'])
+        self.assertEqual(
+            list(OutboundMail.objects.filter(audience='customer').values_list('recipient', flat=True)),
+            ['contact@example.com'],
+        )
         self.assertFalse(OutboundMail.objects.filter(kind='verify').exists())
         self.customer.refresh_from_db()
         self.assertEqual(self.customer.email, 'customer@example.com')
@@ -159,10 +212,14 @@ class CaseMailTests(TestCase):
 
     def test_one_failed_audience_does_not_block_other_audience(self):
         from ..transport import DeliveryFailure
+
         self.create_case(additional_emails='extra@example.com')
+
         def send(row):
-            if row.audience == 'customer': raise DeliveryFailure('Recipient rejected')
+            if row.audience == 'customer':
+                raise DeliveryFailure('Recipient rejected')
             return b'MIME'
+
         with patch('mail_integration.transport.send', side_effect=send):
             self.assertEqual(process_outbox(), 2)
         self.assertEqual(OutboundMail.objects.get(audience='customer').status, 'failed')
@@ -180,8 +237,10 @@ class CaseMailTests(TestCase):
         self.assertEqual(OutboundMail.objects.filter(recipient='customer@example.com').count(), 1)
 
     def test_too_many_addresses_and_header_injection_are_rejected(self):
-        for value in [','.join(f'user{i}@example.com' for i in range(11)),
-                      'user@example.com\r\nBcc: victim@example.com']:
+        for value in [
+            ','.join(f'user{i}@example.com' for i in range(11)),
+            'user@example.com\r\nBcc: victim@example.com',
+        ]:
             with self.subTest(value=value), self.assertRaises(ValidationError):
                 self.create_case(additional_emails=value)
         self.assertFalse(OutboundMail.objects.exists())
@@ -200,8 +259,10 @@ class CaseMailTests(TestCase):
     def test_extra_recipient_does_not_gain_automatic_incoming_access(self):
         ticket = self.create_case(additional_emails='extra@example.com')
         mail = OutboundMail.objects.get(ticket=ticket, audience='customer')
-        raw = (f'From: extra@example.com\r\nMessage-ID: <external@example.com>\r\n'
-               f'In-Reply-To: {mail.rfc_message_id}\r\nSubject: Re: Case\r\n\r\nReply').encode()
+        raw = (
+            f'From: extra@example.com\r\nMessage-ID: <external@example.com>\r\n'
+            f'In-Reply-To: {mail.rfc_message_id}\r\nSubject: Re: Case\r\n\r\nReply'
+        ).encode()
         row = ingest(raw, 'test-source')
         self.assertEqual(row.status, 'review')
         self.assertFalse(ticket.messages.exists())

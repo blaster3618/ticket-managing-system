@@ -11,7 +11,9 @@ class SettingsNavigationTests(TestCase):
         if support:
             user.groups.add(Group.objects.get_or_create(name='Support')[0])
         if export:
-            user.user_permissions.add(Permission.objects.get(content_type__app_label='tickets', codename='export_reports'))
+            user.user_permissions.add(
+                Permission.objects.get(content_type__app_label='tickets', codename='export_reports')
+            )
         self.client.force_login(user)
         response = self.client.get(reverse('portal_settings'))
         self.assertEqual(response.status_code, 200)
@@ -39,17 +41,35 @@ class SettingsNavigationTests(TestCase):
         response = self.settings_for(admin=True)
         for heading in ['Personal', 'System configuration', 'Communications', 'Audit &amp; reports', 'Administration']:
             self.assertContains(response, f'>{heading}</h2>')
-        for route in ['profile_settings', 'password_change', 'category_settings', 'component_settings',
-                      'session_policy_settings', 'case_policy_settings', 'upload_policy_settings',
-                      'email_settings', 'activity_log', 'reports', 'customer_group_settings', 'admin:index']:
+        for route in [
+            'profile_settings',
+            'password_change',
+            'category_settings',
+            'component_settings',
+            'session_policy_settings',
+            'case_policy_settings',
+            'upload_policy_settings',
+            'email_settings',
+            'activity_log',
+            'reports',
+            'customer_group_settings',
+            'admin:index',
+        ]:
             self.assert_link(response, route)
 
     def test_support_sees_case_configuration_without_admin_or_export_links(self):
         response = self.settings_for(support=True)
         for route in ['category_settings', 'component_settings', 'email_settings']:
             self.assert_link(response, route)
-        for route in ['session_policy_settings', 'case_policy_settings', 'upload_policy_settings',
-                      'activity_log', 'reports', 'customer_group_settings', 'admin:index']:
+        for route in [
+            'session_policy_settings',
+            'case_policy_settings',
+            'upload_policy_settings',
+            'activity_log',
+            'reports',
+            'customer_group_settings',
+            'admin:index',
+        ]:
             self.assert_link(response, route, visible=False)
         self.assertNotContains(response, '>Audit &amp; reports</h2>')
 
@@ -66,5 +86,13 @@ class SettingsNavigationTests(TestCase):
         self.assert_link(response, 'password_change')
         for heading in ['System configuration', 'Communications', 'Audit &amp; reports', 'Administration']:
             self.assertNotContains(response, f'>{heading}</h2>')
-        for route in ['category_settings', 'component_settings', 'email_settings', 'reports', 'activity_log', 'customer_group_settings', 'admin:index']:
+        for route in [
+            'category_settings',
+            'component_settings',
+            'email_settings',
+            'reports',
+            'activity_log',
+            'customer_group_settings',
+            'admin:index',
+        ]:
             self.assert_link(response, route, visible=False)

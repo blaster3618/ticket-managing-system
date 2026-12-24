@@ -100,10 +100,10 @@ Use **Forgot password** when mail is available. The portal has no universal admi
 
 The command prompts privately. It leaves the role and active state unchanged. Use `createsuperuser` for the first administrator of an empty installation.
 
-New accounts receive a temporary password that must change at first sign-in. Signed-in users can change their profile, username, password or primary email without re-entering the current password. Passwords need at least eight characters and matching confirmation. Protect unattended sessions.
+Signed-in users must enter their current password to change their password or primary email. At first sign-in, enter the temporary password again. New passwords need at least eight characters and matching confirmation. Other profile edits, including username changes, do not require a password. Users who have forgotten their password can use the sign-in page's reset link.
 
 - **Profile email changes** require confirmation from the new mailbox while signed in to the same account. Alerts go to the old address on request and completion. Those alerts contain no verification token.
-- **Administrator email changes** take effect directly. The new address needs verification. The old address receives an alert when email is enabled.
+- **Administrators** use their own profile for personal email changes. When an administrator changes another user's email, it takes effect directly. The new address needs verification. The old address receives an alert when email is enabled.
 - **Case notifications** follow a confirmed change for matching primary To addresses and pending or failed notifications. Other case contacts and Cc addresses stay unchanged. Queued welcome messages and assigned-owner notifications also follow the change. Check uncertain deliveries before retrying. Sent and in-flight messages cannot be recalled.
 
 ## Backups
@@ -236,13 +236,13 @@ Follow the [administrator instructions](administrator.md#2-configure-email-befor
 - **IMAP** supports inbox review and Sent copies. The default is SSL/TLS on port 993. The first successful check skips existing messages. New mail remains on the server and unread. Staff must review incoming messages before creating a case or reply.
 - **Routing.** Set `MAIL_SUPPORT_ADDRESS` for unassigned notifications and closure copies. Use `MAIL_SUPPORT_IMAP_*` for an additional support inbox. `MAIL_TRUSTED_AUTHSERV` does not enable automatic conversion. The operator handles OAuth renewal.
 - **Links.** Set `PORTAL_BASE_URL` to the reachable origin and port. Shared links require HTTPS. HTTP loopback addresses work only on the host. Test invitations, password resets, verification, case replies and inbox review using authorised accounts. Extra recipients can receive customer-facing messages without gaining portal access.
-- **Privacy.** Account emails and updates use action buttons with a plain-text alternative. Verification uses **Activate My Account** or **Verify New Email**. Verifying an address leaves a disabled account disabled. The queue removes temporary passwords and links after SMTP acceptance. Original MIME is kept until Sent synchronisation succeeds or the credential or link expires. The mailbox retains its own Sent copy.
+- **Privacy.** Welcome messages still deliver a temporary password to the new user. The portal skips the Sent copy and discards outstanding welcome copies during Sent synchronisation. The mail provider may independently store messages. Review provider settings and existing mailbox copies separately. The portal removes the welcome text after SMTP acceptance. Other account messages retain their original MIME until Sent synchronisation succeeds or the link expires.
 
 ### Delivery timing and retries
 
 The worker processes up to 25 due outgoing messages per cycle and waits 30 seconds after its work. Inbox checks, backlogs and provider delays can extend the wait. **Sent** means SMTP accepted the message. Check the recipient's inbox, spam and quarantine separately.
 
-Retryable SMTP errors wait 2, 4, 8 and 16 minutes, for five attempts in total. Permanent failures stop immediately. Verify uncertain deliveries before choosing **Retry delivery** to avoid duplicates. A Sent-folder retry copies the message without resending it. Use the exact mailbox folder name in `MAIL_SENT_FOLDER`.
+Retryable SMTP errors wait 2, 4, 8 and 16 minutes, for five attempts in total. Permanent failures stop immediately. When delivery fails or becomes uncertain, the worker queues a single alert if a staff recipient is available. Review earlier failures in **Failed or uncertain**. Verify uncertain deliveries before choosing **Retry delivery** to avoid duplicates. A Sent-folder retry copies an eligible message without resending it. Use the exact mailbox folder name in `MAIL_SENT_FOLDER`.
 
 When the host is stopped, queued mail waits. Verification links expire after one hour and previous-address alerts expire after seven days. Check closure reminders separately under **Settings → Case lifecycle**. Stage 2 must come before Stage 3 and after the proposal. Enter 0 to disable a reminder.
 

@@ -1,4 +1,5 @@
 """PostgreSQL foreign-key checks must not deadlock a confirmed email change."""
+
 from queue import Queue
 from threading import Event, Thread
 from unittest import skipUnless
@@ -18,9 +19,13 @@ from ..models import Company, User
 
 
 @skipUnless(connection.vendor == 'postgresql', 'Requires PostgreSQL row and foreign-key locks.')
-@override_settings(PORTAL_MAIL_ENABLED=True, MAIL_FROM='no-reply@example.com',
-                   MAIL_SUPPORT_ADDRESS='support@example.com', MAIL_SMTP_HOST='smtp.example.com',
-                   PORTAL_BASE_URL='https://portal.example.com')
+@override_settings(
+    PORTAL_MAIL_ENABLED=True,
+    MAIL_FROM='no-reply@example.com',
+    MAIL_SUPPORT_ADDRESS='support@example.com',
+    MAIL_SMTP_HOST='smtp.example.com',
+    PORTAL_BASE_URL='https://portal.example.com',
+)
 class EmailContactLockingTests(TransactionTestCase):
     def test_confirmation_and_concurrent_support_reply_both_commit(self):
         self.assert_concurrent_change()
@@ -29,23 +34,52 @@ class EmailContactLockingTests(TransactionTestCase):
         self.assert_concurrent_change(admin_change=True)
 
     def assert_concurrent_change(self, *, admin_change=False):
-        customer = User.objects.create_user('locking-customer', password='current-password',
-            first_name='Customer', email='original@example.com', must_change_password=False,
+        customer = User.objects.create_user(
+            'locking-customer',
+            password='current-password',
+            first_name='Customer',
+            email='original@example.com',
+            must_change_password=False,
             company=Company.objects.create(name='Locking example'),
-            pending_email='replacement@example.com', email_change_token=uuid.uuid4())
-        staff = User.objects.create_user('locking-staff', password='staff-password',
-            email='staff@example.com', is_superuser=True, is_staff=True, must_change_password=False)
+            pending_email='replacement@example.com',
+            email_change_token=uuid.uuid4(),
+        )
+        staff = User.objects.create_user(
+            'locking-staff',
+            password='staff-password',
+            email='staff@example.com',
+            is_superuser=True,
+            is_staff=True,
+            must_change_password=False,
+        )
         EmailProof.objects.create(user=customer, address=customer.email)
         with override_settings(PORTAL_MAIL_ENABLED=False):
-            ticket = create_ticket(customer, customer, 'Concurrent email change',
-                Component.objects.create(name='Locking example'), 'Example issue', '', '', None, 'normal')
-        token = signing.dumps({'user': customer.pk, 'email': customer.pending_email,
-            'current_email': customer.email, 'change': str(customer.email_change_token),
-            'auth': customer.get_session_auth_hash()}, salt='email-verification')
+            ticket = create_ticket(
+                customer,
+                customer,
+                'Concurrent email change',
+                Component.objects.create(name='Locking example'),
+                'Example issue',
+                '',
+                '',
+                None,
+                'normal',
+            )
+        token = signing.dumps(
+            {
+                'user': customer.pk,
+                'email': customer.pending_email,
+                'current_email': customer.email,
+                'change': str(customer.email_change_token),
+                'auth': customer.get_session_auth_hash(),
+            },
+            salt='email-verification',
+        )
         client = Client()
         if admin_change:
-            admin = User.objects.create_superuser('locking-admin', 'admin@example.com', 'admin-password',
-                                                 must_change_password=False)
+            admin = User.objects.create_superuser(
+                'locking-admin', 'admin@example.com', 'admin-password', must_change_password=False
+            )
             client.force_login(admin)
         else:
             client.force_login(customer)
@@ -64,12 +98,21 @@ class EmailContactLockingTests(TransactionTestCase):
 
         def confirm():
             if admin_change:
-                response = client.post(reverse('admin:accounts_user_change', args=[customer.pk]), {
-                    'username': 'renamed-customer', 'first_name': 'Customer', 'last_name': '',
-                    'email': 'replacement@example.com', 'role': 'customer', 'is_active': 'on',
-                    'company': customer.company_id, 'date_joined_0': '2026-01-01',
-                    'date_joined_1': '00:00:00', '_save': 'Save',
-                })
+                response = client.post(
+                    reverse('admin:accounts_user_change', args=[customer.pk]),
+                    {
+                        'username': 'renamed-customer',
+                        'first_name': 'Customer',
+                        'last_name': '',
+                        'email': 'replacement@example.com',
+                        'role': 'customer',
+                        'is_active': 'on',
+                        'company': customer.company_id,
+                        'date_joined_0': '2026-01-01',
+                        'date_joined_1': '00:00:00',
+                        '_save': 'Save',
+                    },
+                )
             else:
                 response = client.post(reverse('verify_email', kwargs={'token': token}))
             responses.put(response.status_code)

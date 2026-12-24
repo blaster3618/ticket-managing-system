@@ -1,4 +1,5 @@
 """Production operations shared by Windows and Linux. Run from the selected release."""
+
 import argparse
 from datetime import datetime, timedelta, timezone
 import http.client
@@ -14,10 +15,22 @@ from mail_integration.configuration import MAIL_KEYS
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = {
-    'DJANGO_SETTINGS_MODULE', 'DJANGO_SECRET_KEY', 'DJANGO_ALLOWED_HOSTS',
-    'DJANGO_TRUST_PROXY_SSL', 'PORTAL_BASE_URL', 'PORTAL_PORT', 'PORTAL_STATE_DIR',
-    'PGHOST', 'PGPORT', 'PGDATABASE', 'PGUSER', 'PGPASSWORD', 'PORTAL_PG_BIN',
-    'PORTAL_BACKUP_AGE', 'PORTAL_BACKUP_RECIPIENTS', 'PORTAL_MAIL_PAUSED',
+    'DJANGO_SETTINGS_MODULE',
+    'DJANGO_SECRET_KEY',
+    'DJANGO_ALLOWED_HOSTS',
+    'DJANGO_TRUST_PROXY_SSL',
+    'PORTAL_BASE_URL',
+    'PORTAL_PORT',
+    'PORTAL_STATE_DIR',
+    'PGHOST',
+    'PGPORT',
+    'PGDATABASE',
+    'PGUSER',
+    'PGPASSWORD',
+    'PORTAL_PG_BIN',
+    'PORTAL_BACKUP_AGE',
+    'PORTAL_BACKUP_RECIPIENTS',
+    'PORTAL_MAIL_PAUSED',
 }
 OPTIONAL = {'DJANGO_TIME_ZONE', 'PRIVATE_ATTACHMENT_ROOT', *MAIL_KEYS}
 
@@ -39,9 +52,11 @@ def read_config(path):
         if not values.get(key, '').strip() or values[key].startswith('replace-with-'):
             raise DeploymentError(f'Configure {key} in the private environment file.')
     host = values['DJANGO_ALLOWED_HOSTS']
-    if (len(host) > 253 or not all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label)
-                                   for label in host.split('.'))
-            or values['PORTAL_BASE_URL'] != 'https://' + host):
+    if (
+        len(host) > 253
+        or not all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label) for label in host.split('.'))
+        or values['PORTAL_BASE_URL'] != 'https://' + host
+    ):
         raise DeploymentError('Use one lowercase DNS hostname and its matching HTTPS origin on port 443.')
     if values['DJANGO_SETTINGS_MODULE'] != 'config.production' or values['DJANGO_TRUST_PROXY_SSL'] != '1':
         raise DeploymentError('This mode requires config.production and a trusted HTTPS proxy.')
@@ -86,13 +101,17 @@ def render_iis(path, output):
         raise DeploymentError('Use a new, empty directory dedicated to this IIS site.')
     template = (ROOT / 'deploy/windows/web.config.example').read_text(encoding='utf-8')
     with (site / output.name).open('x', encoding='utf-8') as file:
-        file.write(template.replace('support.example.com', os.environ['DJANGO_ALLOWED_HOSTS'])
-                   .replace('127.0.0.1:8080', '127.0.0.1:' + os.environ['PORTAL_PORT']))
+        file.write(
+            template.replace('support.example.com', os.environ['DJANGO_ALLOWED_HOSTS']).replace(
+                '127.0.0.1:8080', '127.0.0.1:' + os.environ['PORTAL_PORT']
+            )
+        )
 
 
 def validate_mail():
     from django.conf import settings
     from mail_integration.configuration import settings as mail
+
     saved = mail.snapshot()
     if saved.error or saved.PORTAL_BASE_URL.rstrip('/') != settings.PORTAL_BASE_URL:
         if not settings.PORTAL_MAIL_PAUSED:
@@ -105,6 +124,7 @@ def validate_mail():
 def schema_check(allow_pending=False):
     from django.db import connection
     from django.db.migrations.executor import MigrationExecutor
+
     executor = MigrationExecutor(connection)
     loader = executor.loader
     loader.check_consistent_history(connection)
@@ -117,6 +137,7 @@ def schema_check(allow_pending=False):
 
 def publish_assets(state):
     from django.core.management import call_command
+
     # Keep the static directory's read ACL on updates. Never clear an unowned tree.
     target = state / 'staticfiles'
     marker = state / '.managed-staticfiles'
@@ -138,11 +159,18 @@ def probe_https(host):
             client.request('GET', path, headers={'Cache-Control': 'no-cache'})
             response = client.getresponse()
             body = response.read(262144)
-            if (response.status == 503 and response.getheader('Retry-After') == '60'
-                    and b'A scheduled backup is in progress' in body):
+            if (
+                response.status == 503
+                and response.getheader('Retry-After') == '60'
+                and b'A scheduled backup is in progress' in body
+            ):
                 return False
-            if response.status != 200 or not body or (token and token not in body) or (
-                    token is None and response.headers.get_content_type() != 'text/css'):
+            if (
+                response.status != 200
+                or not body
+                or (token and token not in body)
+                or (token is None and response.headers.get_content_type() != 'text/css')
+            ):
                 raise DeploymentError(f'Unexpected HTTPS response for {path} (HTTP {response.status}).')
         finally:
             client.close()
@@ -153,6 +181,7 @@ def health(since):
     from django.db import connection
     from mail_integration.models import MailWorkerState
     from config.maintenance import MaintenanceBusy, shared_access
+
     try:
         with shared_access(connection):
             worker = MailWorkerState.objects.filter(pk=1).first()
@@ -161,8 +190,13 @@ def health(since):
     if not probe_https(os.environ['DJANGO_ALLOWED_HOSTS']):
         return False
     now = datetime.now(timezone.utc)
-    if (not worker or not worker.checked_at or worker.checked_at < now - timedelta(minutes=3)
-            or worker.last_error or (since and (not worker.started_at or worker.started_at.timestamp() < since))):
+    if (
+        not worker
+        or not worker.checked_at
+        or worker.checked_at < now - timedelta(minutes=3)
+        or worker.last_error
+        or (since and (not worker.started_at or worker.started_at.timestamp() < since))
+    ):
         raise DeploymentError('Mail/deadline worker is starting, stale or reporting an error. Check the worker log.')
     print('HTTPS, static assets, PostgreSQL and the mail/deadline worker are healthy.')
     return True
@@ -171,6 +205,7 @@ def health(since):
 def check_ready(since):
     """Allow a new worker time to start, including a first-run encrypted backup."""
     from django.db import OperationalError
+
     started = time.monotonic()
     deadline = started + 120
     while True:
@@ -190,8 +225,22 @@ def check_ready(since):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', required=True, type=Path)
-    parser.add_argument('action', choices=('describe', 'render-iis', 'run', 'prepare', 'initialize', 'admin', 'verify', 'check',
-                                            'backup', 'publish', 'upgrade'))
+    parser.add_argument(
+        'action',
+        choices=(
+            'describe',
+            'render-iis',
+            'run',
+            'prepare',
+            'initialize',
+            'admin',
+            'verify',
+            'check',
+            'backup',
+            'publish',
+            'upgrade',
+        ),
+    )
     parser.add_argument('--since', type=float)
     parser.add_argument('--parent-pid', type=int)
     parser.add_argument('--installed-state', type=Path)
@@ -209,20 +258,34 @@ def main():
     from scripts import weekly_backup
     from django.core.management import call_command
     import django
+
     django.setup()
     validate_mail()
     if args.action == 'run':
         from scripts import local_runtime
+
         if (state / 'stop.request').exists():
             return 0
-        return local_runtime.main(['--production', '--runtime', str(state), '--port',
-                                   os.environ['PORTAL_PORT'], '--parent-pid', str(args.parent_pid or os.getppid())])
+        return local_runtime.main(
+            [
+                '--production',
+                '--runtime',
+                str(state),
+                '--port',
+                os.environ['PORTAL_PORT'],
+                '--parent-pid',
+                str(args.parent_pid or os.getppid()),
+            ]
+        )
     if args.action == 'check':
         return check_ready(args.since)
     backup = weekly_backup.configuration(ROOT, state)
     if args.action == 'backup':
         from scripts import recovery
-        backup.output = state / 'backups' / 'deployments' / datetime.now(timezone.utc).strftime('before-%Y%m%dT%H%M%S%fZ.age')
+
+        backup.output = (
+            state / 'backups' / 'deployments' / datetime.now(timezone.utc).strftime('before-%Y%m%dT%H%M%S%fZ.age')
+        )
         recovery.backup(backup)
         return 0
     if args.action == 'admin':
@@ -231,6 +294,7 @@ def main():
     call_command('check', deploy=True)
     if args.action == 'initialize':
         from django.db import connection
+
         if connection.introspection.table_names():
             raise DeploymentError('Initialize requires an empty database. Use verify for an existing portal.')
     else:

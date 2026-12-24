@@ -41,13 +41,8 @@ class GroupMetadataMigrationTests(TransactionTestCase):
                     content_type__model__in=("company", "entity"),
                 )
             }
-            role_permission = Permission.objects.get(
-                content_type__app_label="auth", codename="add_group"
-            )
-            identity = {
-                codename: (permission.pk, permission.codename)
-                for codename, permission in permissions.items()
-            }
+            role_permission = Permission.objects.get(content_type__app_label="auth", codename="add_group")
+            identity = {codename: (permission.pk, permission.codename) for codename, permission in permissions.items()}
             role_identity = (role_permission.pk, role_permission.codename, role_permission.name)
             for codename, name in legacy_names.items():
                 permissions[codename].name = name

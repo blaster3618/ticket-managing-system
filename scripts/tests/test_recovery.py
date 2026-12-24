@@ -22,9 +22,14 @@ class MailSettingsBackupTests(unittest.TestCase):
         self.config = self.root / 'mail-settings.json'
         self.config.write_text('{"MAIL_SMTP_PASSWORD": "test-only"}', encoding='utf-8')
         self.archive = self.root / 'backup.age'
-        self.args = SimpleNamespace(files=self.files, output=self.archive, pg_bin=self.root,
-                                    age=self.root / 'age', recipients=self.root / 'recipient',
-                                    mail_settings=self.config)
+        self.args = SimpleNamespace(
+            files=self.files,
+            output=self.archive,
+            pg_bin=self.root,
+            age=self.root / 'age',
+            recipients=self.root / 'recipient',
+            mail_settings=self.config,
+        )
         self.addCleanup(patch.stopall)
         patch.dict(os.environ, {'PGDATABASE': 'source'}).start()
         patch.object(recovery, 'database_state', return_value={}).start()
@@ -39,9 +44,16 @@ class MailSettingsBackupTests(unittest.TestCase):
             shutil.copyfile(command[-1], command[command.index('--output') + 1])
 
     def restore(self):
-        recovery.restore(SimpleNamespace(database='support_restore_test', files=self.root / 'restored',
-                                        age=self.root / 'age', pg_bin=self.root,
-                                        identity=self.root / 'identity', backup=self.archive))
+        recovery.restore(
+            SimpleNamespace(
+                database='support_restore_test',
+                files=self.root / 'restored',
+                age=self.root / 'age',
+                pg_bin=self.root,
+                identity=self.root / 'identity',
+                backup=self.archive,
+            )
+        )
 
     def test_settings_are_verified_and_restored_separately_without_activation(self):
         recovery._backup(self.args)

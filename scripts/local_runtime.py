@@ -1,4 +1,5 @@
 """Supervise the portal, workers and weekly encrypted backups."""
+
 import argparse
 from datetime import datetime, timedelta, timezone
 import logging
@@ -41,10 +42,19 @@ class Child:
     def start(self, now):
         with self.log_path.open('ab', buffering=0) as output:
             output.write(f'\n[{datetime.now(timezone.utc).isoformat()}] Starting {self.name}\n'.encode())
-            command = [sys.executable, '-u', str(PROJECT / 'scripts/runtime_child.py'), *self.command] if os.name == 'nt' else self.command
-            self.process = subprocess.Popen(command, cwd=self.project, stdout=output, stderr=subprocess.STDOUT,
-                                            start_new_session=os.name != 'nt',
-                                            creationflags=getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0))
+            command = (
+                [sys.executable, '-u', str(PROJECT / 'scripts/runtime_child.py'), *self.command]
+                if os.name == 'nt'
+                else self.command
+            )
+            self.process = subprocess.Popen(
+                command,
+                cwd=self.project,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                start_new_session=os.name != 'nt',
+                creationflags=getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0),
+            )
         self.started_at = now
         log.info('%s started (PID %s). Log: %s', self.name, self.process.pid, self.log_path)
 
@@ -61,7 +71,12 @@ class Child:
             except OSError as error:
                 self.failures += 1
                 self.next_start = now + restart_delay(self.failures)
-                log.error('%s could not start (%s); retrying in %ss', self.name, type(error).__name__, restart_delay(self.failures))
+                log.error(
+                    '%s could not start (%s); retrying in %ss',
+                    self.name,
+                    type(error).__name__,
+                    restart_delay(self.failures),
+                )
 
     def stop(self):
         if self.process is None:
@@ -95,7 +110,9 @@ def web_command(port, production=False, lan=False):
     command = [sys.executable, '-u', '-m', 'waitress']
     if production:
         return command + [
-            f'--listen=127.0.0.1:{port}', '--trusted-proxy=127.0.0.1', '--trusted-proxy-count=1',
+            f'--listen=127.0.0.1:{port}',
+            '--trusted-proxy=127.0.0.1',
+            '--trusted-proxy-count=1',
             '--trusted-proxy-headers=x-forwarded-proto x-forwarded-for x-forwarded-host',
             'config.wsgi:application',
         ]
@@ -121,9 +138,14 @@ def production_ready(manage, logs, running):
                 break
             failures += 1
             delay = restart_delay(failures)
-            log.error('Startup %s failed or timed out (exit %s). Check configuration, PostgreSQL '
-                      'and pending migrations. See %s. Retrying in %ss.',
-                      ' '.join(command), code, check.log_path, delay)
+            log.error(
+                'Startup %s failed or timed out (exit %s). Check configuration, PostgreSQL '
+                'and pending migrations. See %s. Retrying in %ss.',
+                ' '.join(command),
+                code,
+                check.log_path,
+                delay,
+            )
             for _ in range(delay):
                 if not running():
                     return False
@@ -136,6 +158,7 @@ def production_ready(manage, logs, running):
 def supervise(args, logs):
     if os.name == 'nt':
         from scripts.windows_processes import OwnedProcesses
+
         owner = OwnedProcesses(args.parent_pid)
     else:
         owner = None  # Docker owns the process tree; SIGTERM runs the cleanup below.
@@ -153,10 +176,20 @@ def supervise(args, logs):
     if production and not production_ready(manage, logs, lambda: parent_alive() and not stopping()):
         log.info('Launcher closed or stop requested during startup.')
         return
-    workers = [Child('mail', manage + ['process_mail', '--interval', '30'], PROJECT, logs)] if args.mail_worker else [
-        Child('web', web_command(args.port, production, getattr(args, 'lan', False)), PROJECT, logs),
-        Child('mail', manage + ['process_mail', '--interval', '30'], PROJECT, logs)]
-    backup = Child('backup', [sys.executable, '-u', str(PROJECT / 'scripts/weekly_backup.py'), '--runtime', str(args.runtime)], PROJECT, logs)
+    workers = (
+        [Child('mail', manage + ['process_mail', '--interval', '30'], PROJECT, logs)]
+        if args.mail_worker
+        else [
+            Child('web', web_command(args.port, production, getattr(args, 'lan', False)), PROJECT, logs),
+            Child('mail', manage + ['process_mail', '--interval', '30'], PROJECT, logs),
+        ]
+    )
+    backup = Child(
+        'backup',
+        [sys.executable, '-u', str(PROJECT / 'scripts/weekly_backup.py'), '--runtime', str(args.runtime)],
+        PROJECT,
+        logs,
+    )
     next_backup = next_backup_due() if not args.mail_worker else None
     if next_backup:
         log.info('Next backup due: %s (runs now if overdue)', next_backup.isoformat())
@@ -177,14 +210,21 @@ def supervise(args, logs):
                         log.info('Backup completed; next due %s', next_backup.isoformat())
                     else:
                         next_backup = datetime.now(timezone.utc) + timedelta(hours=1)
-                        log.error('Backup failed or timed out (exit %s); retry at %s. Previous successful copies retained.', code, next_backup.isoformat())
+                        log.error(
+                            'Backup failed or timed out (exit %s); retry at %s. Previous successful copies retained.',
+                            code,
+                            next_backup.isoformat(),
+                        )
                     try:
                         with single_instance('weekly-backup:' + weekly_backup.database_key()):
                             weekly_backup.cleanup_incomplete(PROJECT)
                     except AlreadyRunning:
                         log.info('Another backup owns temporary-file cleanup.')
                     except (OSError, ValueError) as error:
-                        log.error('Backup temporary-file cleanup failed (%s); retained for the next attempt.', type(error).__name__)
+                        log.error(
+                            'Backup temporary-file cleanup failed (%s); retained for the next attempt.',
+                            type(error).__name__,
+                        )
             elif next_backup and datetime.now(timezone.utc) >= next_backup:
                 try:
                     backup.start(now)
@@ -211,7 +251,9 @@ def supervise(args, logs):
             except AlreadyRunning:
                 pass
             except (OSError, ValueError) as error:
-                log.error('Backup temporary-file cleanup failed (%s); retained for the next attempt.', type(error).__name__)
+                log.error(
+                    'Backup temporary-file cleanup failed (%s); retained for the next attempt.', type(error).__name__
+                )
 
 
 def parse_options(argv=None):
@@ -226,12 +268,16 @@ def parse_options(argv=None):
     args = parser.parse_args(argv)
     if args.production:
         from config.production_paths import storage_paths
+
         if args.lan or args.mail_worker:
             parser.error('--production cannot be combined with --lan or --mail-worker.')
         if not 1 <= args.port <= 65535:
             parser.error('Set a valid production port (1-65535).')
-        if (os.environ.get('DJANGO_SETTINGS_MODULE') != 'config.production'
-                or os.environ.get('DJANGO_TRUST_PROXY_SSL') != '1' or not os.environ.get('PORTAL_STATE_DIR')):
+        if (
+            os.environ.get('DJANGO_SETTINGS_MODULE') != 'config.production'
+            or os.environ.get('DJANGO_TRUST_PROXY_SSL') != '1'
+            or not os.environ.get('PORTAL_STATE_DIR')
+        ):
             parser.error('Production requires config.production, DJANGO_TRUST_PROXY_SSL=1 and PORTAL_STATE_DIR.')
         try:
             state, _ = storage_paths(PROJECT)
@@ -246,23 +292,32 @@ def parse_options(argv=None):
 def main(argv=None):
     args = parse_options(argv)
     if os.name != 'nt':
+
         def stop(signum, frame):
             if args.production:
                 # systemd stops the supervisor first. Allow an encrypted backup to finish.
                 args.terminating = True
                 return
             raise KeyboardInterrupt
+
         signal.signal(signal.SIGTERM, stop)
     root = args.runtime if args.production else PROJECT / '.local'
     logs = root / 'logs' / (datetime.now(timezone.utc).strftime('%Y-%m-%d_%H%M%SZ') + '-' + str(os.getpid()))
     logs.mkdir(parents=True, exist_ok=True)
-    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s',
-                        handlers=[logging.FileHandler(logs / 'supervisor.log', encoding='utf-8'), logging.StreamHandler(sys.stdout)])
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s %(levelname)s %(message)s',
+        handlers=[logging.FileHandler(logs / 'supervisor.log', encoding='utf-8'), logging.StreamHandler(sys.stdout)],
+    )
     key = 'supervisor:' + ('mail:' if args.mail_worker else 'web:') + weekly_backup.database_key()
     try:
         with single_instance(key):
-            log.info('Production runtime starting. Logs: %s' if args.production
-                     else 'Runtime starting. Press Ctrl+C to stop. Logs: %s', logs)
+            log.info(
+                'Production runtime starting. Logs: %s'
+                if args.production
+                else 'Runtime starting. Press Ctrl+C to stop. Logs: %s',
+                logs,
+            )
             supervise(args, logs)
     except AlreadyRunning:
         log.error('Another launcher for this database and mode is already running.')
@@ -270,6 +325,7 @@ def main(argv=None):
     except Exception as error:
         log.error('Supervisor failed (%s)', type(error).__name__)
         import traceback
+
         traceback.print_tb(error.__traceback__)
         return 1
     return 0

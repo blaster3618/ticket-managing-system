@@ -1,4 +1,5 @@
 """Offline deployment contract. No database, IIS, Windows task or mailbox required."""
+
 from pathlib import Path
 import os
 import subprocess
@@ -22,11 +23,18 @@ class WindowsDeploymentTests(unittest.TestCase):
         self.config.parent.mkdir()
         template = (deploy.ROOT / 'deploy/windows/production.env.example').read_text()
         self.values = dict(line.split('=', 1) for line in template.splitlines() if line and not line.startswith('#'))
-        self.values.update(DJANGO_ALLOWED_HOSTS='tickets.test', PORTAL_BASE_URL='https://tickets.test',
-                           DJANGO_SECRET_KEY='abcdefghijk' * 6, PGPASSWORD='test=#$ value', PGPORT='55433',
-                           PORTAL_PORT='18881', PORTAL_STATE_DIR=str(self.state),
-                           PORTAL_PG_BIN=str(self.root / 'pgsql'), PORTAL_BACKUP_AGE=str(self.root / 'age'),
-                           PORTAL_BACKUP_RECIPIENTS=str(self.root / 'recipients'))
+        self.values.update(
+            DJANGO_ALLOWED_HOSTS='tickets.test',
+            PORTAL_BASE_URL='https://tickets.test',
+            DJANGO_SECRET_KEY='abcdefghijk' * 6,
+            PGPASSWORD='test=#$ value',
+            PGPORT='55433',
+            PORTAL_PORT='18881',
+            PORTAL_STATE_DIR=str(self.state),
+            PORTAL_PG_BIN=str(self.root / 'pgsql'),
+            PORTAL_BACKUP_AGE=str(self.root / 'age'),
+            PORTAL_BACKUP_RECIPIENTS=str(self.root / 'recipients'),
+        )
         self.save()
 
     def save(self, extra=''):
@@ -35,16 +43,38 @@ class WindowsDeploymentTests(unittest.TestCase):
     def test_external_windows_launcher_passes_private_state_to_supervisor(self):
         from deploy.windows import production as windows
 
-        argv = ['launcher', '--config', str(self.config), 'run', '--parent-pid', '42',
-                '--installed-state', str(self.state)]
-        with patch.dict(os.environ), patch.object(sys, 'argv', argv), patch('django.setup'), \
-                patch.object(deploy, 'validate_mail') as validate, patch('scripts.local_runtime.main') as run:
+        argv = [
+            'launcher',
+            '--config',
+            str(self.config),
+            'run',
+            '--parent-pid',
+            '42',
+            '--installed-state',
+            str(self.state),
+        ]
+        with (
+            patch.dict(os.environ),
+            patch.object(sys, 'argv', argv),
+            patch('django.setup'),
+            patch.object(deploy, 'validate_mail') as validate,
+            patch('scripts.local_runtime.main') as run,
+        ):
             self.assertEqual(windows.configure(self.config), self.state)
             run.return_value = 3
             self.assertEqual(windows.main(), 3)
             validate.assert_called_once_with()
-            run.assert_called_once_with(['--production', '--runtime', str(self.state), '--port',
-                                         self.values['PORTAL_PORT'], '--parent-pid', '42'])
+            run.assert_called_once_with(
+                [
+                    '--production',
+                    '--runtime',
+                    str(self.state),
+                    '--port',
+                    self.values['PORTAL_PORT'],
+                    '--parent-pid',
+                    '42',
+                ]
+            )
             argv[-1] = str(self.root / 'other')
             with self.assertRaises(deploy.DeploymentError):
                 windows.main()
@@ -60,10 +90,17 @@ class WindowsDeploymentTests(unittest.TestCase):
             self.assertNotIn('PRIVATE_ATTACHMENT_ROOT', os.environ)
 
     def test_bad_settings_rejected_without_printing_values(self):
-        for key, value in (('DJANGO_SETTINGS_MODULE', 'config.pilot'), ('DJANGO_TRUST_PROXY_SSL', '0'),
-                           ('DJANGO_ALLOWED_HOSTS', '*'), ('PORTAL_BASE_URL', 'http://tickets.test'),
-                           ('PORTAL_PORT', '65536'), ('PGPORT', '0'), ('PGPASSWORD', ''),
-                           ('PORTAL_MAIL_PAUSED', 'yes'), ('PORTAL_PG_BIN', 'relative')):
+        for key, value in (
+            ('DJANGO_SETTINGS_MODULE', 'config.pilot'),
+            ('DJANGO_TRUST_PROXY_SSL', '0'),
+            ('DJANGO_ALLOWED_HOSTS', '*'),
+            ('PORTAL_BASE_URL', 'http://tickets.test'),
+            ('PORTAL_PORT', '65536'),
+            ('PGPORT', '0'),
+            ('PGPASSWORD', ''),
+            ('PORTAL_MAIL_PAUSED', 'yes'),
+            ('PORTAL_PG_BIN', 'relative'),
+        ):
             with self.subTest(key=key), patch.dict(self.values, {key: value}):
                 self.save()
                 with self.assertRaises(deploy.DeploymentError) as error:
@@ -79,8 +116,17 @@ class WindowsDeploymentTests(unittest.TestCase):
         site = self.root / 'site'
         site.mkdir()
         output = site / 'web.config'
-        command = [sys.executable, '-B', '-m', 'deploy.windows.production', '--config',
-                   str(self.config), 'render-iis', '--output', str(output)]
+        command = [
+            sys.executable,
+            '-B',
+            '-m',
+            'deploy.windows.production',
+            '--config',
+            str(self.config),
+            'render-iis',
+            '--output',
+            str(output),
+        ]
         first = subprocess.run(command, cwd=deploy.ROOT, capture_output=True, text=True)
         self.assertEqual(first.returncode, 0, first.stderr)
         document = ET.parse(output)

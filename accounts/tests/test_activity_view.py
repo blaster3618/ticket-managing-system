@@ -33,18 +33,27 @@ class ActivityLogViewTests(TestCase):
         match = ActivityLog.objects.create(actor_name='Alice Example', action='case_created', ticket_id=17)
         ActivityLog.objects.create(actor_name='Bob Example', action='case_created', ticket_id=17)
         ActivityLog.objects.create(actor_name='Alice Example', action='case_created', ticket_id=18)
-        ActivityLog.objects.create(actor_name='Alice Example', action='case_created', ticket_id=17, created_at=timezone.now() - timedelta(days=2))
+        ActivityLog.objects.create(
+            actor_name='Alice Example',
+            action='case_created',
+            ticket_id=17,
+            created_at=timezone.now() - timedelta(days=2),
+        )
         params = {'actor': 'alice', 'action': 'case_created', 'case_id': '17', 'date_from': today, 'date_to': today}
         response = self.client.get(reverse('activity_log'), params)
         self.assertEqual(list(response.context['page_obj']), [match])
         self.assertContains(response, 'actor=alice')
-        ActivityLog.objects.bulk_create([ActivityLog(actor_name='Pagination Example', action='case_created') for _ in range(51)])
+        ActivityLog.objects.bulk_create(
+            [ActivityLog(actor_name='Pagination Example', action='case_created') for _ in range(51)]
+        )
         response = self.client.get(reverse('activity_log'), {'actor': 'Pagination Example', 'page': 2})
         self.assertEqual(len(response.context['page_obj']), 1)
         self.assertEqual(response.context['page_obj'].paginator.count, 51)
 
     def test_invalid_dates_rejected_and_details_escaped(self):
-        ActivityLog.objects.create(actor_name='Escape Example', action='case_created', details={'before': '<script>alert(1)</script>'})
+        ActivityLog.objects.create(
+            actor_name='Escape Example', action='case_created', details={'before': '<script>alert(1)</script>'}
+        )
         response = self.client.get(reverse('activity_log'), {'actor': 'Escape Example'})
         self.assertContains(response, '&lt;script&gt;')
         self.assertNotContains(response, '<script>alert(1)</script>')
@@ -64,7 +73,9 @@ class ActivityLogViewTests(TestCase):
             self.assertIn('case_id', response.context['form'].errors)
 
     def test_filtered_csv_is_formula_safe_and_audited(self):
-        item = ActivityLog.objects.create(actor_name='=2+2', action='case_created', target_type='case', target_id='@danger', ticket_id=42)
+        item = ActivityLog.objects.create(
+            actor_name='=2+2', action='case_created', target_type='case', target_id='@danger', ticket_id=42
+        )
         ActivityLog.objects.create(actor_name='Excluded', action='case_created', ticket_id=43)
         response = self.client.get(reverse('activity_export'), {'case_id': '42'})
         body = b''.join(response.streaming_content).decode('utf-8-sig')

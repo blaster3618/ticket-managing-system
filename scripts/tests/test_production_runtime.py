@@ -16,9 +16,14 @@ class ProductionRuntimeTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.state = Path(directory.name).resolve()
         self.argv = ['--production', '--runtime', str(self.state), '--parent-pid', str(os.getpid())]
-        env = patch.dict(os.environ, DJANGO_SETTINGS_MODULE='config.production',
-                         DJANGO_TRUST_PROXY_SSL='1', PORTAL_STATE_DIR=str(self.state),
-                         PRIVATE_ATTACHMENT_ROOT='', PGDATABASE='runtime_test_only')
+        env = patch.dict(
+            os.environ,
+            DJANGO_SETTINGS_MODULE='config.production',
+            DJANGO_TRUST_PROXY_SSL='1',
+            PORTAL_STATE_DIR=str(self.state),
+            PRIVATE_ATTACHMENT_ROOT='',
+            PGDATABASE='runtime_test_only',
+        )
         env.start()
         self.addCleanup(env.stop)
 
@@ -30,14 +35,21 @@ class ProductionRuntimeTests(unittest.TestCase):
         self.assertIn('--trusted-proxy=127.0.0.1', command)
         self.assertEqual(command[-1], 'config.wsgi:application')
         for extra, env in [
-            (['--lan'], {}), (['--mail-worker'], {}), (['--port', '0'], {}),
+            (['--lan'], {}),
+            (['--mail-worker'], {}),
+            (['--port', '0'], {}),
             ([], {'DJANGO_SETTINGS_MODULE': 'config.pilot'}),
-            ([], {'DJANGO_TRUST_PROXY_SSL': '0'}), ([], {'PORTAL_STATE_DIR': ''}),
+            ([], {'DJANGO_TRUST_PROXY_SSL': '0'}),
+            ([], {'PORTAL_STATE_DIR': ''}),
             ([], {'PORTAL_STATE_DIR': str(runtime.PROJECT)}),
             ([], {'PORTAL_STATE_DIR': str(self.state / 'other')}),
         ]:
-            with self.subTest(extra=extra, env=env), patch.dict(os.environ, env), \
-                    patch('sys.stderr'), self.assertRaises(SystemExit) as error:
+            with (
+                self.subTest(extra=extra, env=env),
+                patch.dict(os.environ, env),
+                patch('sys.stderr'),
+                self.assertRaises(SystemExit) as error,
+            ):
                 runtime.parse_options(self.argv + extra)
             self.assertEqual(error.exception.code, 2)
 
@@ -45,18 +57,27 @@ class ProductionRuntimeTests(unittest.TestCase):
         checks, database = Mock(), Mock()
         checks.process.poll.return_value = 0
         database.process.poll.side_effect = [1, 1, 0]
-        with patch.object(runtime, 'Child', side_effect=[checks, database]) as child, \
-                patch.object(time, 'sleep') as sleep, self.assertLogs(runtime.log, level='ERROR'):
+        with (
+            patch.object(runtime, 'Child', side_effect=[checks, database]) as child,
+            patch.object(time, 'sleep') as sleep,
+            self.assertLogs(runtime.log, level='ERROR'),
+        ):
             self.assertTrue(runtime.production_ready(['manage.py'], self.state, lambda: True))
-        self.assertEqual([c.args[1] for c in child.call_args_list], [
-            ['manage.py', 'check', '--deploy'], ['manage.py', 'migrate', '--check', '--noinput']])
+        self.assertEqual(
+            [c.args[1] for c in child.call_args_list],
+            [['manage.py', 'check', '--deploy'], ['manage.py', 'migrate', '--check', '--noinput']],
+        )
         self.assertEqual(database.start.call_count, 3)
         self.assertEqual(sleep.call_args_list, [call(1)] * (5 + 10))
 
     def test_preflight_can_stop_during_a_check_or_retry_delay(self):
         for result in (None, 1):
-            with self.subTest(result=result), patch.object(runtime, 'Child') as child, \
-                    patch.object(time, 'sleep'), patch.object(runtime.log, 'error'):
+            with (
+                self.subTest(result=result),
+                patch.object(runtime, 'Child') as child,
+                patch.object(time, 'sleep'),
+                patch.object(runtime.log, 'error'),
+            ):
                 check = child.return_value
                 check.process.poll.return_value = result
                 check.started_at = time.monotonic()
@@ -68,8 +89,13 @@ class ProductionRuntimeTests(unittest.TestCase):
     def test_existing_stop_marker_prevents_any_launch_and_keeps_logs_external(self):
         marker = self.state / 'stop.request'
         marker.touch()
-        result = subprocess.run([sys.executable, '-B', 'scripts/local_runtime.py', *self.argv],
-                                cwd=runtime.PROJECT, timeout=15, capture_output=True, text=True)
+        result = subprocess.run(
+            [sys.executable, '-B', 'scripts/local_runtime.py', *self.argv],
+            cwd=runtime.PROJECT,
+            timeout=15,
+            capture_output=True,
+            text=True,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(marker.exists())
         self.assertEqual([p.name for p in self.state.rglob('*.log')], ['supervisor.log'])
@@ -83,6 +109,7 @@ class ProductionRuntimeTests(unittest.TestCase):
 
     def check_drain(self, signal_stop):
         from contextlib import ExitStack
+
         with ExitStack() as stack:
             if os.name == 'nt':
                 owner = stack.enter_context(patch('scripts.windows_processes.OwnedProcesses'))
@@ -97,11 +124,13 @@ class ProductionRuntimeTests(unittest.TestCase):
             stack.enter_context(patch.object(runtime, 'next_backup_due', return_value=None))
             stack.enter_context(patch.object(runtime.weekly_backup, 'cleanup_incomplete'))
             args = runtime.parse_options(self.argv)
+
             def request_stop(_):
                 if signal_stop:
                     args.terminating = True
                 else:
                     (self.state / 'stop.request').touch()
+
             sleep = stack.enter_context(patch.object(time, 'sleep', side_effect=request_stop))
             runtime.supervise(args, self.state)
             for worker in (web, mail):

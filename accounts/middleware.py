@@ -18,11 +18,24 @@ class ActivityMiddleware:
                 route = match.view_name
                 case_id = match.kwargs.get('ticket_id')
                 if response.status_code == 403:
-                    record('permission_denied', actor=actor, target_type='page', target_id=route,
-                           ticket_id=case_id, outcome='failure')
+                    record(
+                        'permission_denied',
+                        actor=actor,
+                        target_type='page',
+                        target_id=route,
+                        ticket_id=case_id,
+                        outcome='failure',
+                    )
                 elif request.method == 'POST' and response.status_code >= 400:
-                    record('request_failed', actor=actor, target_type='page', target_id=route,
-                           ticket_id=case_id, outcome='failure', details={'status_code': response.status_code})
+                    record(
+                        'request_failed',
+                        actor=actor,
+                        target_type='page',
+                        target_id=route,
+                        ticket_id=case_id,
+                        outcome='failure',
+                        details={'status_code': response.status_code},
+                    )
                 elif request.method == 'GET' and route == 'ticket_detail' and response.status_code == 200:
                     record('case_viewed', actor=actor, target_type='case', target_id=case_id, ticket_id=case_id)
             return response
@@ -53,6 +66,7 @@ class IdleSessionMiddleware:
             request.session.set_expiry(request.session_idle_seconds)
         return response
 
+
 class InitialPasswordChangeMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -72,8 +86,11 @@ class UserTimeZoneMiddleware:
     def __call__(self, request):
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
         from django.utils import timezone
+
         name = request.user.time_zone if request.user.is_authenticated else "Asia/Kuala_Lumpur"
-        try: zone = ZoneInfo(name)
-        except (ZoneInfoNotFoundError, ValueError): zone = ZoneInfo("Asia/Kuala_Lumpur")
+        try:
+            zone = ZoneInfo(name)
+        except (ZoneInfoNotFoundError, ValueError):
+            zone = ZoneInfo("Asia/Kuala_Lumpur")
         with timezone.override(zone):
             return self.get_response(request)

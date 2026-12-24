@@ -7,9 +7,23 @@ from .audit import current_actor, record
 from .models import Company, User
 
 
-USER_FIELDS = ('username', 'first_name', 'last_name', 'email', 'company_id', 'phone',
-               'position', 'department', 'is_active', 'is_staff', 'is_superuser',
-               'must_change_password', 'time_zone', 'font_family', 'font_size')
+USER_FIELDS = (
+    'username',
+    'first_name',
+    'last_name',
+    'email',
+    'company_id',
+    'phone',
+    'position',
+    'department',
+    'is_active',
+    'is_staff',
+    'is_superuser',
+    'must_change_password',
+    'time_zone',
+    'font_family',
+    'font_size',
+)
 SNAPSHOT_FIELDS = {User: (*USER_FIELDS, 'password'), Company: ('name', 'photo'), Group: ('name',)}
 TARGETS = {User: 'account', Company: 'company', Group: 'group'}
 
@@ -35,8 +49,11 @@ def identity_saved(sender, instance, created, raw=False, using='default', **kwar
     before = getattr(instance, '_audit_identity_before', None) or {}
     # Read saved values so update_fields cannot log unsaved in-memory edits.
     after = _snapshot(sender, instance, using)
-    fields = [field for field in SNAPSHOT_FIELDS[sender] if field not in {'password', 'photo'}
-              and (created or before.get(field) != after[field])]
+    fields = [
+        field
+        for field in SNAPSHOT_FIELDS[sender]
+        if field not in {'password', 'photo'} and (created or before.get(field) != after[field])
+    ]
     photo_changed = sender is Company and bytes(before.get('photo') or b'') != bytes(after['photo'] or b'')
     target = TARGETS[sender]
     if created or fields or photo_changed:
@@ -45,8 +62,13 @@ def identity_saved(sender, instance, created, raw=False, using='default', **kwar
             details['before'] = {field: before.get(field) for field in fields}
         if sender is Company:
             details['photo_changed'] = photo_changed
-        record(f'{target}_{"created" if created else "updated"}', actor=current_actor.get(),
-               target_type=target, target_id=instance.pk, details=details)
+        record(
+            f'{target}_{"created" if created else "updated"}',
+            actor=current_actor.get(),
+            target_type=target,
+            target_id=instance.pk,
+            details=details,
+        )
     if sender is User and not created and before.get('password') != after['password']:
         record('password_changed', actor=current_actor.get(), target_type=target, target_id=instance.pk)
 
@@ -58,8 +80,13 @@ def identity_deleted(sender, instance, using='default', **kwargs):
     before = _snapshot(sender, instance, using) or {}
     before = {field: value for field, value in before.items() if field not in {'password', 'photo'}}
     # Record while the actor exists; deletion then nulls its FK but retains its name.
-    record(f'{TARGETS[sender]}_deleted', actor=current_actor.get(), target_type=TARGETS[sender],
-           target_id=instance.pk, details={'before': before})
+    record(
+        f'{TARGETS[sender]}_deleted',
+        actor=current_actor.get(),
+        target_type=TARGETS[sender],
+        target_id=instance.pk,
+        details={'before': before},
+    )
 
 
 @receiver(m2m_changed, sender=User.groups.through)
@@ -85,9 +112,13 @@ def access_changed(sender, instance, action, reverse, model, pk_set, using, **kw
     elif action.startswith('post_'):
         items = getattr(instance, '_audit_access_changes', {}).pop(key, [])
         if items:
-            record('permissions_changed', actor=current_actor.get(),
-                   target_type=TARGETS.get(type(instance), 'permission'), target_id=instance.pk,
-                   details={'relation': relation, 'operation': action[5:], 'items': items})
+            record(
+                'permissions_changed',
+                actor=current_actor.get(),
+                target_type=TARGETS.get(type(instance), 'permission'),
+                target_id=instance.pk,
+                details={'relation': relation, 'operation': action[5:], 'items': items},
+            )
 
 
 @receiver(user_logged_in)

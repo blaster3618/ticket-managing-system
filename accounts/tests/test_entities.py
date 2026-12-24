@@ -21,12 +21,23 @@ class EntityAccountTests(TestCase):
         cls.second = Entity.objects.create(company=cls.company, name='Branch office')
         cls.inactive = Entity.objects.create(company=cls.company, name='Retired office', active=False)
         cls.outsider = Entity.objects.create(company=cls.other_company, name='Other office')
-        cls.admin = User.objects.create_superuser('entity-admin', email='admin@example.com',
-                                                 password='password', must_change_password=False)
-        cls.customer = User.objects.create_user('entity-customer', first_name='Customer',
-            email='customer@example.com', company=cls.company, must_change_password=False)
-        cls.other_customer = User.objects.create_user('other-customer', first_name='Other',
-            email='other@example.com', company=cls.other_company, must_change_password=False)
+        cls.admin = User.objects.create_superuser(
+            'entity-admin', email='admin@example.com', password='password', must_change_password=False
+        )
+        cls.customer = User.objects.create_user(
+            'entity-customer',
+            first_name='Customer',
+            email='customer@example.com',
+            company=cls.company,
+            must_change_password=False,
+        )
+        cls.other_customer = User.objects.create_user(
+            'other-customer',
+            first_name='Other',
+            email='other@example.com',
+            company=cls.other_company,
+            must_change_password=False,
+        )
 
     def setUp(self):
         self.client.force_login(self.admin)
@@ -38,35 +49,57 @@ class EntityAccountTests(TestCase):
             'name': company.name,
             'entities-TOTAL_FORMS': str(len(entities)),
             'entities-INITIAL_FORMS': str(sum(bool(entity.pk) for entity in entities)),
-            'entities-MIN_NUM_FORMS': '0', 'entities-MAX_NUM_FORMS': '1000', '_save': 'Save',
+            'entities-MIN_NUM_FORMS': '0',
+            'entities-MAX_NUM_FORMS': '1000',
+            '_save': 'Save',
         }
         for index, entity in enumerate(entities):
-            data.update({f'entities-{index}-id': entity.pk or '',
-                         f'entities-{index}-company': company.pk,
-                         f'entities-{index}-name': entity.name})
+            data.update(
+                {
+                    f'entities-{index}-id': entity.pk or '',
+                    f'entities-{index}-company': company.pk,
+                    f'entities-{index}-name': entity.name,
+                }
+            )
             if entity.active:
                 data[f'entities-{index}-active'] = 'on'
         return {**data, **overrides}
 
     def update_account(self, **overrides):
         return {
-            'username': self.customer.username, 'first_name': self.customer.first_name,
-            'email': self.customer.email, 'company': self.company.pk, 'role': 'customer',
-            'is_active': 'on', 'date_joined_0': '2026-01-01', 'date_joined_1': '00:00:00',
-            '_save': 'Save', **overrides,
+            'username': self.customer.username,
+            'first_name': self.customer.first_name,
+            'email': self.customer.email,
+            'company': self.company.pk,
+            'role': 'customer',
+            'is_active': 'on',
+            'date_joined_0': '2026-01-01',
+            'date_joined_1': '00:00:00',
+            '_save': 'Save',
+            **overrides,
         }
 
     def ticket(self):
-        return Ticket.objects.create(requester=self.customer, created_by=self.customer,
-            company=self.company, entity=self.entity, entity_name_at_submission=self.entity.name,
-            requester_name_at_submission='Customer', company_name_at_submission=self.company.name,
-            subject='Entity history', scenario='Issue', requester_priority='normal')
+        return Ticket.objects.create(
+            requester=self.customer,
+            created_by=self.customer,
+            company=self.company,
+            entity=self.entity,
+            entity_name_at_submission=self.entity.name,
+            requester_name_at_submission='Customer',
+            company_name_at_submission=self.company.name,
+            subject='Entity history',
+            scenario='Issue',
+            requester_priority='normal',
+        )
 
     def test_profile_company_authorises_all_current_and_future_active_entities(self):
         self.assertQuerySetEqual(self.customer.support_companies(), [self.company])
         self.assertQuerySetEqual(self.customer.support_entities().filter(is_parent=False), [self.second, self.entity])
         future = Entity.objects.create(company=self.company, name='New office')
-        self.assertQuerySetEqual(self.customer.support_entities().filter(is_parent=False), [self.second, self.entity, future])
+        self.assertQuerySetEqual(
+            self.customer.support_entities().filter(is_parent=False), [self.second, self.entity, future]
+        )
         self.assertFalse(self.customer.support_entities(self.other_company.pk).exists())
 
     def test_support_companies_ignores_grants_and_filters_to_profile_company(self):
@@ -93,12 +126,19 @@ class EntityAccountTests(TestCase):
         self.assertTrue(self.other_customer.allowed_companies.filter(pk=self.company.pk).exists())
 
     def test_company_admin_creates_company_entities_without_grant_controls(self):
-        response = self.client.post(reverse('admin:accounts_company_add'), {
-            'name': 'New group', 'entities-TOTAL_FORMS': '1',
-            'entities-INITIAL_FORMS': '0', 'entities-MIN_NUM_FORMS': '0',
-            'entities-MAX_NUM_FORMS': '1000', 'entities-0-name': 'New company',
-            'entities-0-active': 'on', '_save': 'Save',
-        })
+        response = self.client.post(
+            reverse('admin:accounts_company_add'),
+            {
+                'name': 'New group',
+                'entities-TOTAL_FORMS': '1',
+                'entities-INITIAL_FORMS': '0',
+                'entities-MIN_NUM_FORMS': '0',
+                'entities-MAX_NUM_FORMS': '1000',
+                'entities-0-name': 'New company',
+                'entities-0-active': 'on',
+                '_save': 'Save',
+            },
+        )
         self.assertEqual(response.status_code, 302)
         company = Company.objects.get(name='New group')
         self.assertEqual(company.entities.get(is_parent=False).name, 'New company')
@@ -151,10 +191,18 @@ class EntityAccountTests(TestCase):
 
     def test_admin_creates_user_with_profile_company_and_existing_welcome_flow(self):
         with patch('mail_integration.services.queue_welcome') as welcome:
-            response = self.client.post(reverse('admin:accounts_user_add'), {
-                'username': 'new-entity-customer', 'first_name': 'New', 'last_name': 'Customer',
-                'email': 'new@example.com', 'company': self.company.pk, 'role': 'customer', '_save': 'Save',
-            })
+            response = self.client.post(
+                reverse('admin:accounts_user_add'),
+                {
+                    'username': 'new-entity-customer',
+                    'first_name': 'New',
+                    'last_name': 'Customer',
+                    'email': 'new@example.com',
+                    'company': self.company.pk,
+                    'role': 'customer',
+                    '_save': 'Save',
+                },
+            )
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'admin/accounts/initial_password.html')
         user = User.objects.get(username='new-entity-customer')
@@ -166,20 +214,28 @@ class EntityAccountTests(TestCase):
     def test_admin_user_edit_preserves_existing_grants_identity_password_and_role(self):
         self.customer.allowed_companies.add(self.other_company)
         original_password = self.customer.password
-        response = self.client.post(reverse('admin:accounts_user_change', args=[self.customer.pk]),
-                                    self.update_account(last_name='Updated'))
+        response = self.client.post(
+            reverse('admin:accounts_user_change', args=[self.customer.pk]), self.update_account(last_name='Updated')
+        )
         self.assertEqual(response.status_code, 302)
         self.customer.refresh_from_db()
         self.assertQuerySetEqual(self.customer.allowed_companies.all(), [self.other_company])
-        self.assertEqual((self.customer.email, self.customer.password, self.customer.role),
-                         ('customer@example.com', original_password, 'customer'))
-        for form in (PortalUserCreationForm(), PortalUserChangeForm(instance=self.customer), ProfileForm(instance=self.customer)):
+        self.assertEqual(
+            (self.customer.email, self.customer.password, self.customer.role),
+            ('customer@example.com', original_password, 'customer'),
+        )
+        for form in (
+            PortalUserCreationForm(),
+            PortalUserChangeForm(instance=self.customer),
+            ProfileForm(instance=self.customer),
+        ):
             self.assertNotIn('allowed_companies', form.fields)
             self.assertNotIn('allowed_entities', form.fields)
 
     def test_admin_cannot_clear_customer_group(self):
-        response = self.client.post(reverse('admin:accounts_user_change', args=[self.customer.pk]),
-                                    self.update_account(company=''))
+        response = self.client.post(
+            reverse('admin:accounts_user_change', args=[self.customer.pk]), self.update_account(company='')
+        )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Assign this customer to a group.')
         self.customer.refresh_from_db()
@@ -222,11 +278,18 @@ class EntityAccountTests(TestCase):
         ordered = self.client.get(url, {'o': str(column)})
         self.assertEqual(list(ordered.context['cl'].result_list), [empty, self.other_company, self.company])
         self.assertContains(ordered, '<td class="field-company_count">4</td>', html=True)
-        for group, users in ((empty, []), (self.other_company, [self.other_customer]),
-                             (self.company, [self.customer, inactive])):
+        for group, users in (
+            (empty, []),
+            (self.other_company, [self.other_customer]),
+            (self.company, [self.customer, inactive]),
+        ):
             with self.subTest(group=group.name):
                 link = reverse('admin:accounts_user_changelist', query={'company__id__exact': group.pk})
-                self.assertContains(ordered, f'<a href="{link}" aria-label="Users in {group.name} ({len(users)})">{len(users)}</a>', html=True)
+                self.assertContains(
+                    ordered,
+                    f'<a href="{link}" aria-label="Users in {group.name} ({len(users)})">{len(users)}</a>',
+                    html=True,
+                )
                 listing = self.client.get(link)
                 self.assertCountEqual(listing.context['cl'].result_list, users)
                 active = self.client.get(f'{link}&is_active__exact=1')
@@ -245,8 +308,7 @@ class EntityAccountTests(TestCase):
         self.assertContains(response, 'href="?archived__exact=1">No</a>')
         self.assertContains(response, 'Archive group')
         self.assertContains(response, 'Restore group')
-        for value, group, icon, alt in (('0', self.company, 'yes', 'True'),
-                                        ('1', self.other_company, 'no', 'False')):
+        for value, group, icon, alt in (('0', self.company, 'yes', 'True'), ('1', self.other_company, 'no', 'False')):
             with self.subTest(archived=value):
                 filtered = self.client.get(url, {'archived__exact': value})
                 self.assertEqual(list(filtered.context['cl'].result_list), [group])
@@ -279,13 +341,19 @@ class EntityAccountTests(TestCase):
         self.assertEqual(self.client.post(user_edit, self.update_account(first_name='Edited')).status_code, 302)
         self.customer.refresh_from_db()
         self.assertEqual((self.customer.company_id, self.customer.first_name), (self.company.pk, 'Edited'))
-        self.assertEqual(self.client.post(groups, {**selected, 'action': 'restore_groups', 'confirm': 'Restore'}).status_code, 302)
+        self.assertEqual(
+            self.client.post(groups, {**selected, 'action': 'restore_groups', 'confirm': 'Restore'}).status_code, 302
+        )
         self.assertIn(self.company, PortalUserCreationForm().fields['company'].queryset)
         self.assertEqual(list(self.company.entities.values_list('pk', 'active')), companies)
         case.refresh_from_db()
         self.assertEqual((case.company_id, case.entity_id), (self.company.pk, self.entity.pk))
-        self.assertCountEqual(ActivityLog.objects.filter(actor=self.admin, target_type='company',
-            target_id=str(self.company.pk)).values_list('action', flat=True), ['company_archived', 'company_restored'])
+        self.assertCountEqual(
+            ActivityLog.objects.filter(
+                actor=self.admin, target_type='company', target_id=str(self.company.pk)
+            ).values_list('action', flat=True),
+            ['company_archived', 'company_restored'],
+        )
 
     def test_unused_group_delete_previews_and_removes_its_companies_only(self):
         group = Company.objects.create(name='Temporary group', archived=True)
@@ -297,10 +365,13 @@ class EntityAccountTests(TestCase):
         self.assertFalse(Company.objects.filter(pk=group.pk).exists())
         self.assertFalse(Entity.objects.filter(company_id=group.pk).exists())
         self.assertTrue(self.company.entities.filter(is_parent=True).exists())
-        self.assertTrue(ActivityLog.objects.filter(action='company_deleted', actor=self.admin, target_id=str(group.pk)).exists())
+        self.assertTrue(
+            ActivityLog.objects.filter(action='company_deleted', actor=self.admin, target_id=str(group.pk)).exists()
+        )
 
     def test_delete_protects_users_grants_and_archived_cases_including_mixed_selections(self):
         from django.utils import timezone
+
         case = self.ticket()
         Ticket.objects.filter(pk=case.pk).update(archived_at=timezone.now())
         unused = Company.objects.create(name='Keep if batch fails')
@@ -310,6 +381,7 @@ class EntityAccountTests(TestCase):
             self.assertContains(self.client.post(url, {'post': 'yes'}), 'Archive the group')
         self.assertTrue(self.customer.allowed_companies.filter(pk=unused.pk).exists())
         from django.db import transaction
+
         with self.assertRaises(ProtectedError), transaction.atomic():
             Company.objects.filter(pk=unused.pk).delete()
         self.customer.allowed_companies.clear()
@@ -329,12 +401,17 @@ class EntityAccountTests(TestCase):
         data = {'action': 'archive_groups', '_selected_action': ids, 'confirm': 'Archive'}
         self.client.force_login(self.customer)
         self.assertEqual(self.client.post(groups, data).status_code, 302)
-        self.assertEqual(self.client.post(reverse('admin:accounts_company_delete', args=[ids[0]]), {'post': 'yes'}).status_code, 302)
+        self.assertEqual(
+            self.client.post(reverse('admin:accounts_company_delete', args=[ids[0]]), {'post': 'yes'}).status_code, 302
+        )
         self.assertEqual(Company.available().filter(pk__in=ids).count(), 2)
         self.client.force_login(self.admin)
         self.assertEqual(self.client.post(groups, data).status_code, 302)
         self.assertEqual(Company.objects.filter(pk__in=ids, archived=True).count(), 2)
-        self.assertEqual(self.client.post(groups, {'action': 'delete_selected', '_selected_action': ids, 'post': 'yes'}).status_code, 302)
+        self.assertEqual(
+            self.client.post(groups, {'action': 'delete_selected', '_selected_action': ids, 'post': 'yes'}).status_code,
+            302,
+        )
         self.assertFalse(Company.objects.filter(pk__in=ids).exists())
         self.assertFalse(Entity.objects.filter(company_id__in=ids).exists())
 
@@ -403,6 +480,7 @@ class EntityAccountTests(TestCase):
         group.refresh_from_db()
         self.assertEqual((parent.name, group.name), ('Parent Ltd', 'New group name'))
         from django.db import transaction, IntegrityError
+
         with self.assertRaises(ProtectedError), transaction.atomic():
             parent.delete()
         with self.assertRaises(IntegrityError), transaction.atomic():

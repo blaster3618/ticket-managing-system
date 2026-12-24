@@ -14,11 +14,15 @@ class MailDashboardTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.admin = User.objects.create_user(
-            "dashboard-admin", email="admin@example.com", is_superuser=True,
+            "dashboard-admin",
+            email="admin@example.com",
+            is_superuser=True,
             must_change_password=False,
         )
         cls.staff = User.objects.create_user(
-            "dashboard-staff", email="staff@example.com", must_change_password=False,
+            "dashboard-staff",
+            email="staff@example.com",
+            must_change_password=False,
         )
         support, _ = Group.objects.get_or_create(name="Support")
         support.user_set.add(cls.staff)
@@ -97,7 +101,8 @@ class MailDashboardTests(TestCase):
         row.save()
 
         response = self.client.post(
-            reverse("retry_email", args=[row.pk]), {"action": "sent_sync"},
+            reverse("retry_email", args=[row.pk]),
+            {"action": "sent_sync"},
         )
 
         self.assertEqual(response.status_code, 302)
@@ -106,6 +111,17 @@ class MailDashboardTests(TestCase):
         self.assertEqual(row.sent_sync_status, "pending")
         self.assertEqual(row.sent_sync_attempts, 0)
         self.assertEqual(row.sent_sync_error, "")
+
+    def test_welcome_copy_cannot_be_retried_even_before_expiry(self):
+        row = self.outgoing(status="sent", sent_sync_status="failed")
+        row.kind = "welcome"
+        row.expires_at = timezone.now() + timedelta(days=1)
+        row.save(update_fields=["kind", "expires_at"])
+        response = self.client.get(reverse("email_settings"))
+        self.assertFalse(response.context["sent_sync_failures"].exists())
+        self.client.post(reverse("retry_email", args=[row.pk]), {"action": "sent_sync"})
+        row.refresh_from_db()
+        self.assertEqual(row.sent_sync_status, "failed")
 
     def test_sent_retry_rejects_missing_mime_and_expired_sensitive_mail(self):
         row = self.outgoing(status="sent", sent_sync_status="failed")
@@ -135,7 +151,8 @@ class MailDashboardTests(TestCase):
         self.assertContains(response, "Confirm that you checked delivery")
 
         response = self.client.post(
-            reverse("retry_email", args=[row.pk]), {"confirm": "yes"},
+            reverse("retry_email", args=[row.pk]),
+            {"confirm": "yes"},
         )
         row.refresh_from_db()
         self.assertEqual(response.status_code, 302)

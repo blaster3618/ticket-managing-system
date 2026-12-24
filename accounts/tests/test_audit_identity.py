@@ -62,7 +62,9 @@ class IdentityAuditTests(TestCase):
         company.save()
         event = ActivityLog.objects.first()
         self.assertEqual(event.action, 'company_updated')
-        self.assertEqual(event.details, {'before': {'name': 'Before'}, 'after': {'name': 'After'}, 'photo_changed': True})
+        self.assertEqual(
+            event.details, {'before': {'name': 'Before'}, 'after': {'name': 'After'}, 'photo_changed': True}
+        )
         company.delete()
         event = ActivityLog.objects.first()
         self.assertEqual(event.action, 'company_deleted')
@@ -74,13 +76,16 @@ class IdentityAuditTests(TestCase):
         ActivityLog.objects.all().delete()
         self.user.groups.add(group)
         event = ActivityLog.objects.get()
-        self.assertEqual(event.details, {'relation': 'groups', 'operation': 'add',
-                                        'items': [{'id': group.pk, 'name': group.name}]})
+        self.assertEqual(
+            event.details, {'relation': 'groups', 'operation': 'add', 'items': [{'id': group.pk, 'name': group.name}]}
+        )
         group.user_set.clear()
         event = ActivityLog.objects.first()
         self.assertEqual((event.target_type, event.target_id), ('group', str(group.pk)))
-        self.assertEqual(event.details, {'relation': 'user_set', 'operation': 'clear',
-                                        'items': [{'id': self.user.pk, 'name': self.user.username}]})
+        self.assertEqual(
+            event.details,
+            {'relation': 'user_set', 'operation': 'clear', 'items': [{'id': self.user.pk, 'name': self.user.username}]},
+        )
         self.user.user_permissions.add(permission)
         permission.user_set.remove(self.user)
         event = ActivityLog.objects.first()
@@ -92,14 +97,17 @@ class IdentityAuditTests(TestCase):
         group = Group.objects.create(name='Before group')
         group.name = 'After group'
         group.save(update_fields=['name'])
-        self.assertEqual(ActivityLog.objects.first().details,
-                         {'before': {'name': 'Before group'}, 'after': {'name': 'After group'}})
+        self.assertEqual(
+            ActivityLog.objects.first().details, {'before': {'name': 'Before group'}, 'after': {'name': 'After group'}}
+        )
         permission = Permission.objects.get(content_type__app_label='tickets', codename='export_reports')
         permission.group_set.add(group)
         permission.group_set.clear()
         event = ActivityLog.objects.first()
-        self.assertEqual(event.details, {'relation': 'group_set', 'operation': 'clear',
-                                        'items': [{'id': group.pk, 'name': group.name}]})
+        self.assertEqual(
+            event.details,
+            {'relation': 'group_set', 'operation': 'clear', 'items': [{'id': group.pk, 'name': group.name}]},
+        )
         group_id = group.pk
         group.delete()
         event = ActivityLog.objects.first()
@@ -125,8 +133,11 @@ class IdentityAuditTests(TestCase):
         request.audit_logout_reason = 'session_expired'
         user_logged_out.send(sender=User, request=request, user=self.user)
         self.assertEqual(ActivityLog.objects.first().action, 'session_expired')
-        user_login_failed.send(sender=User, request=request,
-                               credentials={'username': 'sensitive-name', 'password': 'secret', 'token': 'private-token'})
+        user_login_failed.send(
+            sender=User,
+            request=request,
+            credentials={'username': 'sensitive-name', 'password': 'secret', 'token': 'private-token'},
+        )
         event = ActivityLog.objects.first()
         self.assertEqual((event.action, event.outcome), ('sign_in_failed', 'failure'))
         self.assertIsNone(event.actor)

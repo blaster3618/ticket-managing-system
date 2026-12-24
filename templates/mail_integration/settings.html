@@ -28,7 +28,9 @@
   <p class="muted">{{ delivery_counts.pending }} pending · {{ delivery_counts.sending }} sending · {{ delivery_counts.sent }} sent · {{ delivery_counts.failed }} failed · {{ delivery_counts.uncertain }} uncertain · {{ delivery_counts.cancelled }} cancelled</p>
 </section>
 <section class="card">
-  <h2>Sent-folder synchronization</h2><p class="muted">Sent messages are copied with their original MIME bytes. Retrying this operation does not resend the email.</p><p class="muted">{{ sent_sync_counts.pending|default:0 }} pending · {{ sent_sync_counts.syncing|default:0 }} syncing · {{ sent_sync_counts.synced|default:0 }} synced · {{ sent_sync_counts.failed|default:0 }} failed · {{ sent_sync_counts.expired|default:0 }} expired</p>
+  <h2>Sent-folder synchronization</h2>
+  <p class="muted">The portal skips welcome emails containing temporary passwords. Retrying a Sent copy does not resend the email.</p>
+  <p class="muted">{{ sent_sync_counts.pending|default:0 }} pending · {{ sent_sync_counts.syncing|default:0 }} syncing · {{ sent_sync_counts.synced|default:0 }} synced · {{ sent_sync_counts.failed|default:0 }} failed · {{ sent_sync_counts.expired|default:0 }} expired</p>
   {% for mail in sent_sync_failures %}<div class="component-row"><div><strong>{{ mail.subject }}</strong><p class="muted">{{ mail.recipient }} · {{ mail.sent_sync_status|capfirst }} · {{ mail.sent_sync_attempts }} attempts</p>{% if mail.sent_sync_error %}<p>{{ mail.sent_sync_error }}</p>{% endif %}<form method="post" action="{% url 'retry_email' mail.pk %}">{% csrf_token %}<input type="hidden" name="action" value="sent_sync"><button class="secondary">Retry Sent-folder sync</button></form></div></div>{% empty %}<p>No failed Sent-folder synchronizations.</p>{% endfor %}
 </section>
 <section class="card">

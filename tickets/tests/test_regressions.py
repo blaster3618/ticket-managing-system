@@ -20,12 +20,24 @@ from ..workflow import add_message, close_duplicate, create_ticket, delete_choic
 class CaseRegressionTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.support = User.objects.create_user('regression-support', is_superuser=True,
-                                               must_change_password=False)
-        cls.customer = User.objects.create_user('regression-customer', first_name='Customer',
-            company=Company.objects.create(name='Regression customer'), must_change_password=False)
-        cls.ticket = create_ticket(cls.support, cls.customer, 'Regression case',
-            Component.objects.filter(active=True).first(), 'Problem', '', '', None, 'normal')
+        cls.support = User.objects.create_user('regression-support', is_superuser=True, must_change_password=False)
+        cls.customer = User.objects.create_user(
+            'regression-customer',
+            first_name='Customer',
+            company=Company.objects.create(name='Regression customer'),
+            must_change_password=False,
+        )
+        cls.ticket = create_ticket(
+            cls.support,
+            cls.customer,
+            'Regression case',
+            Component.objects.filter(active=True).first(),
+            'Problem',
+            '',
+            '',
+            None,
+            'normal',
+        )
 
     def setUp(self):
         self.client.force_login(self.support)
@@ -36,8 +48,9 @@ class CaseRegressionTests(TestCase):
         self.addCleanup(settings.disable)
 
     def upload(self, data=b'Example', message_id=None):
-        return upload_attachment(self.support, self.ticket.pk, message_id,
-            SimpleUploadedFile('example.txt', data, content_type='text/plain'))
+        return upload_attachment(
+            self.support, self.ticket.pk, message_id, SimpleUploadedFile('example.txt', data, content_type='text/plain')
+        )
 
     def set_upload_policy(self, **values):
         self.ticket.upload_policy_override = values
@@ -46,10 +59,16 @@ class CaseRegressionTests(TestCase):
     def test_separate_case_upload_batches_do_not_share_a_file_count(self):
         self.set_upload_policy(max_files=1)
         for index in range(2):
-            response = self.client.post(reverse('message_create', args=[self.ticket.pk]),
-                {'body': f'Batch {index}', 'visibility': 'public', 'next_status': 'pending_customer',
-                 'files': SimpleUploadedFile(f'file-{index}.txt', b'Example', content_type='text/plain')},
-                HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+            response = self.client.post(
+                reverse('message_create', args=[self.ticket.pk]),
+                {
+                    'body': f'Batch {index}',
+                    'visibility': 'public',
+                    'next_status': 'pending_customer',
+                    'files': SimpleUploadedFile(f'file-{index}.txt', b'Example', content_type='text/plain'),
+                },
+                HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+            )
             self.assertEqual(response.json()['failed_indexes'], [])
         self.assertEqual(self.ticket.attachments.filter(scan_status='approved').count(), 2)
 
@@ -60,10 +79,16 @@ class CaseRegressionTests(TestCase):
         ]:
             with self.subTest(policy=policy):
                 self.set_upload_policy(**policy)
-                response = self.client.post(reverse('message_create', args=[self.ticket.pk]),
-                    {'body': 'Batch upload', 'visibility': 'public', 'next_status': 'pending_customer',
-                     'files': [SimpleUploadedFile('example.txt', data, content_type='text/plain') for data in files]},
-                    HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+                response = self.client.post(
+                    reverse('message_create', args=[self.ticket.pk]),
+                    {
+                        'body': 'Batch upload',
+                        'visibility': 'public',
+                        'next_status': 'pending_customer',
+                        'files': [SimpleUploadedFile('example.txt', data, content_type='text/plain') for data in files],
+                    },
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                )
                 self.assertEqual(response.json()['failed_indexes'], [0, 1])
                 self.assertFalse(self.ticket.attachments.exists())
 
@@ -127,8 +152,9 @@ class CaseRegressionTests(TestCase):
                 self.assertContains(response, reverse(settings_route), status_code=409)
 
     def test_archived_case_cannot_be_closed_as_duplicate(self):
-        original = create_ticket(self.support, self.customer, 'Original case',
-            self.ticket.component, 'Problem', '', '', None, 'normal')
+        original = create_ticket(
+            self.support, self.customer, 'Original case', self.ticket.component, 'Problem', '', '', None, 'normal'
+        )
         Ticket.objects.filter(pk=self.ticket.pk).update(archived_at=timezone.now())
         message_count, event_count = self.ticket.messages.count(), self.ticket.events.count()
         with self.assertRaises(ValidationError):
@@ -145,15 +171,20 @@ class CaseRegressionTests(TestCase):
 
     def expire_solution(self):
         CasePolicy.objects.update_or_create(pk=1, defaults={'solution_timeout_hours': 1})
-        Ticket.objects.filter(pk=self.ticket.pk).update(status=Ticket.Status.SOLUTION_GIVEN,
-            solution_expires_at=timezone.now() - timedelta(seconds=1))
+        Ticket.objects.filter(pk=self.ticket.pk).update(
+            status=Ticket.Status.SOLUTION_GIVEN, solution_expires_at=timezone.now() - timedelta(seconds=1)
+        )
 
     def run_deadline_worker(self):
         # SQLite has no advisory locks; retain the real worker and database mutations.
         if connection.vendor == 'sqlite':
             connection.ensure_connection()
-            for name in ['pg_try_advisory_lock', 'pg_advisory_unlock',
-                         'pg_try_advisory_lock_shared', 'pg_advisory_unlock_shared']:
+            for name in [
+                'pg_try_advisory_lock',
+                'pg_advisory_unlock',
+                'pg_try_advisory_lock_shared',
+                'pg_advisory_unlock_shared',
+            ]:
                 connection.connection.create_function(name, 1, lambda key: True)
         # A worker process owns its connection; this test owns an outer transaction.
         with patch('mail_integration.management.commands.process_mail.close_old_connections'):
@@ -171,10 +202,16 @@ class CaseRegressionTests(TestCase):
 
     def test_deadline_worker_closes_expired_case_without_a_page_visit(self):
         self.expire_solution()
-        with patch('mail_integration.management.commands.process_mail.poll_inboxes',
-                   side_effect=AssertionError('Deadline worker must not read email')), \
-             patch('mail_integration.management.commands.process_mail.process_outbox',
-                   side_effect=AssertionError('Deadline worker must not send email')):
+        with (
+            patch(
+                'mail_integration.management.commands.process_mail.poll_inboxes',
+                side_effect=AssertionError('Deadline worker must not read email'),
+            ),
+            patch(
+                'mail_integration.management.commands.process_mail.process_outbox',
+                side_effect=AssertionError('Deadline worker must not send email'),
+            ),
+        ):
             self.run_deadline_worker()
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.status, Ticket.Status.CLOSED_WITHOUT_RESPONSE)

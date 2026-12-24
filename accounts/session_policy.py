@@ -33,8 +33,9 @@ def session_policy_settings(request):
             before = {'idle_timeout_hours': policy.idle_timeout_hours}
             policy.idle_timeout_hours = form.cleaned_data['idle_timeout_hours']
             policy.save(update_fields=['idle_timeout_hours'])
-            ConfigurationEvent.objects.create(actor=request.user, before=before,
-                after={'idle_timeout_hours': policy.idle_timeout_hours})
+            ConfigurationEvent.objects.create(
+                actor=request.user, before=before, after={'idle_timeout_hours': policy.idle_timeout_hours}
+            )
         messages.success(request, 'Inactivity timeout saved.')
         return redirect('session_policy_settings')
     return render(request, 'accounts/session_policy.html', {'form': form})

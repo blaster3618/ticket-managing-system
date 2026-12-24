@@ -19,23 +19,42 @@ from .models import ActivityLog
 
 
 FIELD_LABELS = {
-    'component_id': 'Functional module ID', 'component_name': 'Functional module',
-    'staff_priority_override': 'Support priority', 'requester_priority': 'Customer priority',
-    'owner_name': 'Owner', 'requester_name': 'Requester', 'company_name': 'Group name',
-    'company_id': 'Group ID', 'company': 'Group', 'entity_name': 'Company name',
-    'entity_id': 'Company ID', 'entity': 'Company',
-    'companies': 'Groups', 'group': 'Role group', 'groups': 'Role groups',
-    'original_id': 'Original case', 'idle_timeout_hours': 'Session timeout (hours)',
+    'component_id': 'Functional module ID',
+    'component_name': 'Functional module',
+    'staff_priority_override': 'Support priority',
+    'requester_priority': 'Customer priority',
+    'owner_name': 'Owner',
+    'requester_name': 'Requester',
+    'company_name': 'Group name',
+    'company_id': 'Group ID',
+    'company': 'Group',
+    'entity_name': 'Company name',
+    'entity_id': 'Company ID',
+    'entity': 'Company',
+    'companies': 'Groups',
+    'group': 'Role group',
+    'groups': 'Role groups',
+    'original_id': 'Original case',
+    'idle_timeout_hours': 'Session timeout (hours)',
     'solution_timeout_hours': 'Solution response period (hours)',
-    'max_file_mb': 'File size limit (MB)', 'max_batch_mb': 'Upload size limit (MB)',
-    'max_case_mb': 'Case storage limit (MB)', 'max_files': 'Files per upload',
-    'uses_defaults': 'Use administrator defaults', 'visibility': 'Audience',
-    'row_count': 'Rows exported', 'case_count': 'Cases exported',
-    'is_superuser': 'Administrator', 'is_staff': 'Administration access',
-    'is_active': 'Account active', 'must_change_password': 'Password change required',
-    'user_permissions': 'Account permissions', 'user_set': 'Users',
-    'group_set': 'Role groups', 'status_code': 'Response code',
-    'functional_module': 'Functional module', 'system_configuration': 'System configuration',
+    'max_file_mb': 'File size limit (MB)',
+    'max_batch_mb': 'Upload size limit (MB)',
+    'max_case_mb': 'Case storage limit (MB)',
+    'max_files': 'Files per upload',
+    'uses_defaults': 'Use administrator defaults',
+    'visibility': 'Audience',
+    'row_count': 'Rows exported',
+    'case_count': 'Cases exported',
+    'is_superuser': 'Administrator',
+    'is_staff': 'Administration access',
+    'is_active': 'Account active',
+    'must_change_password': 'Password change required',
+    'user_permissions': 'Account permissions',
+    'user_set': 'Users',
+    'group_set': 'Role groups',
+    'status_code': 'Response code',
+    'functional_module': 'Functional module',
+    'system_configuration': 'System configuration',
 }
 
 
@@ -66,14 +85,19 @@ def detail_value(key, value):
 class ActivityFilterForm(forms.Form):
     date_from = forms.DateField(label='From date', required=False, widget=forms.DateInput(attrs={'type': 'date'}))
     date_to = forms.DateField(label='To date', required=False, widget=forms.DateInput(attrs={'type': 'date'}))
-    actor = forms.CharField(label='User', required=False, max_length=150, widget=forms.TextInput(attrs={'placeholder': 'Search user name'}))
+    actor = forms.CharField(
+        label='User', required=False, max_length=150, widget=forms.TextInput(attrs={'placeholder': 'Search user name'})
+    )
     action = forms.ChoiceField(required=False)
-    case_id = forms.CharField(label='Case', required=False, max_length=24,
-        widget=forms.TextInput(attrs={'placeholder': 'TKT-00017 or 17'}))
+    case_id = forms.CharField(
+        label='Case', required=False, max_length=24, widget=forms.TextInput(attrs={'placeholder': 'TKT-00017 or 17'})
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['action'].choices = [('', 'All actions')] + sorted(ActivityLog.ACTION_LABELS.items(), key=lambda item: item[1])
+        self.fields['action'].choices = [('', 'All actions')] + sorted(
+            ActivityLog.ACTION_LABELS.items(), key=lambda item: item[1]
+        )
 
     def clean_case_id(self):
         value = self.cleaned_data['case_id']
@@ -99,7 +123,13 @@ def filtered_activity(request):
     if not form.is_valid():
         return form, records.none()
     filters = form.cleaned_data
-    for field, lookup in [('date_from', 'created_at__date__gte'), ('date_to', 'created_at__date__lte'), ('actor', 'actor_name__icontains'), ('action', 'action'), ('case_id', 'ticket_id')]:
+    for field, lookup in [
+        ('date_from', 'created_at__date__gte'),
+        ('date_to', 'created_at__date__lte'),
+        ('actor', 'actor_name__icontains'),
+        ('action', 'action'),
+        ('case_id', 'ticket_id'),
+    ]:
         if filters[field]:
             records = records.filter(**{lookup: filters[field]})
     return form, records
@@ -115,8 +145,15 @@ def activity_log(request):
         before, after = event.details.get('before', {}), event.details.get('after', {})
         event.detail_changes = []
         if isinstance(before, dict) and isinstance(after, dict):
-            event.detail_changes = [(field_label(key), detail_value(key, before.get(key)), detail_value(key, after.get(key))) for key in dict.fromkeys([*before, *after])]
-        event.detail_metadata = [(field_label(key), detail_value(key, value)) for key, value in event.details.items() if key not in {'before', 'after'} or not isinstance(value, dict)]
+            event.detail_changes = [
+                (field_label(key), detail_value(key, before.get(key)), detail_value(key, after.get(key)))
+                for key in dict.fromkeys([*before, *after])
+            ]
+        event.detail_metadata = [
+            (field_label(key), detail_value(key, value))
+            for key, value in event.details.items()
+            if key not in {'before', 'after'} or not isinstance(value, dict)
+        ]
         event.case_reference = f'TKT-{event.ticket_id:05d}' if event.ticket_id else ''
         event.record_label = event.case_reference if event.target_type == 'case' else field_label(event.target_type)
         if event.target_id and event.target_type != 'case':
@@ -124,7 +161,16 @@ def activity_log(request):
         event.outcome_label = 'Failed' if event.outcome in {'failed', 'failure'} else event.outcome.capitalize()
     query = request.GET.copy()
     query.pop('page', None)
-    return render(request, 'accounts/activity_log.html', {'form': form, 'page_obj': page, 'filter_query': query.urlencode(), 'activity_timezone': timezone.get_current_timezone_name()})
+    return render(
+        request,
+        'accounts/activity_log.html',
+        {
+            'form': form,
+            'page_obj': page,
+            'filter_query': query.urlencode(),
+            'activity_timezone': timezone.get_current_timezone_name(),
+        },
+    )
 
 
 @never_cache
@@ -142,9 +188,26 @@ def activity_export(request):
 
     def rows():
         writer = csv.writer(Echo(), quoting=csv.QUOTE_ALL)
-        yield '\ufeff' + writer.writerow(['id', 'time_utc', 'user', 'action', 'record_type', 'record_id', 'case_id', 'result', 'details'])
+        yield '\ufeff' + writer.writerow(
+            ['id', 'time_utc', 'user', 'action', 'record_type', 'record_id', 'case_id', 'result', 'details']
+        )
         for event in records.iterator(chunk_size=1000):
-            yield writer.writerow([safe_cell(value) for value in [event.pk, event.created_at, event.actor_name, event.action_label, event.target_type, event.target_id, event.ticket_id, event.outcome, event.details]])
+            yield writer.writerow(
+                [
+                    safe_cell(value)
+                    for value in [
+                        event.pk,
+                        event.created_at,
+                        event.actor_name,
+                        event.action_label,
+                        event.target_type,
+                        event.target_id,
+                        event.ticket_id,
+                        event.outcome,
+                        event.details,
+                    ]
+                ]
+            )
 
     response = StreamingHttpResponse(rows(), content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = 'attachment; filename="activity-log.csv"'

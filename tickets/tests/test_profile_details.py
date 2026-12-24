@@ -12,27 +12,55 @@ from ..workflow import create_ticket
 class TicketProfileDetailsTests(TestCase):
     def test_admin_company_rename_updates_table_search_sort_and_current_profile(self):
         company = Company.objects.create(name='Alpha original')
-        customer = User.objects.create_user('company-owner', first_name='Company owner',
-            company=company, email='owner@example.com', must_change_password=False)
-        admin = User.objects.create_superuser('company-admin', email='admin@example.com',
-            password='admin-secret', must_change_password=False)
-        ticket = Ticket.objects.create(requester=customer, created_by=customer, company=company,
-            entity=company.entities.get(is_parent=True), company_name_at_submission='Alpha original', subject='Company rename case',
-            scenario='Problem', requester_priority='normal')
+        customer = User.objects.create_user(
+            'company-owner',
+            first_name='Company owner',
+            company=company,
+            email='owner@example.com',
+            must_change_password=False,
+        )
+        admin = User.objects.create_superuser(
+            'company-admin', email='admin@example.com', password='admin-secret', must_change_password=False
+        )
+        ticket = Ticket.objects.create(
+            requester=customer,
+            created_by=customer,
+            company=company,
+            entity=company.entities.get(is_parent=True),
+            company_name_at_submission='Alpha original',
+            subject='Company rename case',
+            scenario='Problem',
+            requester_priority='normal',
+        )
         middle = Company.objects.create(name="Middle company")
-        other = Ticket.objects.create(requester=customer, created_by=customer,
-            company=middle, entity=middle.entities.get(is_parent=True), company_name_at_submission='Middle company',
-            subject='Other case', scenario='Problem', requester_priority='normal')
+        other = Ticket.objects.create(
+            requester=customer,
+            created_by=customer,
+            company=middle,
+            entity=middle.entities.get(is_parent=True),
+            company_name_at_submission='Middle company',
+            subject='Other case',
+            scenario='Problem',
+            requester_priority='normal',
+        )
         self.client.force_login(admin)
-        response = self.client.post(reverse('admin:accounts_company_change', args=[company.pk]),
-            {'name':'Zulu renamed', '_save':'Save', 'entities-TOTAL_FORMS':'0', 'entities-INITIAL_FORMS':'0', 'entities-MIN_NUM_FORMS':'0', 'entities-MAX_NUM_FORMS':'1000'})
+        response = self.client.post(
+            reverse('admin:accounts_company_change', args=[company.pk]),
+            {
+                'name': 'Zulu renamed',
+                '_save': 'Save',
+                'entities-TOTAL_FORMS': '0',
+                'entities-INITIAL_FORMS': '0',
+                'entities-MIN_NUM_FORMS': '0',
+                'entities-MAX_NUM_FORMS': '1000',
+            },
+        )
         self.assertEqual(response.status_code, 302)
         response = self.client.get(reverse('home'))
-        self.assertContains(response,
-            '<td class="case-company" data-label="Group">Zulu renamed</td>', html=True)
-        response = self.client.get(reverse('home'), {'q':'Zulu renamed'})
+        self.assertContains(response, '<td class="case-company" data-label="Group">Zulu renamed</td>', html=True)
+        response = self.client.get(reverse('home'), {'q': 'Zulu renamed'})
         self.assertEqual([row.pk for row in response.context['page_obj']], [ticket.pk])
-        response = self.client.get(reverse('home'), {'sort':'company'})
+        response = self.client.get(reverse('home'), {'sort': 'company'})
         self.assertEqual([row.pk for row in response.context['page_obj']], [other.pk, ticket.pk])
         response = self.client.get(reverse('ticket_detail', args=[ticket.pk]))
         self.assertContains(response, '<dt>Group</dt><dd>Zulu renamed</dd>', html=True)
@@ -41,6 +69,7 @@ class TicketProfileDetailsTests(TestCase):
         customer.company = other.company
         customer.save(update_fields=['company'])
         from django.db.models import ProtectedError
+
         with self.assertRaises(ProtectedError):
             company.delete()
 
@@ -52,9 +81,19 @@ class TicketProfileDetailsTests(TestCase):
             {'email': 'case@example.com', 'additional_emails': ['copy@example.com']},
         ]
         group = Company.objects.create(name="Contact group")
-        tickets = [Ticket.objects.create(company=group, entity=group.entities.get(is_parent=True), requester=customer, created_by=customer,
-            subject='Saved recipients', scenario='Problem', requester_priority='normal',
-            contact_details=details) for details in contacts]
+        tickets = [
+            Ticket.objects.create(
+                company=group,
+                entity=group.entities.get(is_parent=True),
+                requester=customer,
+                created_by=customer,
+                subject='Saved recipients',
+                scenario='Problem',
+                requester_priority='normal',
+                contact_details=details,
+            )
+            for details in contacts
+        ]
         customer.email = 'changed@example.com'
         customer.save(update_fields=['email'])
         for ticket, original, expected in zip(tickets, contacts, ['original@example.com', '', 'case@example.com']):
@@ -68,23 +107,44 @@ class TicketProfileDetailsTests(TestCase):
 
     def test_profile_changes_show_current_owner_without_changing_case_contacts(self):
         customer = User.objects.create_user(
-            'profile-owner', first_name='Original', last_name='Owner',
-            email='account@example.com', phone='11111', position='Original role',
-            department='Original department', must_change_password=False,
+            'profile-owner',
+            first_name='Original',
+            last_name='Owner',
+            email='account@example.com',
+            phone='11111',
+            position='Original role',
+            department='Original department',
+            must_change_password=False,
             company=Company.objects.create(name='Profile customer'),
         )
         ticket = create_ticket(
-            customer, customer, 'Profile contact case',
-            Component.objects.filter(active=True).first(), 'Problem', '', '', None, 'normal',
-            requester_name='Case contact', email='case@example.com',
-            additional_emails=['copy@example.com'], phone='22222',
-            position='Case role', department='Case department',
+            customer,
+            customer,
+            'Profile contact case',
+            Component.objects.filter(active=True).first(),
+            'Problem',
+            '',
+            '',
+            None,
+            'normal',
+            requester_name='Case contact',
+            email='case@example.com',
+            additional_emails=['copy@example.com'],
+            phone='22222',
+            position='Case role',
+            department='Case department',
         )
         original_contacts = deepcopy(ticket.contact_details)
         self.client.force_login(customer)
         data = {field: getattr(customer, field) for field in ProfileForm.Meta.fields}
-        data.update(username=customer.username, first_name='Updated', last_name='Person',
-                    phone='33333', position='Updated role', department='Updated department')
+        data.update(
+            username=customer.username,
+            first_name='Updated',
+            last_name='Person',
+            phone='33333',
+            position='Updated role',
+            department='Updated department',
+        )
         response = self.client.post(reverse('profile_settings'), data)
         self.assertRedirects(response, reverse('profile_settings'))
 

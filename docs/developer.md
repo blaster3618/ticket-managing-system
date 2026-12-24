@@ -36,7 +36,18 @@ python -m unittest discover -s scripts/tests
 python -m unittest config.tests.test_pilot
 ```
 
-The Django test settings use in-memory SQLite, fast password hashing and disabled email. PostgreSQL-specific tests are skipped. Runtime checks also skip platform-specific tests on other operating systems. With Node.js and Docker Compose installed, run the browser-script tests and validate Compose.
+By default the Django tests use in-memory SQLite, fast password hashing and disabled email. SQLite skips the PostgreSQL tests. [Portal checks](../.github/workflows/checks.yml) runs the suite on both databases for pushes and pull requests, plus runtime and launcher checks on Linux and Windows. The workflow uses disposable test credentials and has read-only repository access.
+
+Run the same formatter locally. The project limits Python lines to 120 characters and excludes generated migration history. Wrap any long strings and comments that the formatter leaves intact.
+
+```sh
+python -m pip install ruff==0.15.7
+ruff format .
+ruff format --check .
+ruff check --select E501 .
+```
+
+With Node.js and Docker Compose installed, run the browser-script tests and validate Compose.
 
 ```sh
 node --test scripts/tests/attachments.test.cjs scripts/tests/session-idle.test.cjs scripts/tests/sidebar.test.cjs
@@ -64,17 +75,18 @@ Use an isolated PostgreSQL server with a development role that can create test d
 | --- | --- |
 | `PGHOST`, `PGPORT` | Development host and port, for example `127.0.0.1` and `5432` |
 | `PGDATABASE`, `PGUSER`, `PGPASSWORD` | Development database, role and private password |
-| `DJANGO_SECRET_KEY` | A fresh random development secret |
+| `PORTAL_TEST_POSTGRES` | `1` to run the isolated test settings against PostgreSQL |
+| `DJANGO_SECRET_KEY` | A fresh random development secret for browser work |
 | `PRIVATE_ATTACHMENT_ROOT` | An empty private directory dedicated to this checkout |
 | `PORTAL_MAIL_ENABLED` | `0`. Use a clean checkout without saved mail settings. |
 
 Verify that `test_tickets_dev` is unused. Django creates and removes the test database. Stop and investigate if asked to delete an existing database.
 
 ```sh
-python manage.py test accounts tickets mail_integration --settings=config.pilot
+python manage.py test accounts tickets mail_integration --settings=config.test_settings
 ```
 
-For local browser work, point the shell at the empty development database and set `DJANGO_DEBUG=1`. Use `config.settings` with this loopback-only server.
+Unset `PORTAL_TEST_POSTGRES` to return to SQLite. For local browser work, point the shell at the empty development database and set `DJANGO_DEBUG=1`. Use `config.settings` with this loopback-only server.
 
 ```sh
 python manage.py migrate --settings=config.settings

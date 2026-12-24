@@ -21,11 +21,15 @@ class IdleSessionTests(TestCase):
         self.assertEqual(response.status_code, 204)
         self.assertEqual(settings.SESSION_COOKIE_AGE, 36000)
         self.assertEqual(int(response.cookies[settings.SESSION_COOKIE_NAME]['max-age']), 36000)
-        self.assertAlmostEqual((Session.objects.get(session_key=key).expire_date - timezone.now()).total_seconds(), 36000, delta=5)
+        self.assertAlmostEqual(
+            (Session.objects.get(session_key=key).expire_date - timezone.now()).total_seconds(), 36000, delta=5
+        )
         self.assertIn('no-store', response['Cache-Control'])
 
     def test_expired_session_cannot_be_revived_by_activity(self):
-        Session.objects.filter(session_key=self.client.session.session_key).update(expire_date=timezone.now() - timedelta(seconds=1))
+        Session.objects.filter(session_key=self.client.session.session_key).update(
+            expire_date=timezone.now() - timedelta(seconds=1)
+        )
         self.assertEqual(self.client.get(reverse('session_activity')).status_code, 401)
         response = self.client.get(reverse('home'))
         self.assertEqual(response.status_code, 302)
@@ -54,6 +58,7 @@ class SessionPolicySettingsTests(TestCase):
 
     def test_admin_can_save_timeout_and_change_is_audited(self):
         from tickets.models import ConfigurationEvent
+
         response = self.client.post(reverse('session_policy_settings'), {'idle_timeout_hours': 4})
         self.assertRedirects(response, reverse('session_policy_settings'))
         self.assertEqual(SessionPolicy.objects.get(pk=1).idle_timeout_hours, 4)
@@ -68,6 +73,7 @@ class SessionPolicySettingsTests(TestCase):
 
     def test_admin_can_restore_default_despite_invalid_input(self):
         from tickets.models import ConfigurationEvent
+
         SessionPolicy.objects.create(pk=1, idle_timeout_hours=4)
         response = self.client.post(reverse('session_policy_settings'), {'action': 'reset', 'idle_timeout_hours': ''})
         self.assertRedirects(response, reverse('session_policy_settings'))
@@ -79,12 +85,15 @@ class SessionPolicySettingsTests(TestCase):
 
     def test_support_and_customers_cannot_change_policy(self):
         from django.contrib.auth.models import Group
+
         for support in [False, True]:
             user = User.objects.create_user(f'timeout-user-{support}', must_change_password=False)
             if support:
                 user.groups.add(Group.objects.get_or_create(name='Support')[0])
             self.client.force_login(user)
             self.assertEqual(self.client.get(reverse('session_policy_settings')).status_code, 403)
-            self.assertEqual(self.client.post(reverse('session_policy_settings'), {'idle_timeout_hours': 4}).status_code, 403)
+            self.assertEqual(
+                self.client.post(reverse('session_policy_settings'), {'idle_timeout_hours': 4}).status_code, 403
+            )
             self.assertEqual(self.client.post(reverse('session_policy_settings'), {'action': 'reset'}).status_code, 403)
         self.assertFalse(SessionPolicy.objects.exists())

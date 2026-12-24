@@ -46,7 +46,7 @@ The running worker checks the queue about every 30 seconds. **Sent** indicates a
 
 1. In **Accounts → Users → Add user**, fill in **Username**, **First name**, **Group** and **Email**. Confirm the address with the intended user.
 2. Expand **Account role**. Choose **Customer** for a requester, **Staff** for the support team or **Admin** for a trusted administrator. Save.
-3. The generated password appears once. When email is enabled the portal queues login details to that account's email. If email is unavailable, share the temporary password securely. At first sign-in the user must set a new password of at least eight characters.
+3. The generated password appears once. When email is enabled, the portal queues login details for the new user and skips the Sent-folder copy. If email is unavailable, share the temporary password securely. At first sign-in, the user enters the temporary password again and sets a new password of at least eight characters.
 4. Use **Settings → Customer groups** to move a customer. Select the customer and **Assigned group**, then **Save assigned group**. Only administrators can do this. It changes the available companies and group summaries. Previous cases keep their group, company and requester.
 5. When someone leaves, clear **Active** on their account. Check **Unassigned** for work that needs a new owner.
 

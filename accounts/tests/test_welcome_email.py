@@ -8,21 +8,33 @@ from mail_integration.services import process_outbox
 from ..models import Company, User
 
 
-@override_settings(PORTAL_MAIL_ENABLED=True, MAIL_FROM='support@example.com',
-                   MAIL_SMTP_HOST='smtp.example.com', PORTAL_BASE_URL='https://support.example.com')
+@override_settings(
+    PORTAL_MAIL_ENABLED=True,
+    MAIL_FROM='support@example.com',
+    MAIL_SMTP_HOST='smtp.example.com',
+    PORTAL_BASE_URL='https://support.example.com',
+)
 class WelcomeEmailTests(TestCase):
     def setUp(self):
-        self.admin = User.objects.create_superuser('welcome-admin', email='admin@example.com',
-                                                 password='admin-password', must_change_password=False)
+        self.admin = User.objects.create_superuser(
+            'welcome-admin', email='admin@example.com', password='admin-password', must_change_password=False
+        )
         self.company = Company.objects.create(name='Welcome customer')
         self.client.force_login(self.admin)
 
     def create_account(self):
-        response = self.client.post(reverse('admin:accounts_user_add'), {
-            'username': 'new-customer', 'first_name': 'New', 'last_name': 'Customer',
-            'email': 'customer@example.com', 'company': self.company.pk, 'role': 'customer',
-            '_save': 'Save',
-        })
+        response = self.client.post(
+            reverse('admin:accounts_user_add'),
+            {
+                'username': 'new-customer',
+                'first_name': 'New',
+                'last_name': 'Customer',
+                'email': 'customer@example.com',
+                'company': self.company.pk,
+                'role': 'customer',
+                '_save': 'Save',
+            },
+        )
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'admin/accounts/initial_password.html')
         user = User.objects.get(username='new-customer')
@@ -37,8 +49,7 @@ class WelcomeEmailTests(TestCase):
         self.assertContains(response, 'customer@example.com')
         self.assertContains(response, 'automatic delivery')
         self.assertIn('no-store', response['Cache-Control'])
-        self.assertEqual((row.user_id, row.recipient, row.cc, row.status),
-                         (user.pk, user.email, [], 'pending'))
+        self.assertEqual((row.user_id, row.recipient, row.cc, row.status), (user.pk, user.email, [], 'pending'))
         self.assertIn(f'Username: {user.username}', row.body)
         self.assertIn(f'Temporary password: {password}', row.body)
 
@@ -55,8 +66,8 @@ class WelcomeEmailTests(TestCase):
         send.assert_called_once()
         row.refresh_from_db()
         user.refresh_from_db()
-        self.assertEqual((row.status, row.body, row.attempts, row.sent_sync_status), ('sent', '', 1, 'pending'))
-        self.assertEqual(bytes(row.raw_mime), b'Welcome MIME')
+        self.assertEqual((row.status, row.body, row.attempts, row.sent_sync_status), ('sent', '', 1, 'skipped'))
+        self.assertEqual(bytes(row.raw_mime), b'')
         self.assertTrue(user.check_password(password))
 
     @override_settings(PORTAL_MAIL_ENABLED=False)

@@ -19,23 +19,36 @@ class CustomerGroupAssignmentTests(TestCase):
         cls.entity = Entity.objects.create(company=cls.company, name="Original office")
         cls.support_group = Group.objects.get_or_create(name="Support")[0]
         cls.admin = User.objects.create_superuser(
-            "assignment-admin", email="admin@example.com", password="password",
+            "assignment-admin",
+            email="admin@example.com",
+            password="password",
             must_change_password=False,
         )
         cls.customer = User.objects.create_user(
-            "assignment-customer", first_name="Original", last_name="Customer",
-            email="customer@example.com", password="customer-password",
-            company=cls.company, phone="0123456789", must_change_password=False,
+            "assignment-customer",
+            first_name="Original",
+            last_name="Customer",
+            email="customer@example.com",
+            password="customer-password",
+            company=cls.company,
+            phone="0123456789",
+            must_change_password=False,
         )
         cls.support = User.objects.create_user(
-            "assignment-support", company=cls.company, must_change_password=False,
+            "assignment-support",
+            company=cls.company,
+            must_change_password=False,
         )
         cls.support.groups.add(cls.support_group)
         cls.colleague = User.objects.create_user(
-            "assignment-colleague", company=cls.company, must_change_password=False,
+            "assignment-colleague",
+            company=cls.company,
+            must_change_password=False,
         )
         cls.new_colleague = User.objects.create_user(
-            "assignment-new-colleague", company=cls.other_company, must_change_password=False,
+            "assignment-new-colleague",
+            company=cls.other_company,
+            must_change_password=False,
         )
         cls.customer.allowed_companies.add(cls.company)
 
@@ -48,7 +61,9 @@ class CustomerGroupAssignmentTests(TestCase):
 
     def account_updates(self):
         return ActivityLog.objects.filter(
-            action="account_updated", target_type="account", target_id=str(self.customer.pk),
+            action="account_updated",
+            target_type="account",
+            target_id=str(self.customer.pk),
         )
 
     def post_after_validation(self, change, **overrides):
@@ -82,11 +97,19 @@ class CustomerGroupAssignmentTests(TestCase):
         before = User.objects.filter(pk=self.customer.pk).values().get()
         before_groups = set(self.customer.groups.all())
         before_grants = set(self.customer.allowed_companies.all())
-        response = self.client.post(self.url, self.data(
-            username="forged", email="forged@example.com", password="forged-password",
-            role="admin", is_superuser="on", is_staff="on", is_active="",
-            allowed_companies=[self.other_company.pk],
-        ))
+        response = self.client.post(
+            self.url,
+            self.data(
+                username="forged",
+                email="forged@example.com",
+                password="forged-password",
+                role="admin",
+                is_superuser="on",
+                is_staff="on",
+                is_active="",
+                allowed_companies=[self.other_company.pk],
+            ),
+        )
         self.assertRedirects(response, self.url)
         self.customer.refresh_from_db()
         self.assertEqual(
@@ -98,10 +121,13 @@ class CustomerGroupAssignmentTests(TestCase):
         event = self.account_updates().get()
         self.assertEqual(event.actor_id, self.admin.pk)
         self.assertEqual(event.outcome, "success")
-        self.assertEqual(event.details, {
-            "before": {"company_id": self.company.pk},
-            "after": {"company_id": self.other_company.pk},
-        })
+        self.assertEqual(
+            event.details,
+            {
+                "before": {"company_id": self.company.pk},
+                "after": {"company_id": self.other_company.pk},
+            },
+        )
 
     def test_assignment_preserves_case_snapshots_and_own_history_but_switches_summaries(self):
         tickets = []
@@ -110,23 +136,32 @@ class CustomerGroupAssignmentTests(TestCase):
             (self.colleague, self.company, self.entity),
             (self.new_colleague, self.other_company, None),
         ):
-            tickets.append(Ticket.objects.create(
-                requester=requester, created_by=requester, company=company, entity=entity or company.entities.get(is_parent=True),
-                requester_name_at_submission=requester.username,
-                company_name_at_submission=company.name,
-                entity_name_at_submission=entity.name if entity else company.name,
-                subject="Assignment history", scenario="Issue", requester_priority="normal",
-            ))
+            tickets.append(
+                Ticket.objects.create(
+                    requester=requester,
+                    created_by=requester,
+                    company=company,
+                    entity=entity or company.entities.get(is_parent=True),
+                    requester_name_at_submission=requester.username,
+                    company_name_at_submission=company.name,
+                    entity_name_at_submission=entity.name if entity else company.name,
+                    subject="Assignment history",
+                    scenario="Issue",
+                    requester_priority="normal",
+                )
+            )
         own, old_summary, new_summary = tickets
         before = list(Ticket.objects.order_by("pk").values())
         self.assertEqual(
-            set(filtered_tickets(self.customer, {}, organisation_table=True)), {own, old_summary},
+            set(filtered_tickets(self.customer, {}, organisation_table=True)),
+            {own, old_summary},
         )
         self.assertRedirects(self.client.post(self.url, self.data()), self.url)
         self.customer.refresh_from_db()
         self.assertEqual(list(Ticket.objects.order_by("pk").values()), before)
         self.assertEqual(
-            set(filtered_tickets(self.customer, {}, organisation_table=True)), {own, new_summary},
+            set(filtered_tickets(self.customer, {}, organisation_table=True)),
+            {own, new_summary},
         )
         self.assertQuerySetEqual(self.customer.support_companies(), [self.other_company])
         self.client.force_login(self.customer)
@@ -189,6 +224,7 @@ class CustomerGroupAssignmentTests(TestCase):
 
     def test_target_role_is_rechecked_after_validation(self):
         for role in ("staff", "admin"):
+
             def change_role():
                 if role == "staff":
                     self.customer.groups.add(self.support_group)

@@ -1,4 +1,5 @@
 """Regression tests for IMAP UID polling without changing mailbox read state."""
+
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -52,20 +53,33 @@ class FakeIMAP:
 
 
 @override_settings(
-    PORTAL_MAIL_ENABLED=True, MAIL_FROM='support@example.com',
-    MAIL_IMAP_HOST='imap.example.com', MAIL_IMAP_PORT=993,
-    MAIL_IMAP_USER='support@example.com', MAIL_IMAP_PASSWORD='test',
-    MAIL_IMAP_FOLDER='INBOX', MAIL_TRUSTED_AUTHSERV=''
+    PORTAL_MAIL_ENABLED=True,
+    MAIL_FROM='support@example.com',
+    MAIL_IMAP_HOST='imap.example.com',
+    MAIL_IMAP_PORT=993,
+    MAIL_IMAP_USER='support@example.com',
+    MAIL_IMAP_PASSWORD='test',
+    MAIL_IMAP_FOLDER='INBOX',
+    MAIL_TRUSTED_AUTHSERV='',
 )
 class IMAPPollTests(TestCase):
-    @override_settings(MAIL_SUPPORT_IMAP_HOST='imap.example.com', MAIL_SUPPORT_IMAP_PORT=993,
-        MAIL_SUPPORT_IMAP_SECURITY='ssl', MAIL_SUPPORT_IMAP_USER='help@example.com',
-        MAIL_SUPPORT_IMAP_PASSWORD='test', MAIL_SUPPORT_IMAP_OAUTH2_TOKEN='', MAIL_SUPPORT_IMAP_FOLDER='INBOX')
+    @override_settings(
+        MAIL_SUPPORT_IMAP_HOST='imap.example.com',
+        MAIL_SUPPORT_IMAP_PORT=993,
+        MAIL_SUPPORT_IMAP_SECURITY='ssl',
+        MAIL_SUPPORT_IMAP_USER='help@example.com',
+        MAIL_SUPPORT_IMAP_PASSWORD='test',
+        MAIL_SUPPORT_IMAP_OAUTH2_TOKEN='',
+        MAIL_SUPPORT_IMAP_FOLDER='INBOX',
+    )
     def test_primary_and_support_inboxes_have_independent_cursors(self):
         from ..inbound import poll_inboxes
+
         primary, support = FakeIMAP(), FakeIMAP()
+
         def connect(mailbox=None):
             return support if mailbox and mailbox['user'] == 'help@example.com' else primary
+
         with patch('mail_integration.transport.open_inbox', side_effect=connect):
             self.assertEqual(poll_inboxes(), 0)
             primary.messages[2] = b'From: one@example.com\r\nMessage-ID: <one@example.com>\r\n\r\nOne'
@@ -79,7 +93,9 @@ class IMAPPollTests(TestCase):
         with patch('mail_integration.transport.open_inbox', return_value=inbox):
             self.assertEqual(poll_inbox(), 0)
             self.assertTrue(inbox.readonly)
-            inbox.messages[2] = b'From: customer@example.com\r\nMessage-ID: <second@example.com>\r\nSubject: New request\r\n\r\nHello'
+            inbox.messages[2] = (
+                b'From: customer@example.com\r\nMessage-ID: <second@example.com>\r\nSubject: New request\r\n\r\nHello'
+            )
             self.assertEqual(poll_inbox(), 1)
             self.assertEqual(InboundMail.objects.get().subject, 'New request')
             self.assertEqual(poll_inbox(), 0)
@@ -118,8 +134,10 @@ class IMAPPollTests(TestCase):
 
     def test_failed_logout_still_closes_the_connection(self):
         inbox = FakeIMAP()
-        with patch('mail_integration.transport.open_inbox', return_value=inbox), \
-             patch.object(inbox, 'logout', side_effect=OSError('Logout failed')):
+        with (
+            patch('mail_integration.transport.open_inbox', return_value=inbox),
+            patch.object(inbox, 'logout', side_effect=OSError('Logout failed')),
+        ):
             self.assertEqual(poll_inbox(), 0)
         self.assertTrue(inbox.closed)
 
@@ -132,13 +150,18 @@ class IMAPPollTests(TestCase):
             self.assertEqual(poll_inbox(), 1)
 
 
-@override_settings(MAIL_IMAP_HOST='imap.example.com', MAIL_IMAP_PORT=993,
-                   MAIL_IMAP_SECURITY='ssl', MAIL_IMAP_USER='support@example.com',
-                   MAIL_IMAP_PASSWORD='password')
+@override_settings(
+    MAIL_IMAP_HOST='imap.example.com',
+    MAIL_IMAP_PORT=993,
+    MAIL_IMAP_SECURITY='ssl',
+    MAIL_IMAP_USER='support@example.com',
+    MAIL_IMAP_PASSWORD='password',
+)
 class IMAPTransportTests(SimpleTestCase):
     @patch('mail_integration.transport.imaplib.IMAP4_SSL')
     def test_993_uses_verified_tls_and_login(self, cls):
         from ..transport import open_inbox
+
         connection = open_inbox()
         self.assertIs(connection, cls.return_value)
         self.assertEqual(cls.call_args.args[:2], ('imap.example.com', 993))
@@ -150,12 +173,15 @@ class IMAPTransportTests(SimpleTestCase):
 class ReviewOnlyIntakeTests(TestCase):
     def setUp(self):
         company = Company.objects.create(name='Inbound customer')
-        self.customer = User.objects.create_user('inbound', email='customer@example.com',
-            first_name='Customer', company=company, must_change_password=False)
+        self.customer = User.objects.create_user(
+            'inbound', email='customer@example.com', first_name='Customer', company=company, must_change_password=False
+        )
         EmailProof.objects.create(user=self.customer, address=self.customer.email)
-        self.raw = (b'From: customer@example.com\r\nMessage-ID: <review@example.com>\r\n'
+        self.raw = (
+            b'From: customer@example.com\r\nMessage-ID: <review@example.com>\r\n'
             b'Authentication-Results: mx.example.com; dmarc=pass header.from=example.com\r\n'
-            b'Subject: New request\r\n\r\nPlease investigate.')
+            b'Subject: New request\r\n\r\nPlease investigate.'
+        )
 
     def test_even_verified_authenticated_mail_stays_in_review(self):
         row = ingest(self.raw, 'review-source')
@@ -163,8 +189,13 @@ class ReviewOnlyIntakeTests(TestCase):
         self.assertFalse(Ticket.objects.exists())
 
     def test_conversion_requires_active_staff_reviewer(self):
-        row = InboundMail.objects.create(dedup_key='manual', raw=self.raw,
-            sender=self.customer.email, subject='Manual request', body='Please investigate.')
+        row = InboundMail.objects.create(
+            dedup_key='manual',
+            raw=self.raw,
+            sender=self.customer.email,
+            subject='Manual request',
+            body='Please investigate.',
+        )
         inactive = User.objects.create_user('inactive', is_superuser=True, is_active=False)
         for reviewer in [None, self.customer, inactive]:
             with self.subTest(reviewer=reviewer), self.assertRaises(PermissionDenied):
