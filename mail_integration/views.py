@@ -123,7 +123,10 @@ def email_settings(request):
             )
             messages.success(
                 request,
-                'Email settings saved. The worker uses the new configuration on its next cycle (normally within 30 seconds).',
+                (
+                    'Email settings saved. '
+                    'The worker uses the new configuration on its next cycle (normally within 30 seconds).'
+                ),
             )
             return redirect('email_settings')
     state = request.GET.get('state', 'review')

@@ -7,7 +7,14 @@ from accounts.permissions import is_support
 from .models import Category, Component, Ticket
 
 PRIORITY_GUIDE = mark_safe(
-    '<span class="priority-guide"><span><strong>Low:</strong> Minor impact; daily work can continue.</span><span><strong>Normal:</strong> Work is affected, but a workaround is available.</span><span><strong>High:</strong> Key tasks are blocked; business is seriously affected.</span><span><strong>Urgent:</strong> Critical operations have stopped; immediate help is needed.</span></span>'
+    (
+        '<span class="priority-guide">'
+        '<span><strong>Low:</strong> Minor impact; daily work can continue.</span>'
+        '<span><strong>Normal:</strong> Work is affected, but a workaround is available.</span>'
+        '<span><strong>High:</strong> Key tasks are blocked; business is seriously affected.</span>'
+        '<span><strong>Urgent:</strong> Critical operations have stopped; immediate help is needed.</span>'
+        '</span>'
+    )
 )
 
 

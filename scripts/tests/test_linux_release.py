@@ -17,7 +17,8 @@ test_service() {
     if [ "$1" = "$FAIL" ]; then return 1; fi
 }
 test_release() {
-    [ "$1 $2 $3 $4 $5 $6 $7 $8 $9" = "-u ticket-portal -- .venv/bin/python -B -m deploy.production --config $conf/production.env" ] || exit 93
+    expected="-u ticket-portal -- .venv/bin/python -B -m deploy.production --config $conf/production.env"
+    [ "$1 $2 $3 $4 $5 $6 $7 $8 $9" = "$expected" ] || exit 93
     shift 9
     if [ "$1" = check ]; then [ "$2" = --since ] && [ "$3" -gt 0 ] || exit 94; fi
     echo "${PWD##*/}:$1" >> "$base/events"

@@ -91,7 +91,10 @@ class SMTPTransportTests(SimpleTestCase):
             with self.subTest(kind=kind):
                 row = self.row()
                 row.kind, row.cc = kind, []
-                row.body = f'Dear Valued User,\n\nWelcome <script>alert(1)</script>\n\n{url}\n\nBest Regards,\nAureus Support Team'
+                row.body = (
+                    'Dear Valued User,\n\nWelcome <script>alert(1)</script>\n\n'
+                    f'{url}\n\nBest Regards,\nAureus Support Team'
+                )
                 raw = send(row)
                 mail = BytesParser(policy=policy.default).parsebytes(raw)
                 self.assertEqual(mail.get_content_type(), 'multipart/alternative')
@@ -162,7 +165,11 @@ class SMTPTransportTests(SimpleTestCase):
             with self.subTest(kind=kind):
                 row = self.row()
                 row.kind, row.cc, row.ticket_id = kind, [], 42
-                row.body = f'Username: sample\nTemporary password: x<&123456\n\nhttps://untrusted.example/instructions\nhttps://portal.example.com.evil.test/tickets/42/\n\n{line}'
+                row.body = (
+                    'Username: sample\nTemporary password: x<&123456\n\n'
+                    'https://untrusted.example/instructions\n'
+                    f'https://portal.example.com.evil.test/tickets/42/\n\n{line}'
+                )
                 mail = BytesParser(policy=policy.default).parsebytes(send(row))
                 html = mail.get_body(preferencelist=('html',)).get_content()
                 self.assertIn(f'href="{line.removeprefix("Sign in: ")}"', html)

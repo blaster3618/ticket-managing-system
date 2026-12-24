@@ -57,7 +57,11 @@ class IssueHTML(HTMLParser):
         attributes = dict(attrs)
         styles = attributes.get("style", "") or ""
         if tag == "font":
-            styles += f';font-family:{attributes.get("face", "")};color:{attributes.get("color", "")};font-size:{SIZES.get(attributes.get("size"), "")}'
+            styles += (
+                f';font-family:{attributes.get("face", "")}'
+                f';color:{attributes.get("color", "")}'
+                f';font-size:{SIZES.get(attributes.get("size"), "")}'
+            )
         if attributes.get("align"):
             styles += f';text-align:{attributes["align"]}'
         tag = self.aliases.get(tag, tag)

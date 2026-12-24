@@ -208,7 +208,10 @@ def _locked_ticket(ticket_id, expected_version=None, *, allow_archived=False, al
         raise ValidationError("This case is closed. Create a new case for further assistance.")
     if expected_version is not None and ticket.version != expected_version:
         raise ValidationError(
-            "This case changed since you opened it. Your input is kept below. Reload the case to review the latest changes before submitting again."
+            (
+                "This case changed since you opened it. Your input is kept below. "
+                "Reload the case to review the latest changes before submitting again."
+            )
         )
     return ticket
 

@@ -91,7 +91,10 @@ def accept(row_id, requester, *, reviewer=None, ticket=None, company=None, entit
     mail = parse(bytes(row.raw))
     if ticket and (ticket.requester_id != requester.pk or ticket.archived_at or ticket.status in workflow.COMPLETED):
         raise ValidationError(
-            'Choose an active case belonging to this customer. Restore an archived case, or create a new case if the original is closed.'
+            (
+                'Choose an active case belonging to this customer. '
+                'Restore an archived case, or create a new case if the original is closed.'
+            )
         )
     text = row.body if body is None else body
     if not text.strip():

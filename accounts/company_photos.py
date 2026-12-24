@@ -48,7 +48,10 @@ class CompanyPhotoForm(forms.ModelForm):
         label="Group photo",
         required=False,
         widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
-        help_text="Optional. PNG, JPEG or WebP, up to 5 MB and 16 million pixels. Replaces the top-left logo on the user page for this group.",
+        help_text=(
+            "Optional. PNG, JPEG or WebP, up to 5 MB and 16 million pixels. "
+            "Replaces the top-left logo on the user page for this group."
+        ),
     )
     remove_photo = forms.BooleanField(label="Remove current photo", required=False)
 

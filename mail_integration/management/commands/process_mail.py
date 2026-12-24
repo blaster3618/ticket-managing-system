@@ -89,7 +89,10 @@ class Command(BaseCommand):
                                         status__in=['accepted', 'ignored', 'rejected'],
                                     ).update(raw=b'', body='')
                                     self.stdout.write(
-                                        f'{timezone.now().isoformat()} Processed {received} incoming messages; sent {sent} emails; synced {synced} Sent messages.'
+                                        (
+                                            f'{timezone.now().isoformat()} Processed {received} incoming messages; '
+                                            f'sent {sent} emails; synced {synced} Sent messages.'
+                                        )
                                     )
                                 if not deadlines_only:
                                     self._heartbeat(started_at=started_at)
@@ -107,7 +110,10 @@ class Command(BaseCommand):
                         raise
                     kind = 'database error' if isinstance(error, DatabaseError) else 'error'
                     self.stderr.write(
-                        f'{timezone.now().isoformat()} Worker {kind} ({type(error).__name__}); retrying in {interval} seconds.'
+                        (
+                            f'{timezone.now().isoformat()} Worker {kind} ({type(error).__name__}); '
+                            f'retrying in {interval} seconds.'
+                        )
                     )
                     # Keep stack locations without logging exception text that may contain credentials.
                     safe_error = RuntimeError(type(error).__name__)

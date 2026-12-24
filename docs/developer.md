@@ -38,12 +38,13 @@ python -m unittest config.tests.test_pilot
 
 By default the Django tests use in-memory SQLite, fast password hashing and disabled email. SQLite skips the PostgreSQL tests. [Portal checks](../.github/workflows/checks.yml) runs the suite on both databases for pushes and pull requests, plus runtime and launcher checks on Linux and Windows. The workflow uses disposable test credentials and has read-only repository access.
 
-Run the same formatter locally. The project targets 120 characters per line and excludes generated migration history. Ruff leaves some long strings and comments intact.
+Run the same formatter locally. The project limits Python lines to 120 characters and excludes generated migration history. Wrap any long strings and comments that the formatter leaves intact.
 
 ```sh
 python -m pip install ruff==0.15.7
 ruff format .
 ruff format --check .
+ruff check --select E501 .
 ```
 
 With Node.js and Docker Compose installed, run the browser-script tests and validate Compose.

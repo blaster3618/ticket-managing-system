@@ -50,7 +50,9 @@ class PortalRoleMixin(forms.ModelForm):
         label="Group photo",
         required=False,
         widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
-        help_text="Optional. PNG, JPEG or WebP, up to 5 MB. Replaces the top-left logo on the user page for this group.",
+        help_text=(
+            "Optional. PNG, JPEG or WebP, up to 5 MB. Replaces the top-left logo on the user page for this group."
+        ),
     )
     remove_photo = forms.BooleanField(
         label="Remove current photo",
@@ -227,7 +229,10 @@ class ProfileForm(forms.ModelForm):
     first_name = forms.CharField(max_length=150, label="First name")
     email = forms.EmailField(
         label='Primary account email',
-        help_text='Confirm the new address to update your primary email and matching case recipients. We also notify your previous address. Other case contacts stay unchanged.',
+        help_text=(
+            'Confirm the new address to update your primary email and matching case recipients. '
+            'We also notify your previous address. Other case contacts stay unchanged.'
+        ),
     )
     current_password = forms.CharField(
         required=False,
@@ -282,7 +287,10 @@ class ProfileForm(forms.ModelForm):
         self.fields["time_zone"] = forms.ChoiceField(
             label="Time zone / region",
             choices=choices,
-            help_text="Choose a city in your time zone. Daylight saving time adjusts automatically. Exported dates and times remain in UTC.",
+            help_text=(
+                "Choose a city in your time zone. "
+                "Daylight saving time adjusts automatically. Exported dates and times remain in UTC."
+            ),
         )
 
     def clean_font_family(self):

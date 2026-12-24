@@ -225,7 +225,10 @@ class TicketEvent(models.Model):
         if self.kind == "claimed":
             return f"Claimed by {after.get('owner_name', 'a support member')}."
         if self.kind == "reassigned":
-            return f"Handed over from {before.get('owner_name', 'the previous owner')} to {after.get('owner_name', 'the next support member')}."
+            return (
+                f"Handed over from {before.get('owner_name', 'the previous owner')} to "
+                f"{after.get('owner_name', 'the next support member')}."
+            )
         if self.kind == "owner_deactivated":
             return f"{before.get('owner_name', 'The owner')} was deactivated. Returned to the unassigned queue."
         if self.kind in ["status_changed", "reopened", "auto_closed"]:
@@ -248,11 +251,14 @@ class TicketEvent(models.Model):
         if self.kind == "classification_changed":
             return (
                 (
-                    f"Category: {before.get('category_name', 'Uncategorised')} → {after.get('category_name', 'Uncategorised')}. "
-                    if "category_id" in after
-                    else ""
+                    f"Category: {before.get('category_name', 'Uncategorised')} → "
+                    f"{after.get('category_name', 'Uncategorised')}. "
                 )
-                + f"Functional module: {before.get('component_name', 'previous choice')} → {after.get('component_name', 'updated choice')}."
+                if "category_id" in after
+                else ""
+            ) + (
+                f"Functional module: {before.get('component_name', 'previous choice')} → "
+                f"{after.get('component_name', 'updated choice')}."
             )
         if self.kind == "upload_policy_changed":
             return (

@@ -157,7 +157,10 @@ def queue_email_alert(user, previous_address, *, pending=False):
     if not settings.PORTAL_MAIL_ENABLED or not previous_address:
         return None
     body = (
-        'A request to change your support portal primary email was submitted. At the time of the request, the change was pending verification of the new address.'
+        (
+            'A request to change your support portal primary email was submitted. '
+            'At the time of the request, the change was pending verification of the new address.'
+        )
         if pending
         else 'Your support portal primary email was changed.'
     )
@@ -167,7 +170,10 @@ def queue_email_alert(user, previous_address, *, pending=False):
         f'email-alert:{user.email_change_token if pending else uuid.uuid4()}',
         'Support portal email change requested' if pending else 'Support portal email changed',
         body
-        + '\n\nIf you did not request this change, contact your portal administrator immediately. Do not reply to this email.',
+        + (
+            '\n\nIf you did not request this change, contact your portal administrator immediately. '
+            'Do not reply to this email.'
+        ),
         recipient=previous_address.strip().casefold(),
         expires_at=timezone.now() + timedelta(days=7),
     )
@@ -298,7 +304,11 @@ def notify(event, message=None):
         if event.kind == 'auto_closed'
         else 'Use the support portal to view this case and reply:'
     )
-    body += f'\n{content}\n\n{action}\n{url}\n\nDo not reply to this email. Replies are not added to your case automatically.\nDo not share passwords in messages or uploaded files.'
+    body += (
+        f'\n{content}\n\n{action}\n{url}\n\n'
+        'Do not reply to this email. Replies are not added to your case automatically.\n'
+        'Do not share passwords in messages or uploaded files.'
+    )
     for audience in ['customer', 'staff']:
         recipients = _event_recipients(event, audience, ticket)
         if not recipients:
@@ -306,7 +316,10 @@ def notify(event, message=None):
         user = ticket.requester if audience == 'customer' else None
         audience_body = body
         if audience == 'customer' and not verified(ticket.requester):
-            audience_body += '\n\nThe account owner should verify their primary account email using the separate verification email. Ticket notifications will continue while verification is pending.'
+            audience_body += (
+                '\n\nThe account owner should verify their primary account email using the separate verification email.'
+                ' Ticket notifications will continue while verification is pending.'
+            )
             if not configuration_error:
                 queue_verification(ticket.requester)
         previous = (
@@ -377,7 +390,11 @@ def alert_delivery_failure(row):
             'ticket': row.ticket,
             'recipient': recipients[0],
             'subject': f'Notification delivery needs attention{": " + row.ticket.reference if row.ticket else ""}',
-            'body': f'{context}\nAn email could not be delivered or its delivery is uncertain. Review the email dashboard before retrying.\n{url}\n\nDo not reply to this email.',
+            'body': (
+                f'{context}\nAn email could not be delivered or its delivery is uncertain. '
+                'Review the email dashboard before retrying.\n'
+                f'{url}\n\nDo not reply to this email.'
+            ),
             'rfc_message_id': f'<{uuid.uuid4().hex}@portal.invalid>',
         },
     )
@@ -392,7 +409,12 @@ def queue_welcome(user, password):
             'user': user,
             'recipient': user.email,
             'subject': 'Your support portal account',
-            'body': f'Your support portal account is ready.\n\nUsername: {user.username}\nTemporary password: {password}\n\nYou must change this password when you first sign in. Complete your profile in Settings.',
+            'body': (
+                'Your support portal account is ready.\n\nUsername: '
+                f'{user.username}\nTemporary password: {password}\n\n'
+                'You must change this password when you first sign in. '
+                'Complete your profile in Settings.'
+            ),
             'expires_at': timezone.now() + timedelta(days=7),
             'rfc_message_id': f'<{uuid.uuid4().hex}@support.invalid>',
         },

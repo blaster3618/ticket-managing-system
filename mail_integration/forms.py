@@ -20,7 +20,9 @@ class EmailConfigurationForm(forms.Form):
     PORTAL_BASE_URL = forms.URLField(
         label='Portal address',
         assume_scheme='https',
-        help_text='The address customers use to open the portal. Use HTTPS; localhost links only work on the host computer.',
+        help_text=(
+            'The address customers use to open the portal. Use HTTPS; localhost links only work on the host computer.'
+        ),
     )
     MAIL_SENT_FOLDER = forms.CharField(max_length=200, label='Sent folder', validators=[folder_validator])
 

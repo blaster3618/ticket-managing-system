@@ -64,7 +64,11 @@ class PortalUserAdmin(UserAdmin):
                     "remove_photo",
                     "company_photo_preview",
                 ),
-                "description": "Username, first name, group and email are required. A password is generated and shown once after saving. Login details are also queued for email.",
+                "description": (
+                    "Username, first name, group and email are required. "
+                    "A password is generated and shown once after saving. "
+                    "Login details are also queued for email."
+                ),
             },
         ),
         ("Account role", {"fields": ("role",), "classes": ("collapse",)}),
@@ -218,7 +222,10 @@ class PortalUserAdmin(UserAdmin):
         if protected:
             protected.insert(
                 0,
-                "Case and audit history must be preserved. Clear Active on the user profile to disable this account and release its active cases.",
+                (
+                    "Case and audit history must be preserved. "
+                    "Clear Active on the user profile to disable this account and release its active cases."
+                ),
             )
         return deleted, counts, lacking, protected
 

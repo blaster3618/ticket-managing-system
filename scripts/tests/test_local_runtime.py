@@ -243,7 +243,10 @@ class RuntimeTests(unittest.TestCase):
                 sys.executable,
                 '-u',
                 '-c',
-                'import os, sys, time; from pathlib import Path; Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(120)',
+                (
+                    'import os, sys, time; from pathlib import Path; '
+                    'Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(120)'
+                ),
                 str(ready),
             ]
             child = Child('worker', command, root, root)
