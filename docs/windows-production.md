@@ -1,6 +1,8 @@
-# Windows production with IIS
+# Windows production
 
 [Choose an installation](../README.md) · [Administrator guide](administrator.md) · [Developer tests](developer.md)
+
+**Already using YARP?** Go to [Existing YARP installations](#existing-yarp-installations). The installation steps below set up IIS.
 
 Use this mode for one HTTPS portal per installation on Windows Server. Browsers connect to IIS on port 443. IIS serves public static files and forwards the remaining requests to Waitress on 127.0.0.1. One Windows startup task runs the portal, email and deadline processing, and encrypted weekly backups. It runs before sign-in and stays active after RDP logoff.
 
@@ -131,6 +133,25 @@ From an elevated PowerShell window, set `$cfg` to the external environment file 
 - A scheduled backup returns HTTP 503 and `Retry-After: 60`. The check command distinguishes this from failure with exit code 75. Recheck after maintenance. Do not use HTTP 503 alone as a restart signal.
 - Configure delivery in **Settings → Email**. Saved settings take precedence over environment defaults. Confirm that the saved portal URL matches the public HTTPS address before lifting the host pause. Stop, edit the external file, restart and verify a test email.
 - Keep the latest ten successful weekly archives in `data\backups\weekly`. Copy encrypted backups off-host. Also protect the separate configuration, database role definitions, certificates and recovery identity. Deployment backups under `data\backups\deployments` are retained separately. Review their storage and logs periodically.
+
+## Existing YARP installations
+
+Keep the existing YARP service, certificate management, static file route and protected backend launcher in place. The portal updater leaves the installed `boot.ps1` and scheduled task in place. Skip IIS setup, `render-iis` and task registration on an existing installation.
+
+The [Windows entry point](../deploy/windows/production.py) supports both `python -m deploy.windows.production` and Python imports of `main`, `configure`, `validate_mail` and `cli`. These functions use the [shared implementation](../deploy/production.py). Existing adapters can keep their imports. Keep the adapter, proxy configuration, runtime credentials and integrity records outside the checkout.
+
+**One-time setup for custom maintenance scripts.** Read `Active` from the administrator-controlled `deployment.json` beside the private environment file. Validate it against the approved release directory and its verified file hashes before running its interpreter. Keep the trusted bootstrap and adapter integrity checks. If scripts pin a single commit or a digest of the entire deployment record, have the release process record the approved values for each version, including rollback. A checkout cannot change those private checks.
+
+Before switching, run the following offline checks from the prepared candidate root. They check the Python imports, supervisor arguments, loopback command and preservation of a custom bootstrap through update and rollback.
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m unittest scripts.tests.test_local_runtime scripts.tests.test_windows_deployment
+if ($LASTEXITCODE) { throw 'Launcher compatibility check failed.' }
+& powershell.exe -NoProfile -File .\scripts\tests\test-windows-production.ps1
+if ($LASTEXITCODE) { throw 'Windows release switch test failed.' }
+```
+
+Test the actual adapter on a staging host. Confirm [YARP request transforms](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/yarp/transforms-request) replace client-supplied forwarding headers and the guarded backend rejects direct requests without proxy authentication. Use the site's approved switch procedure if it has additional checks. After a switch or rollback, run `check-production.ps1` from the active release, verify the login page and stylesheet through YARP, and repeat the direct-access check.
 
 ## Update and rollback
 

@@ -14,6 +14,8 @@ PRIVATE = (
     'db.sql.gz', 'db.backup', 'pgpass.conf', '.pgpass', 'mail-settings.json',
     'support_restore_01-mail-settings.json', 'support_restore_01-verified.json',
     'deployment.json', 'web.config', 'applicationHost.config', 'redirection.config', 'Caddyfile', 'ticket-portal.service',
+    'private_host.py', 'check_private.py', 'upstream.txt', 'upstream-123.tmp',
+    'appsettings.json', 'appsettings.Production.json',
     'server.pfx', 'server.p12', 'server.crt', 'server.cer', 'server.pem',
     'server.key', 'connection.rdp', 'worker.log', 'worker.log.1',
 )
@@ -27,7 +29,7 @@ class PrivateArtifactTests(unittest.TestCase):
         private.update(f'deploy/{directory}/file' for directory in PRIVATE_DIRS)
         public = {'.env.example', 'deploy/windows/production.env.example', 'deploy/linux/production.env.example',
                   'deploy/linux/Caddyfile.example', 'deploy/linux/ticket-portal.service.example',
-                  'deploy/windows/web.config.example', 'config/production.py'}
+                  'deploy/windows/web.config.example', 'deploy/windows/production.py', 'config/production.py'}
         with tempfile.TemporaryDirectory() as directory:
             shutil.copyfile(ROOT / '.gitignore', Path(directory) / '.gitignore')
             # A temporary repo must not inherit the caller's worktree, index or Git overrides.

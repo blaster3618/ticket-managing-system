@@ -32,6 +32,24 @@ class WindowsDeploymentTests(unittest.TestCase):
     def save(self, extra=''):
         self.config.write_text(''.join(f'{key}={v}\n' for key, v in self.values.items()) + extra, encoding='utf-8-sig')
 
+    def test_external_windows_launcher_passes_private_state_to_supervisor(self):
+        from deploy.windows import production as windows
+
+        argv = ['launcher', '--config', str(self.config), 'run', '--parent-pid', '42',
+                '--installed-state', str(self.state)]
+        with patch.dict(os.environ), patch.object(sys, 'argv', argv), patch('django.setup'), \
+                patch.object(deploy, 'validate_mail') as validate, patch('scripts.local_runtime.main') as run:
+            self.assertEqual(windows.configure(self.config), self.state)
+            run.return_value = 3
+            self.assertEqual(windows.main(), 3)
+            validate.assert_called_once_with()
+            run.assert_called_once_with(['--production', '--runtime', str(self.state), '--port',
+                                         self.values['PORTAL_PORT'], '--parent-pid', '42'])
+            argv[-1] = str(self.root / 'other')
+            with self.assertRaises(deploy.DeploymentError):
+                windows.main()
+            run.assert_called_once()
+
     def test_private_env_is_literal_and_clears_inherited_pilot_settings(self):
         with patch.dict(os.environ, PRIVATE_ATTACHMENT_ROOT='invalid', MAIL_FROM='old@example.org', DJANGO_DEBUG='1'):
             self.assertEqual(deploy.configure(self.config), self.state)

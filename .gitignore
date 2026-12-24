@@ -23,6 +23,12 @@ mail-settings.json
 *-mail-settings.json
 *-verified.json
 deployment.json
+private_host.py
+check_private.py
+upstream.txt
+upstream-*.tmp
+appsettings.json
+appsettings.*.json
 applicationHost.config
 redirection.config
 web.config

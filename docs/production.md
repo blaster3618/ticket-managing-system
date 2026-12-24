@@ -20,7 +20,9 @@ Store secrets in an access-controlled secret store. Record references to them in
 
 ## Shared Windows host
 
-The portal owns a dedicated site, a single hostname-specific [HTTPS SNI binding](https://learn.microsoft.com/en-us/iis/configuration/system.applicationhost/sites/site/bindings/binding), its own application pool and a separate static directory. Never host it under RD Web, a RemoteApp site or a shared default site.
+For an [existing YARP installation](windows-production.md#existing-yarp-installations), retain its protected backend and proxy. The following checklist applies to IIS installations.
+
+On IIS the portal owns a dedicated site, a single hostname-specific [HTTPS SNI binding](https://learn.microsoft.com/en-us/iis/configuration/system.applicationhost/sites/site/bindings/binding), its own application pool and a separate static directory. Never host it under RD Web, a RemoteApp site or a shared default site.
 
 1. Confirm independent console access with the host owner. Record the existing IIS sites, RD Web and gateway bindings, certificate assignments and a working RemoteApp and RDP sign-in in the private change record. Keep a protected IIS configuration backup outside Git.
 2. Confirm that the proposed hostname, physical directory, application pool and loopback port are available. The IIS application pool needs read access to its site and static assets only. Do not grant it access to portal secrets or private files.

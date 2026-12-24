@@ -89,11 +89,16 @@ exit 0
     $mock.Calls = @()
     & $installedBoot
     if ($mock.Calls.Count) { throw 'Stopped deployment ran on reboot.' }
+    # Existing proxy installations can have a custom, administrator-owned bootstrap.
+    Add-Content -LiteralPath $installedBoot -Value '# External proxy adapter'
+    $bootHash = (Get-FileHash -LiteralPath $installedBoot).Hash
     & $update 6>$null
     Assert-PortalDeployment $second $first $false
+    if ((Get-FileHash -LiteralPath $installedBoot).Hash -ne $bootHash) { throw 'Update replaced the installed bootstrap.' }
     if (($mock.Calls -join ',') -notlike 'describe,verify,backup,publish,*,start,check') { throw 'Unexpected release switch order.' }
     & $rollback 6>$null
     Assert-PortalDeployment $first $second $false
+    if ((Get-FileHash -LiteralPath $installedBoot).Hash -ne $bootHash) { throw 'Rollback replaced the installed bootstrap.' }
 
     $mock.Fail = 'verify'
     Assert-PortalFailure $update 'Production verify failed*'

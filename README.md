@@ -13,7 +13,7 @@ Customers can report an issue, follow the conversation and confirm a solution. S
 | [Administrator](docs/administrator.md) | Manage groups, companies, users, email and closure policies |
 | [Developer](docs/developer.md) | Find the code, run tests and check migrations |
 | [Maintenance and handover](docs/maintenance.md) | Start an existing installation, back up data, update and recover |
-| [Windows production](docs/windows-production.md) | Configure IIS and HTTPS, start before sign-in, update and roll back |
+| [Windows production](docs/windows-production.md) | Configure IIS and HTTPS or [update an existing YARP installation](docs/windows-production.md#existing-yarp-installations) |
 | [Linux production](docs/linux-production.md) | Run with systemd, Caddy and PostgreSQL, check health and switch releases |
 | [Production infrastructure](docs/production.md) | Plan a rebuild, keep host information private and check shared services |
 | [Case lifecycle](docs/case-lifecycle.md) | Understand statuses, deadlines and who can view a case |

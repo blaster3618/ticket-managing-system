@@ -14,6 +14,22 @@ from scripts.local_runtime import Child, restart_delay, supervise, next_backup_d
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_windows_proxy_adapter_contract(self):
+        from deploy import production
+        from deploy.windows import production as windows
+        from scripts.local_runtime import web_command
+
+        for name in ('main', 'configure', 'validate_mail', 'cli'):
+            self.assertIs(getattr(windows, name), getattr(production, name))
+
+        # Installed YARP adapters check the whole command before substituting their guarded listener.
+        self.assertEqual(web_command(8080, production=True, lan=False), [
+            sys.executable, '-u', '-m', 'waitress', '--listen=127.0.0.1:8080',
+            '--trusted-proxy=127.0.0.1', '--trusted-proxy-count=1',
+            '--trusted-proxy-headers=x-forwarded-proto x-forwarded-for x-forwarded-host',
+            'config.wsgi:application',
+        ])
+
     @unittest.skipIf(os.name == 'nt', 'POSIX native launcher')
     def test_native_lan_access_requires_an_explicit_host(self):
         with tempfile.TemporaryDirectory() as folder:
