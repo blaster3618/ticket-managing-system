@@ -1,0 +1,75 @@
+name: Portal checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: portal_ci
+          POSTGRES_USER: portal_ci
+          POSTGRES_PASSWORD: ci-only-${{ github.run_id }}
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U portal_ci -d portal_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt ruff==0.15.7
+      - run: ruff format --check .
+      - name: Check Django configuration and migrations
+        run: |
+          python manage.py check --settings=config.test_settings
+          python manage.py makemigrations --check --dry-run --settings=config.test_settings
+      - name: Test with SQLite
+        run: python manage.py test accounts tickets mail_integration --settings=config.test_settings
+      - name: Test with PostgreSQL, including constraints and concurrent transactions
+        env:
+          PORTAL_TEST_POSTGRES: "1"
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGDATABASE: portal_ci
+          PGUSER: portal_ci
+          PGPASSWORD: ci-only-${{ github.run_id }}
+        run: |
+          python manage.py shell --settings=config.test_settings -c "from django.db import connection; assert connection.vendor == 'postgresql'; connection.ensure_connection()"
+          python manage.py test accounts tickets mail_integration --settings=config.test_settings
+      - name: Test runtime, deployment and browser scripts
+        run: |
+          python -m unittest discover -s scripts/tests
+          python -m unittest config.tests.test_pilot
+          node --test scripts/tests/*.test.cjs
+          docker compose config --quiet
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s scripts/tests
+      - name: Test Windows launchers with simulated services
+        shell: powershell
+        run: |
+          .\scripts\tests\test-enable-startup.ps1
+          .\scripts\tests\test-windows-production.ps1
+          .\scripts\tests\test-check-iis.ps1
+          .\scripts\tests\test-start-portable.ps1
