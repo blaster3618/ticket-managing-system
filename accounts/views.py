@@ -6,6 +6,7 @@ from django.urls import reverse_lazy
 from .permissions import is_support
 from django.http import HttpResponse
 from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET
 from .forms import PortalPasswordChangeForm
 
@@ -42,6 +43,7 @@ def support_home(request):
 
 
 @login_required
+@sensitive_post_parameters("current_password")
 def profile_settings(request):
     from django.contrib import messages
     from django.shortcuts import redirect

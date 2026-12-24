@@ -1,5 +1,6 @@
 from django.forms import BaseInlineFormSet
 from django.contrib import admin
+from django.contrib.admin.utils import unquote
 from django.contrib.auth.admin import UserAdmin
 from .models import Company, Entity, User
 from django.db import IntegrityError, transaction
@@ -7,7 +8,7 @@ from django.db.models import Count, OuterRef, Subquery
 from django.db.models.functions import Coalesce
 from .workflow import set_user_active
 from .forms import CompanyAdminForm, PortalAdminPasswordChangeForm, PortalUserChangeForm, PortalUserCreationForm
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils.html import format_html
@@ -26,6 +27,11 @@ class PortalUserAdmin(UserAdmin):
     list_filter = ("is_active", "company")
     add_fieldsets = ((None, {"fields": ("username", "first_name", "last_name", "company", "email", "phone", "position", "department", "photo_upload", "remove_photo", "company_photo_preview"), "description": "Username, first name, group and email are required. A password is generated and shown once after saving. Login details are also queued for email."}), ("Account role", {"fields": ("role",), "classes": ("collapse",)}))
     readonly_fields = ("company_photo_preview",)
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        # Administrators change their own email through the verified profile flow.
+        return (*fields, "email") if obj and obj.pk == request.user.pk else fields
 
     class Media:
         js = ("company-photo-admin.js",)
@@ -61,6 +67,8 @@ class PortalUserAdmin(UserAdmin):
 
     @transaction.atomic
     def user_change_password(self, request, id, form_url=""):
+        if self.get_object(request, unquote(id)) == request.user:
+            return redirect("password_change")
         if request.method == 'POST':
             ids = {request.user.pk}
             if str(id).isdigit():

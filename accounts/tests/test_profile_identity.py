@@ -25,6 +25,8 @@ class ProfileIdentityTests(TestCase):
     def save_profile(self, **changes):
         self.user.refresh_from_db()
         data = {field: getattr(self.user, field) for field in ProfileForm.Meta.fields}
+        if 'email' in changes:
+            data['current_password'] = 'current-secret'
         data.update(changes)
         return self.client.post(reverse('profile_settings'), data)
 
@@ -58,6 +60,22 @@ class ProfileIdentityTests(TestCase):
         self.assertEqual(self.user.email, 'primary@example.com')
         self.assertEqual(self.user.username, 'original')
 
+    def test_email_change_requires_current_password_before_saving_or_sending(self):
+        data = {field: getattr(self.user, field) for field in ProfileForm.Meta.fields}
+        data.update(username='renamed', email='new@example.com')
+        for password in (None, 'guess-secret'):
+            with self.subTest(missing=password is None):
+                if password is not None:
+                    data['current_password'] = password
+                response = self.client.post(reverse('profile_settings'), data)
+                self.assertIn('current_password', response.context['form'].errors)
+                self.assertNotContains(response, 'guess-secret')
+                self.user.refresh_from_db()
+                self.assertEqual((self.user.username, self.user.email, self.user.pending_email, self.user.email_change_token),
+                                 ('original', 'primary@example.com', '', None))
+                self.assertFalse(OutboundMail.objects.exists())
+                self.assertFalse(ActivityLog.objects.filter(action='profile_updated').exists())
+
     def test_email_change_is_pending_until_owner_posts_valid_confirmation(self):
         response = self.save_profile(email='new@example.com')
         self.assertEqual(response.status_code, 302)
@@ -72,7 +90,7 @@ class ProfileIdentityTests(TestCase):
         self.assertIn('pending', alert.body)
         for secret in ('new@example.com', str(self.user.email_change_token), self.user.get_session_auth_hash(), '/verify/'):
             self.assertNotIn(secret, alert.body)
-        self.assertNotContains(self.client.get(reverse('profile_settings')), 'name="current_password"')
+        self.assertContains(self.client.get(reverse('profile_settings')), 'name="current_password"')
         link = self.change_link()
         self.assertEqual(self.client.get(link).status_code, 200)
         self.user.refresh_from_db()
@@ -235,7 +253,7 @@ class ProfileIdentityTests(TestCase):
         from ..admin import PortalUserAdmin
         from ..views import InitialPasswordChangeView
         for form_class, data in (
-            (InitialPasswordChangeView.form_class, {'new_password1':'replacement-secret', 'new_password2':'replacement-secret'}),
+            (InitialPasswordChangeView.form_class, {'old_password':'current-secret', 'new_password1':'replacement-secret', 'new_password2':'replacement-secret'}),
             (PortalUserAdmin.change_password_form, {'password1':'replacement-secret', 'password2':'replacement-secret', 'usable_password':'true'}),
         ):
             with self.subTest(form=form_class):
@@ -257,7 +275,7 @@ class ProfileIdentityTests(TestCase):
         response = self.save_profile(email='blocked@example.com')
         self.assertEqual(response.status_code, 200)
         self.assertIn('email', response.context['form'].errors)
-        self.assertNotIn('current_password', response.context['form'].fields)
+        self.assertNotIn('current_password', response.context['form'].errors)
         self.assertEqual(OutboundMail.objects.filter(kind='email_alert').count(), 5)
         self.assertEqual(self.save_profile(username='renamed').status_code, 302)
         self.user.refresh_from_db()
@@ -267,11 +285,29 @@ class ProfileIdentityTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.first_name, 'Edited')
 
+    def test_password_change_requires_current_password_and_preserves_pending_change_on_failure(self):
+        self.save_profile(email='pending@example.com')
+        self.user.refresh_from_db()
+        original_token = self.user.email_change_token
+        data = {'new_password1': 'replacement-secret', 'new_password2': 'replacement-secret'}
+        for password in (None, 'guess-secret'):
+            with self.subTest(missing=password is None):
+                if password is not None:
+                    data['old_password'] = password
+                response = self.client.post(reverse('password_change'), data)
+                self.assertIn('old_password', response.context['form'].errors)
+                self.assertNotContains(response, 'guess-secret')
+                self.user.refresh_from_db()
+                self.assertTrue(self.user.check_password('current-secret'))
+                self.assertEqual(self.user.email_change_token, original_token)
+                self.assertEqual(OutboundMail.objects.get(kind='email_change').status, 'pending')
+
     def test_password_change_keeps_session_and_cancels_pending_email_change(self):
         response = self.client.get(reverse('password_change'))
-        self.assertNotIn('old_password', response.context['form'].fields)
+        self.assertContains(response, 'name="old_password"')
         self.save_profile(email='pending@example.com')
         response = self.client.post(reverse('password_change'), {
+            'old_password':'current-secret',
             'new_password1':'replacement-secret',
             'new_password2':'replacement-secret'})
         self.assertEqual(response.status_code, 302)
@@ -294,11 +330,31 @@ class ProfileIdentityTests(TestCase):
         self.assertTrue(self.user.must_change_password)
         self.assertEqual(self.user.email, 'primary@example.com')
 
+    def test_admin_self_edit_cannot_bypass_portal_reauthentication(self):
+        admin = User.objects.create_superuser('self-admin', email='admin@example.com',
+            password='admin-password', must_change_password=False)
+        self.client.force_login(admin)
+        url = reverse('admin:accounts_user_change', args=[admin.pk])
+        self.assertNotIn('email', self.client.get(url).context['adminform'].form.fields)
+        response = self.client.post(url, {
+            'username':admin.username, 'first_name':'Updated', 'last_name':'', 'email':'new@example.com',
+            'role':'admin', 'is_active':'on', 'date_joined_0':'2026-01-01', 'date_joined_1':'00:00:00',
+            '_save':'Save',
+        })
+        self.assertEqual(response.status_code, 302)
+        response = self.client.post(reverse('admin:auth_user_password_change', args=[admin.pk]), {
+            'password1':'replacement-secret', 'password2':'replacement-secret', 'usable_password':'true'})
+        self.assertRedirects(response, reverse('password_change'))
+        admin.refresh_from_db()
+        self.assertEqual((admin.first_name, admin.email), ('Updated','admin@example.com'))
+        self.assertTrue(admin.check_password('admin-password'))
+        self.assertFalse(OutboundMail.objects.exists())
+
     def test_password_change_rejects_weak_or_mismatched_new_passwords(self):
         for password1, password2 in (('123', '123'), ('replacement-secret', 'different-secret')):
             with self.subTest(password1=password1):
                 response = self.client.post(reverse('password_change'), {
-                    'new_password1':password1, 'new_password2':password2})
+                    'old_password':'current-secret', 'new_password1':password1, 'new_password2':password2})
                 self.assertEqual(response.status_code, 200)
                 self.assertIn('new_password2', response.context['form'].errors)
                 self.user.refresh_from_db()
@@ -323,12 +379,16 @@ class ProfileIdentityTests(TestCase):
         self.assertEqual((self.user.email, self.user.pending_email), ('primary@example.com', ''))
         self.assertFalse(OutboundMail.objects.filter(kind__in=['email_change', 'email_alert']).exists())
 
-    def test_initial_password_change_without_current_password_unblocks_profile(self):
+    def test_initial_password_change_requires_temporary_password_to_unblock_profile(self):
         self.user.must_change_password = True
         self.user.save(update_fields=['must_change_password'])
         self.assertRedirects(self.client.get(reverse('profile_settings')), reverse('password_change'))
-        response = self.client.post(reverse('password_change'), {
-            'new_password1':'replacement-secret', 'new_password2':'replacement-secret'})
+        data = {'new_password1':'replacement-secret', 'new_password2':'replacement-secret'}
+        response = self.client.post(reverse('password_change'), data)
+        self.assertIn('old_password', response.context['form'].errors)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.must_change_password)
+        response = self.client.post(reverse('password_change'), {**data, 'old_password': 'current-secret'})
         self.assertRedirects(response, reverse('home'))
         self.user.refresh_from_db()
         self.assertFalse(self.user.must_change_password)

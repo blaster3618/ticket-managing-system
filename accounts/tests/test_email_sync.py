@@ -42,7 +42,8 @@ class EmailContactSyncTests(TestCase):
     def request_change(self, address='replacement@example.com'):
         self.customer.refresh_from_db()
         data = {field: getattr(self.customer, field) for field in ProfileForm.Meta.fields}
-        self.assertEqual(self.client.post(reverse('profile_settings'), {**data, 'email': address}).status_code, 302)
+        data.update(email=address, current_password='current-password')
+        self.assertEqual(self.client.post(reverse('profile_settings'), data).status_code, 302)
         row = OutboundMail.objects.filter(kind='email_change').latest('created_at')
         return urlsplit(next(line for line in row.body.splitlines() if line.startswith('https://'))).path
 

@@ -5,7 +5,7 @@
 ## Sign in for the first time
 
 1. Open the portal address supplied by your administrator. If you are using the local-network service, connect to the same network as the portal.
-2. Sign in with the username and temporary password sent to you. When prompted, choose a unique password of at least eight characters and confirm it.
+2. Sign in with your username and temporary password. Enter that password again under **Current password**, then choose and confirm a new password of at least eight characters.
 3. Under **Settings → Profile**, check your assigned group, contact details and time zone. If your email is unverified, choose **Send verification email** and follow **Activate My Account** in the message. Contact the administrator if your group is wrong.
 
 ## Submit a case
@@ -42,5 +42,6 @@ Use the portal for replies. An email response may wait for staff review. An unan
 ## Preferences and access problems
 
 - Change **entries per page** below the list. The portal remembers your choice from 1 to 500 across devices. New accounts start at 30.
-- To change your primary email, save it in **Settings → Profile** and use **Verify New Email** within one hour while signed in to that account. Your previous address receives an alert. Matching primary case addresses follow the confirmed change. Other case contacts stay as entered.
+- To change your password, enter your current password and confirm the new password.
+- To change your primary email, enter the new address and your current password in **Settings → Profile**. Save, then use **Verify New Email** within one hour while signed in to the same account. Your previous address receives an alert. Matching primary case addresses follow the confirmed change. Other case contacts stay as entered.
 - If you cannot sign in, use the password reset link on the sign-in page. If no email arrives, check junk mail and contact the administrator. Never send your password in a case.

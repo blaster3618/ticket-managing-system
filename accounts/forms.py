@@ -1,5 +1,5 @@
 from django import forms
-from django.contrib.auth.forms import AdminPasswordChangeForm, SetPasswordForm, UserChangeForm
+from django.contrib.auth.forms import AdminPasswordChangeForm, PasswordChangeForm, UserChangeForm
 from django.contrib.auth.models import Group
 from django.db import transaction
 from django.db.models import Q
@@ -31,8 +31,10 @@ class PasswordIdentitySaveMixin:
         return user
 
 
-class PortalPasswordChangeForm(PasswordIdentitySaveMixin, SetPasswordForm):
-    pass
+class PortalPasswordChangeForm(PasswordIdentitySaveMixin, PasswordChangeForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["old_password"].label = "Current password"
 
 
 class PortalAdminPasswordChangeForm(PasswordIdentitySaveMixin, AdminPasswordChangeForm):
@@ -141,6 +143,12 @@ COMMON_TIME_ZONES = [
 class ProfileForm(forms.ModelForm):
     first_name = forms.CharField(max_length=150, label="First name")
     email = forms.EmailField(label='Primary account email', help_text='Confirm the new address to update your primary email and matching case recipients. We also notify your previous address. Other case contacts stay unchanged.')
+    current_password = forms.CharField(
+        required=False, strip=False, label="Current password",
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+        help_text="Required only when changing your primary email.",
+    )
+    field_order = ["username", "first_name", "last_name", "email", "current_password"]
     class Meta:
         model = User
         fields = ["username", "first_name", "last_name", "email", "phone", "position", "department", "time_zone", "font_family", "font_size"]
@@ -187,4 +195,6 @@ class ProfileForm(forms.ModelForm):
             from mail_integration.services import allow_request
             if not allow_request(f'profile-identity:{self.instance.pk}'):
                 self.add_error('email', 'Too many email change attempts. Please wait 15 minutes and try again.')
+            elif not cleaned.get('current_password') or not self.instance.check_password(cleaned['current_password']):
+                self.add_error('current_password', 'Enter your current password to change your email.')
         return cleaned
