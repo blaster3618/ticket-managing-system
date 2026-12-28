@@ -8,12 +8,14 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+from threading import Thread
 import time
 
 PROJECT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT))
 from config.runtime_guard import single_instance, AlreadyRunning
 from scripts import weekly_backup
+from scripts.runtime_logs import RuntimeLog, SupervisorLogHandler, drain_output
 
 log = logging.getLogger('local-runtime')
 
@@ -34,27 +36,40 @@ class Child:
     def __init__(self, name, command, project, logs):
         self.name, self.command, self.project = name, command, project
         self.log_path = logs / f'{name}.log'
+        self.output = RuntimeLog(self.log_path, log.warning)
+        self.reader = None
         self.process = None
         self.next_start = 0
         self.started_at = 0
         self.failures = 0
 
     def start(self, now):
-        with self.log_path.open('ab', buffering=0) as output:
-            output.write(f'\n[{datetime.now(timezone.utc).isoformat()}] Starting {self.name}\n'.encode())
-            command = (
-                [sys.executable, '-u', str(PROJECT / 'scripts/runtime_child.py'), *self.command]
-                if os.name == 'nt'
-                else self.command
-            )
-            self.process = subprocess.Popen(
-                command,
-                cwd=self.project,
-                stdout=output,
-                stderr=subprocess.STDOUT,
-                start_new_session=os.name != 'nt',
-                creationflags=getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0),
-            )
+        self.output.write(f'\n[{datetime.now(timezone.utc).isoformat()}] Starting {self.name}\n'.encode())
+        command = (
+            [sys.executable, '-u', str(PROJECT / 'scripts/runtime_child.py'), *self.command]
+            if os.name == 'nt'
+            else self.command
+        )
+        self.process = subprocess.Popen(
+            command,
+            cwd=self.project,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            bufsize=0,
+            start_new_session=os.name != 'nt',
+            creationflags=getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0),
+        )
+        # A dedicated reader works with anonymous pipes on both Windows and POSIX.
+        reader = Thread(
+            target=drain_output, args=(self.process.stdout, self.output), name=f'{self.name}-log', daemon=True
+        )
+        try:
+            reader.start()
+        except RuntimeError:
+            self.process.stdout.close()
+            self.stop()
+            raise
+        self.reader = reader
         self.started_at = now
         log.info('%s started (PID %s). Log: %s', self.name, self.process.pid, self.log_path)
 
@@ -102,6 +117,12 @@ class Child:
             except (OSError, subprocess.TimeoutExpired):
                 self.process.kill()
                 self.process.wait(timeout=10)
+        if self.reader is not None:
+            # Reap descendants first so their inherited write handles are closed.
+            self.reader.join(timeout=5)
+            if self.reader.is_alive():
+                log.warning('%s log drain timed out. Some output may be missing.', self.name)
+            self.reader = None
         log.info('%s stopped (exit %s)', self.name, self.process.returncode)
         self.process = None
 
@@ -303,11 +324,10 @@ def main(argv=None):
         signal.signal(signal.SIGTERM, stop)
     root = args.runtime if args.production else PROJECT / '.local'
     logs = root / 'logs' / (datetime.now(timezone.utc).strftime('%Y-%m-%d_%H%M%SZ') + '-' + str(os.getpid()))
-    logs.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.INFO,
         format='%(asctime)s %(levelname)s %(message)s',
-        handlers=[logging.FileHandler(logs / 'supervisor.log', encoding='utf-8'), logging.StreamHandler(sys.stdout)],
+        handlers=[SupervisorLogHandler(logs / 'supervisor.log'), logging.StreamHandler(sys.stdout)],
     )
     key = 'supervisor:' + ('mail:' if args.mail_worker else 'web:') + weekly_backup.database_key()
     try:
