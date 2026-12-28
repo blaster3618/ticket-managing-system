@@ -74,10 +74,12 @@ def exclusive(path):
 
 
 def blocked(root, controls):
-    if 'stop.request' in os.listdir(root / 'data'):
+    if 'stop.request' in map(str.casefold, os.listdir(root / 'data')):
         return True
     for entry in controls.iterdir():
-        if entry.name.startswith('change-') and 'pending' in os.listdir(local(entry, True)):
+        if not entry.name.casefold().startswith('change-'):
+            continue
+        if 'pending' in map(str.casefold, os.listdir(local(entry, True))):
             return True
     return False
 

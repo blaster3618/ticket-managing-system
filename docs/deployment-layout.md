@@ -93,7 +93,13 @@ Review the output with the operator. Check for any custom paths. The tool stops 
 
 ### Automatic refresh on managed Windows hosts
 
-The [scheduled task](../deploy/layout/install-refresh.ps1) runs the [synchronizer](../deploy/layout/sync_windows.py) every minute. It requires the private approval guard, existing deployment locks, Windows symbolic link privileges and an administrator-controlled bootstrap. Existing private switching, boot, proxy and recovery scripts keep their original locations. The installed Windows administration tool may stay on its original reviewed version.
+The optional [scheduled task](../deploy/layout/install-refresh.ps1) runs the [synchronizer](../deploy/layout/sync_windows.py) every minute. Use it only on managed hosts that already have all of the following.
+
+- A private `ops\ReleaseControls-v1\guard.py` that validates both releases when called with `saved <path-to-deployment.json>`.
+- Existing `ops\control.lock` and `config\update.lock` files used by the deployment controller.
+- Windows symbolic link privileges and an administrator-controlled `tools\python312\python.exe`.
+
+Existing private switching, boot, proxy and recovery scripts keep their original locations. The installed Windows administration tool may stay on its original reviewed version. Other hosts can [refresh manually](#use-and-refresh).
 
 From elevated Windows PowerShell, copy those two files into the protected `ops\StandardLayout-v1` directory. Check both file hashes independently. Permit only SYSTEM and Administrators. Supply the four trusted SHA-256 digests from the approved host and reviewed package. Use the same values for later checks or removal.
 

@@ -78,7 +78,12 @@ class WindowsSyncTests(unittest.TestCase):
         for path in self.locks:
             with self.subTest(lock=path.name), sync_windows.exclusive(path):
                 self.assertEqual(self.tick(), 'Deferred while busy')
-        for marker in self.root / 'data/stop.request', self.guard.parent / 'change-abc/pending':
+        for marker in (
+            self.root / 'data/stop.request',
+            self.guard.parent / 'change-abc/pending',
+            self.root / 'data/STOP.REQUEST',
+            self.guard.parent / 'Change-xyz/Pending',
+        ):
             layout.write(marker, '')
             self.assertEqual(self.tick(), 'Deferred during maintenance')
             marker.unlink()

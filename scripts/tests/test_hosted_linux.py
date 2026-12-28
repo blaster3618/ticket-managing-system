@@ -28,7 +28,8 @@ class GroupedTests(unittest.TestCase):
         for name in ENV_FILES:
             (self.host / name).write_text(f'PYTHONPATH={self.host}:{self.host}/releases/aaaaaaa\n')
         for name in SCRIPTS:
-            text = f'#!/bin/sh\n. {self.host}/portal.env\ncd {self.host}/releases/aaaaaaa\n'
+            env = 'db.env' if name == 'start-postgres.sh' else 'portal.env'
+            text = f'#!/bin/sh\n. {self.host}/{env}\ncd {self.host}/releases/aaaaaaa\n'
             (self.host / name).write_text(text + f'exec {self.host}/venv-20261207/bin/python\n')
         for name in ('serve.py', 'cloudflare-networks.txt'):
             (self.host / name).write_text('')
@@ -53,6 +54,8 @@ class GroupedTests(unittest.TestCase):
         for name in ('start-services.sh', 'manage-release.sh'):
             path = self.stage / name
             self.assertIn(f'/ops/{name}', path.read_text())
+        self.assertIn(f'{self.config}/db.env', (self.ops / 'start-postgres.sh').read_text())
+        self.assertEqual((self.stage / 'portal.py').read_bytes(), fixtures.TOOL.read_bytes())
         self.assertIn('BASE / "ops" / "serve.py"', (self.ops / 'start-web.py').read_text())
         self.assertIn('STATE / "logs" / "mail-worker.log"', (self.ops / 'start-mail.py').read_text())
         self.assertEqual((self.config / 'portal.env').stat().st_mode & 0o777, 0o600)

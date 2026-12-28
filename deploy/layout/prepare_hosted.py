@@ -15,11 +15,12 @@ MODULES = ('serve.py', 'deployment_settings.py', 'start-web.py', 'start-mail.py'
 ENTRY_POINTS = ('start-services.sh', 'manage-release.sh')
 
 
-def read(path):
+def read(path, *, newline=None):
     info = path.lstat()
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or path.resolve(strict=True) != path:
         raise ValueError(f'Unexpected source file {path.name}')
-    return path.read_text(encoding='utf-8')
+    with path.open(encoding='utf-8', newline=newline) as source:
+        return source.read()
 
 
 def replace(text, old, new):
@@ -65,7 +66,8 @@ def prepare(root, admin, stage, proxy_module):
     if (stage.parent.stat().st_mode | admin.stat().st_mode) & 0o077:
         raise ValueError('Require private staging and administration directories')
     source = Path(__file__).with_name('portal_layout.py').resolve()
-    tool = read(source)
+    # The installer copies the exact bytes, including line endings from a Windows checkout.
+    tool = read(source, newline='')
     digest = hashlib.sha256(tool.encode()).hexdigest()
     names = (*ENV_FILES, *SCRIPTS, *MODULES, proxy_module, 'cloudflare-networks.txt')
     inputs = {name: read(root / name) for name in names}
@@ -84,9 +86,9 @@ def prepare(root, admin, stage, proxy_module):
         save(config / name, text, 0o600)
     for name in SCRIPTS:
         text = inputs[name]
+        for item in ENV_FILES:
+            text = text.replace(f'{root}/{item}', f'{root}/config/{item}')
         if name != 'start-postgres.sh':
-            for item in ENV_FILES:
-                text = text.replace(f'{root}/{item}', f'{root}/config/{item}')
             for item in (*SCRIPTS, *MODULES):
                 text = text.replace(f'{root}/{item}', f'{root}/ops/{item}')
             if f'{root}/config/portal.env' not in text:
