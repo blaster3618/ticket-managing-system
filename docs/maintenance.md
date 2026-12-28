@@ -273,8 +273,12 @@ Record the failure time, host, address and action. Check for an existing launche
 
 ### Logs and diagnostics
 
+Each supervisor launch creates a dated directory under `PORTAL_STATE_DIR/logs` in production or `.local/logs` for native and Docker installations. The supervisor limits each of `mail.log`, `web.log`, `backup.log`, `preflight.log` and `supervisor.log` to 1 MiB plus three previous files. Read `.3`, `.2`, `.1` and then the current file in chronological order. A line can span two files. These limits apply per launch and exclude operating system, database and launcher logs.
+
+If a log cannot be written or rotated, the supervisor keeps reading worker output and retries on the next block. Output lost during the outage cannot be recovered. Check `supervisor.log` for the affected filename, error number and recovery message. If that file is also unavailable, check the supervisor console or service journal. Check free space, permissions and file locks, then confirm that logging resumes and the mail heartbeat advances. A disk failure can still prevent database or attachment writes.
+
 - Native logs are under `.local/logs`. Read the latest runtime's `supervisor.log`, `web.log`, `mail.log` and `backup.log`. Windows also records `launcher-*.log`. Check the PostgreSQL service log or bundled `.local/postgres.log` for database issues.
 - For Docker, run `docker compose ps` and `docker compose logs --tail 100 app db`. List runtime logs with `docker compose exec app ls -lt /app/.local/logs`. Copy a selected folder to an unused destination with `docker compose cp app:/app/.local/logs/LOG_FOLDER ./diagnostic-logs`.
 - For authorised database inspection, load the maintenance environment and make `psql` available on PATH. On Windows run `& ./.venv/Scripts/python.exe manage.py dbshell`. Begin with `BEGIN READ ONLY;` and finish with `ROLLBACK;` and `\q`. Direct database access bypasses portal permissions.
 - After a verified backup, an operator may use `manage.py cleanup_attachments` or `manage.py clearsessions` through the configured Python environment. These can delete records. Never manually remove approved uploads.
-- Keep [tests and migrations](developer.md) with the source. Preserve recovery material under `.local/migrations`, operational logs needed for investigation and all active configuration. Runtime logs are not automatically pruned. Keep completed diagnostic exports private.
+- Keep [tests and migrations](developer.md) with the source. Preserve recovery material under `.local/migrations`, operational logs needed for investigation and all active configuration. Older launch directories remain until an operator archives or removes them. Keep completed diagnostic exports private.
