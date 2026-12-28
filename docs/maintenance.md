@@ -10,7 +10,8 @@ Use this guide for an **existing native or Docker installation**. Run commands f
 | --- | --- |
 | Take over the portal | [Handover](#handover) · [Routine checks](#routine-checks) |
 | Start or connect | [Network access](#network-access) · [Windows maintenance terminal](#windows-maintenance-terminal) · [Account access](#account-access) |
-| Protect or change data | [Backups](#backups) · [Updates](#updates) · [Windows restore](#windows-restore) · [Docker transfer](#docker-transfer) |
+| Manage data in the browser | [Check and back up](#check-and-save-through-the-portal) · [Restore](#restore-through-the-portal) |
+| Maintain or move a host | [Command-line backup](#take-a-manual-backup) · [Updates](#updates) · [Windows restore](#windows-restore) · [Docker transfer](#docker-transfer) |
 | Investigate a problem | [Email](#email) · [Delivery timing and retries](#delivery-timing-and-retries) · [Troubleshooting](#troubleshooting) |
 
 ## Handover
@@ -108,6 +109,14 @@ Signed-in users must enter their current password to change their password or pr
 
 ## Backups
 
+### Check and save through the portal
+
+Sign in as a superuser and open **Settings → Administration → Database and backups**. **Check again** reads the connected PostgreSQL database name, database size and total case and user counts. The page lists completed backups whose checksums match their completion records. A checksum confirms the archive is unchanged. Test recovery on a separate installation to confirm that your key works.
+
+1. Choose **Back up now** to save an encrypted copy on the host. Wait for the success message. While a backup or restore runs, the portal can briefly be unavailable.
+2. Choose **Download** beside the desired date. Save this `.age` file off the host. Keep the original recovery key below in a separate secure location. The browser restore needs the archive and the matching key. The host also keeps a `.json` checksum record for managed copies.
+3. Check the list weekly. If an expected backup is missing, check disk space and the [backup log](#logs-and-diagnostics). Preserve private configuration separately when moving computers.
+
 The running service backs up every seven days and starts immediately if overdue. It retains the latest ten successful managed backups per database. It removes older archive and metadata pairs only after success. Failures retry hourly and preserve earlier copies. Changes after the latest successful backup could be lost if the host fails.
 
 | Installation | Private key | Backup location |
@@ -116,6 +125,19 @@ The running service backs up every seven days and starts immediately if overdue.
 | Docker | `.portable/backup-identity.txt` on the host | Database-specific folder under `/app/.local/backups/weekly` in the runtime volume |
 
 Retain the matching `backup-recipient.txt` and any overrides. The private key must match the recipient used when the archive was created. A replacement key cannot decrypt older archives. Preserve the environment files and keys separately. The encrypted archive contains the database, uploads, saved portal mail settings when present and a verification manifest.
+
+### Restore through the portal
+
+**This changes the active portal.** Use a trusted backup from the same application version and a dedicated portal database. Schedule downtime and stop manual database changes. Make sure you know a working administrator login from the backup. Accounts, passwords, permissions and cases will return to their saved state.
+
+1. Open the portal on the host at [127.0.0.1](http://127.0.0.1:8080/) or use HTTPS. Sign in as a superuser and go to **Settings → Administration → Database and backups**.
+2. Choose **Restore** beside a saved backup, or **Restore from file** to select a previously downloaded `.age` archive. For a new computer, first set up a separate installation and its first administrator. Keep the original portal offline during a move.
+3. Select the matching original `backup-identity.txt`, enter your current administrator password and type `RESTORE`. Choose **Restore database** once and wait. The portal takes a safety backup before replacing records, checks the restored tables and attachments, and signs everyone out on success.
+4. Sign in with a restored account. Check the counts, roles, recent cases and an attachment. The portal keeps the current host’s mail credentials and switches automatic email off. Review **Settings → Email**, especially queued messages, before enabling it again. Save a new backup after verification.
+
+If necessary, restore the safety backup using the key for the destination host. A safety backup counts towards the ten-copy limit. Newer uploads remain in private storage and can appear in later full backups even if their records were rolled back. Keep all copies private.
+
+If the portal cannot start, no administrator can sign in, the current files cannot pass a safety backup, or the archive exceeds the server’s upload limit, use an isolated recovery installation. See [Windows restore](#windows-restore) or [Docker transfer](#docker-transfer). Use separate volumes for a rehearsal. Two clones on the same Docker engine can share storage.
 
 ### Take a manual backup
 

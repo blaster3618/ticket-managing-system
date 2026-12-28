@@ -54,7 +54,7 @@ node --test scripts/tests/attachments.test.cjs scripts/tests/session-idle.test.c
 docker compose config --quiet
 ```
 
-On Windows, test the optional sign-in setup and the Docker launcher. The tests simulate task registration and Docker commands without starting the portal or containers.
+On Windows, test the optional sign-in setup and launchers. The last script checks Docker startup, native and Docker selection, browser opening and reuse of a running portal. It simulates the browser, portal and Docker services.
 
 ```powershell
 powershell -NoProfile -File .\scripts\tests\test-enable-startup.ps1
@@ -85,6 +85,8 @@ Verify that `test_tickets_dev` is unused. Django creates and removes the test da
 ```sh
 python manage.py test accounts tickets mail_integration --settings=config.test_settings
 ```
+
+To include the real browser-endpoint backup and recovery tests, also set `PORTAL_PG_BIN` to the matching PostgreSQL client directory and `PORTAL_BACKUP_AGE` to the age executable. Point `PORTAL_TEST_BACKUP_KEYS` at a private temporary directory containing a disposable age key pair named `test-identity.txt` and `test-recipient.txt`. Never use installation keys. The tests use Django's test database, a temporary uploads directory and the normal maintenance lock.
 
 Unset `PORTAL_TEST_POSTGRES` to return to SQLite. For local browser work, point the shell at the empty development database and set `DJANGO_DEBUG=1`. Use `config.settings` with this loopback-only server.
 

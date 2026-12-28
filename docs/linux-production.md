@@ -73,6 +73,8 @@ Check the certificate, sign in and test a private upload. Review **Settings → 
 
 ## Operation and recovery
 
+For routine [database checks, downloads and restores](../README.md#database-and-backups), sign in as a superuser at the HTTPS address. Keep the original recovery key separate from the server. Use the release procedure below for upgrades and rollback.
+
 For a hosted Linux installation that uses separate web and mail launchers with a shared environment, see the [shared administration layout](deployment-layout.md) and [grouped launchers with automatic link refresh](deployment-layout.md#group-existing-hosted-linux-launchers). The systemd procedure below applies to the installation described in this guide.
 
 - Run `sudo systemctl status ticket-portal` and `portal check`. A check of the login page, CSS, database and worker returns zero when healthy. Exit 75 indicates a scheduled backup. Check again after maintenance.

@@ -120,6 +120,8 @@ A successful check verifies the trusted HTTPS login page, public CSS, database a
 
 ## Daily operation
 
+For routine [database checks, downloads and restores](../README.md#database-and-backups), sign in as a superuser at the HTTPS address. Keep the original recovery key separate from the server. Use the release procedure below for upgrades and rollback.
+
 From an elevated PowerShell window, set `$cfg` to the external environment file and `$tools` to the active release's `deploy\windows` directory. The active path is in `deployment.json`. Run the appropriate command.
 
 ```powershell

@@ -2,7 +2,7 @@
 
 [First installation](../README.md#set-up-a-new-portal) · [Support workflow](support.md) · [Backup and recovery](maintenance.md#backups)
 
-For a new host, choose a [native installation](native-install.md) or [Docker installation](../README.md#install-with-docker). Sign in with the first administrator account, set a new password when prompted and open **Settings → Administration → Accounts, roles and groups** or `/admin/`. Give routine case handlers the **Staff** role.
+For a new host, [choose an installation](../README.md#set-up-a-new-portal). Sign in with the first administrator account, set a new password when prompted and open **Settings → Administration → Accounts, roles and groups** or `/admin/`. Give routine case handlers the **Staff** role.
 
 ## 1. Create the customer group and companies
 
@@ -62,5 +62,6 @@ Check **Cases affected** before **Save policy**. **Expected closure** previews a
 
 - Test one customer submission, staff reply and customer confirmation. Check another customer sees only an authorised summary. Test an attachment and a notification using non-sensitive data.
 - Review **Settings → Audit & reports → Activity log**. Limit **Data exports** to authorised people. Prefer **Archive case** when retaining records. **Permanently delete** irreversibly removes the case, conversation, events and files after reference confirmation.
-- Check backups weekly. The running service keeps the ten most recent successful managed backups per database and retries failures hourly. Keep an encrypted copy off the host and its private key separately. Periodically test an isolated restore.
+- Open **Settings → Administration → Database and backups**. Check the database name, size, case and user counts, and the date of the newest verified backup. **Back up now** saves an encrypted copy on the host. **Download** saves a copy you can keep off the host. Secure the matching recovery key separately.
+- Before restoring, read [Restore through the portal](maintenance.md#restore-through-the-portal). Restoring replaces active records, signs everyone out and switches off email. Test recovery periodically on an isolated installation.
 - Before any update, follow the [maintenance checklist](maintenance.md#updates) and [migration checks](developer.md#upgrade-an-existing-database). Never share account passwords, private keys or mail configuration in a case.

@@ -71,7 +71,9 @@ Return to PowerShell. The first command loads the private configuration into thi
 .\launchers\start-local.ps1
 ```
 
-If script execution is restricted, use a PowerShell session permitted by your organisation. For subsequent starts, run `.\launchers\start-local.ps1` for this computer only or double-click `launchers\start-local.bat` for trusted LAN access. With `PORTAL_PG_BIN` set, the launcher expects your PostgreSQL service to be running. Earlier bundled Windows installations can keep their existing configuration.
+If script execution is restricted, use a PowerShell session permitted by your organisation. With `PORTAL_PG_BIN` set, the launcher expects your PostgreSQL service to be running. Earlier bundled Windows installations can keep their existing configuration.
+
+For subsequent starts, double-click **Open Ticket Support System.bat** in the project folder. It starts the configured native portal for this computer only and opens your browser. If Docker is also configured, select **1** for Native when asked. Leave the launcher window open while the portal is in use. You can also run `.\launchers\start-local.ps1` in PowerShell or double-click `launchers\start-local.bat` for trusted LAN access.
 
 #### Optional Windows startup
 
@@ -131,7 +133,7 @@ For subsequent starts, run `sh ./launchers/start-local.sh`. To allow access from
 
 1. Open [the portal](http://127.0.0.1:8080/) on the host. Sign in with the administrator created by `createsuperuser`. Set a new password on the first sign-in screen, then open [Administration](http://127.0.0.1:8080/admin/). Follow the [administrator guide](administrator.md) to add groups, companies, email and users.
 2. For LAN access, use the printed network address on another device. Allow the web port only on a trusted network. These launchers serve HTTP. Arrange HTTPS for public use.
-3. Check `.local/logs` for web, mail and backup activity. Verify the first encrypted archive and matching JSON file under `.local/backups/weekly`. Keep a copy off the host and store `.local/stage6/backup-identity.txt` separately. Losing the private key prevents recovery.
+3. In **Settings → Administration → Database and backups**, [check the database and download a backup](../README.md#back-up-and-download) that includes the new administrator. Keep the archive off the host and store `.local/stage6/backup-identity.txt` separately. Check `.local/logs` for web, mail and backup activity.
 4. For manual startup, leave the terminal open while the portal is in use. Ctrl+C stops the portal and workers. For [automatic Windows startup](maintenance.md#windows-sign-in-task), use Task Scheduler. PostgreSQL remains a separate service. Running Django's development server alone omits the workers and scheduled backups.
 
 For maintenance, load the private environment again using the dot command above. With writers stopped, run `scripts/weekly_backup.py --runtime .` using the virtual environment's Python. Confirm success before replacing code. Preserve `.local` and `private-attachments`, install updated requirements, review the [migration checks](developer.md#upgrade-an-existing-database), run `manage.py migrate` and `manage.py check` with the same Python, then restart. Create the first administrator only once.
