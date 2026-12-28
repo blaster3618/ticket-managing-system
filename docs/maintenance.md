@@ -43,10 +43,10 @@ See [start and stop commands](../README.md#start-or-stop-an-existing-installatio
 
 | Host | Trusted LAN access | Other port |
 | --- | --- | --- |
-| Native Windows | `start-local.bat` enables the LAN. Run `.\start-local.ps1` for host-only access. | `powershell -File .\start-local.ps1 -Lan -Port 18080` |
-| Native macOS or Linux | Replace the example with the host address in `PORTAL_LAN_HOST=192.168.1.20 sh ./start-local.sh`. | The launcher uses port 8080. |
-| Docker on Windows | Run `start-portable.bat` with the Linux engine running. | Set `$env:PORTAL_PORT = '18080'` in PowerShell before running `.\start-portable.ps1`. |
-| Docker on macOS or Linux | Run `sh ./start-portable.sh`. | Use `PORTAL_PORT=18080 sh ./start-portable.sh`. |
+| Native Windows | `launchers\start-local.bat` enables the LAN. Run `.\launchers\start-local.ps1` for host-only access. | `powershell -File .\launchers\start-local.ps1 -Lan -Port 18080` |
+| Native macOS or Linux | Replace the example with the host address in `PORTAL_LAN_HOST=192.168.1.20 sh ./launchers/start-local.sh`. | The launcher uses port 8080. |
+| Docker on Windows | Run `launchers\start-portable.bat` with the Linux engine running. | Set `$env:PORTAL_PORT = '18080'` in PowerShell before running `.\launchers\start-portable.ps1`. |
+| Docker on macOS or Linux | Run `sh ./launchers/start-portable.sh`. | Use `PORTAL_PORT=18080 sh ./launchers/start-portable.sh`. |
 
 Use the printed LAN address and port on other devices. Restart after a network change and repeat any port override. Allow the web port only on the trusted network. Keep PostgreSQL private. The built-in HTTP pilot requires a separate HTTPS setup for public use.
 
@@ -78,7 +78,7 @@ $env:PRIVATE_ATTACHMENT_ROOT = Join-Path (Get-Location).Path 'private-attachment
 if (Test-Path -LiteralPath '.local/backup-env.ps1') { . ./.local/backup-env.ps1 }
 ```
 
-If `PORTAL_PG_BIN` is configured, start the separate PostgreSQL service. The original bundled runtime can start its own database. Run `powershell -File .\start-local.ps1 -CheckOnly` to check dependencies without starting the portal workers. Confirm the database and upload directory without printing passwords.
+If `PORTAL_PG_BIN` is configured, start the separate PostgreSQL service. The original bundled runtime can start its own database. Run `powershell -File .\launchers\start-local.ps1 -CheckOnly` to check dependencies without starting the portal workers. Confirm the database and upload directory without printing passwords.
 
 ```powershell
 & ./.venv/Scripts/python.exe manage.py shell -c "from django.conf import settings; d=settings.DATABASES['default']; print(d['HOST'], d['PORT'], d['NAME']); print(settings.PRIVATE_ATTACHMENT_ROOT)"
@@ -146,6 +146,8 @@ docker compose cp app:/app/.local/backups/weekly/DIRECTORY/ARCHIVE.json ./transf
 
 ## Updates
 
+**Launcher paths changed.** Update saved shortcuts and scripts to use the [launchers folder](../launchers/). Existing Windows sign-in tasks can keep using the project-root `start-local.ps1`, which forwards their arguments to the new launcher.
+
 Before changing the live installation, test the release on a separate copy and check the [database migration requirements](developer.md#upgrade-an-existing-database). Keep the old revision and private configuration in a protected rollback location. Preserve `.local`, `.venv`, `.portable`, `private-attachments` and any Docker volumes.
 
 ### Native installations
@@ -158,7 +160,7 @@ If you use the [Windows sign-in task](#windows-sign-in-task), disable it before 
 & ./.venv/Scripts/python.exe -m pip install -r requirements.txt
 & ./.venv/Scripts/python.exe manage.py migrate --noinput
 & ./.venv/Scripts/python.exe manage.py check
-powershell -File .\start-local.ps1 -CheckOnly
+powershell -File .\launchers\start-local.ps1 -CheckOnly
 ```
 
 **macOS and Linux**
@@ -203,7 +205,7 @@ Require **Verified isolated restore**. Preserve failed attempts for investigatio
 2. Put the complete verified file set in `private-attachments`. Keep it separate from the old uploads.
 3. Point `PGDATABASE` in `.local/dev-env.ps1` at the new database. Retain the appropriate destination credentials. Changing the Django secret can invalidate sessions and links.
 4. Set `$env:PORTAL_MAIL_PAUSED = '1'` in `.local/mail-env.ps1`. If restoring the mail configuration, preserve the current file privately and copy the recovered settings to `.local/mail-settings.json`.
-5. Reload the maintenance environment. Run `.\start-local.ps1 -CheckOnly`, start the portal, verify the accounts, roles, cases and attachment permissions, then take a fresh backup.
+5. Reload the maintenance environment. Run `.\launchers\start-local.ps1 -CheckOnly`, start the portal, verify the accounts, roles, cases and attachment permissions, then take a fresh backup.
 6. Keep the old system offline. Review pending messages for deliveries that may already have occurred. Remove the pause from the environment file and terminal, then restart when safe. Keep the previous data until acceptance and reconcile later work before any rollback.
 
 ## Docker transfer

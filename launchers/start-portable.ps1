@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
-Set-Location -LiteralPath $PSScriptRoot
-. (Join-Path $PSScriptRoot 'scripts/lan-addresses.ps1')
+$portalRoot = Split-Path -Parent $PSScriptRoot
+Set-Location -LiteralPath $portalRoot
+. (Join-Path $portalRoot 'scripts/lan-addresses.ps1')
 $addresses = @(Get-PortalLanAddresses)
 $port = if ($env:PORTAL_PORT) { $env:PORTAL_PORT } else { '8080' }
 $env:PORTAL_HOSTS = (@('localhost','127.0.0.1',[System.Net.Dns]::GetHostName()) + $addresses | Select-Object -Unique) -join ','

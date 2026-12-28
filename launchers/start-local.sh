@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 umask 077
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 python=.venv/bin/python
 if [ ! -x "$python" ] || [ ! -f .local/dev-env.sh ]; then
     echo 'Native setup is missing. Follow docs/native-install.md.' >&2

@@ -67,11 +67,11 @@ Return to PowerShell. The first command loads the private configuration into thi
 . .\.local\dev-env.ps1
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py createsuperuser
-.\start-local.ps1 -CheckOnly
-.\start-local.ps1
+.\launchers\start-local.ps1 -CheckOnly
+.\launchers\start-local.ps1
 ```
 
-If script execution is restricted, use a PowerShell session permitted by your organisation. For subsequent starts, run `.\start-local.ps1` for this computer only or double-click `start-local.bat` for trusted LAN access. With `PORTAL_PG_BIN` set, the launcher expects your PostgreSQL service to be running. Earlier bundled Windows installations can keep their existing configuration.
+If script execution is restricted, use a PowerShell session permitted by your organisation. For subsequent starts, run `.\launchers\start-local.ps1` for this computer only or double-click `launchers\start-local.bat` for trusted LAN access. With `PORTAL_PG_BIN` set, the launcher expects your PostgreSQL service to be running. Earlier bundled Windows installations can keep their existing configuration.
 
 #### Optional Windows startup
 
@@ -122,10 +122,10 @@ chmod 600 .local/dev-env.sh
 . ./.local/dev-env.sh
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py createsuperuser
-sh ./start-local.sh
+sh ./launchers/start-local.sh
 ```
 
-For subsequent starts, run `sh ./start-local.sh`. To allow access from the trusted LAN, replace the example address with this host's LAN IPv4 address and run `PORTAL_LAN_HOST=192.168.1.20 sh ./start-local.sh`.
+For subsequent starts, run `sh ./launchers/start-local.sh`. To allow access from the trusted LAN, replace the example address with this host's LAN IPv4 address and run `PORTAL_LAN_HOST=192.168.1.20 sh ./launchers/start-local.sh`.
 
 ## 4. Verify, stop and maintain
 

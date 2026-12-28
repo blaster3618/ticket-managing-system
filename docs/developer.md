@@ -104,7 +104,11 @@ Open [local administration](http://127.0.0.1:8000/admin/) and create test accoun
 | `tickets/forms.py`, `queries.py`, `workflow.py` and `views.py` | Input validation, visibility, case transitions and HTTP actions |
 | `templates/` and `static/` | Portal pages and browser behaviour |
 | `mail_integration/` | Mail configuration, queue, delivery, inbound review and Sent copies |
-| `config/`, `deploy/` and `scripts/` | Django settings, portable setup, worker supervision, backups and restore |
+| `config/` | Django settings, URLs and runtime checks |
+| [launchers/](../launchers/) | Native and Docker startup scripts. Both run from the project root. |
+| [deploy/docker/](../deploy/docker/) | Container setup and application startup |
+| [deploy/windows/](../deploy/windows/), [deploy/linux/](../deploy/linux/) and [deploy/layout/](../deploy/layout/) | Production services and [release management](deployment-layout.md) |
+| [scripts/](../scripts/) | Worker supervision, backups, restore and Windows sign-in setup |
 
 In the database, `accounts.Company` represents a **Group** and `accounts.Entity` represents a **Company**. A case's `company_id` is its group, and `entity_id` must belong to that group. Preserve submitted labels when changing relationships. Group summaries, conversation access, attachment access and reporting permissions are separate checks.
 

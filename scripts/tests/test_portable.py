@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
 
-from deploy.setup_portable import setup
+from deploy.docker.setup_portable import setup
 from scripts.weekly_backup import configuration
 
 
@@ -19,7 +19,7 @@ class PortableTests(unittest.TestCase):
                     Path(command[-1]).write_text('private identity')
                 return SimpleNamespace(stdout='age1test\n')
 
-            with patch('deploy.setup_portable.subprocess.run', side_effect=run):
+            with patch('deploy.docker.setup_portable.subprocess.run', side_effect=run):
                 setup(root, 'localhost,192.168.1.8')
                 self.assertIn('PORTAL_BASE_URL=http://127.0.0.1:8080', (root / 'portal.env').read_text())
                 original = (root / 'portal.env').read_text().split('DJANGO_ALLOWED_HOSTS=')[0]

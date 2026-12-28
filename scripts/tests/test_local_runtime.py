@@ -42,8 +42,9 @@ class RuntimeTests(unittest.TestCase):
     def test_native_lan_access_requires_an_explicit_host(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            launcher = root / 'start-local.sh'
-            launcher.write_bytes((Path(__file__).resolve().parents[2] / launcher.name).read_bytes())
+            launcher = root / 'launchers/start-local.sh'
+            launcher.parent.mkdir()
+            launcher.write_bytes((Path(__file__).resolve().parents[2] / 'launchers' / launcher.name).read_bytes())
             (root / '.local').mkdir()
             (root / '.local/dev-env.sh').touch()
             python = root / '.venv/bin/python'

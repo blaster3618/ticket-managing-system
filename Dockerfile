@@ -7,4 +7,4 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 RUN mkdir -p /app/private-attachments /app/.local
-CMD ["python", "deploy/container_start.py"]
+CMD ["python", "deploy/docker/container_start.py"]
