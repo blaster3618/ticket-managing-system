@@ -6,6 +6,8 @@ This repository provides a reproducible portal configuration. It contains no sna
 
 ## What belongs where
 
+For a host with release inventories, see the [shared administration layout](deployment-layout.md). It gives operators the same paths on both platforms while the existing startup and approval controls retain their original paths.
+
 | Layer | Reusable setup | Keep in the operator's private records |
 | --- | --- | --- |
 | DNS and HTTPS | One dedicated DNS name with a trusted certificate | DNS provider, records, validation method, renewal account, expiry alerts, emergency access |

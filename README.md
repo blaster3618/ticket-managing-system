@@ -16,6 +16,7 @@ Customers can report an issue, follow the conversation and confirm a solution. S
 | [Windows production](docs/windows-production.md) | Configure IIS and HTTPS or [update an existing YARP installation](docs/windows-production.md#existing-yarp-installations) |
 | [Linux production](docs/linux-production.md) | Run with systemd, Caddy and PostgreSQL, check health and switch releases |
 | [Production infrastructure](docs/production.md) | Plan a rebuild, keep host information private and check shared services |
+| [Deployment layout](docs/deployment-layout.md) | Find and check the active release, rollback copy, configuration and data on managed Windows and Linux hosts |
 | [Case lifecycle](docs/case-lifecycle.md) | Understand statuses, deadlines and who can view a case |
 | [Reporting data dictionary](docs/data-dictionary.md) | Interpret CSV columns, joins, metrics and audit records |
 
