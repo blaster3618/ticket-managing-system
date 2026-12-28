@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import path, include
 from accounts.views import support_home, InitialPasswordChangeView, profile_settings, session_activity
+from accounts.first_admin import PortalLoginView, first_admin
 from tickets.views import ticket_list
 
 from accounts.password_reset import password_reset, ResetConfirmView, request_verification, verify_email
@@ -10,10 +11,12 @@ from mail_integration import views as mail_views
 from tickets.case_policy import case_policy_settings
 from accounts.company_photos import company_photo
 from accounts.session_policy import session_policy_settings
+from accounts.database import database_settings
 from accounts.activity_views import activity_log, activity_export
 from accounts.group_assignments import customer_group_settings
 
 urlpatterns = [
+    path('settings/database/', database_settings, name='database_settings'),
     path('settings/customer-groups/', customer_group_settings, name='customer_group_settings'),
     path('settings/activity/', activity_log, name='activity_log'),
     path('settings/activity/export/', activity_export, name='activity_export'),
@@ -39,7 +42,8 @@ urlpatterns = [
     path("accounts/email/verify/<str:token>/", verify_email, name="verify_email"),
     path("settings/profile/", profile_settings, name="profile_settings"),
     path("admin/", admin.site.urls),
-    path("accounts/login/", auth_views.LoginView.as_view(), name="login"),
+    path("accounts/login/", PortalLoginView.as_view(), name="login"),
+    path("accounts/first-admin/", first_admin, name="first_admin"),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("accounts/session-activity/", session_activity, name="session_activity"),
     path("accounts/password-change/", InitialPasswordChangeView.as_view(), name="password_change"),

@@ -312,6 +312,7 @@ def parse_options(argv=None):
 
 def main(argv=None):
     args = parse_options(argv)
+    os.environ['PORTAL_RUNTIME'] = str(args.runtime.resolve())
     if os.name != 'nt':
 
         def stop(signum, frame):

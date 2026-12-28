@@ -15,6 +15,7 @@ PRIVATE = (
     '.env.production',
     'portal.env',
     'backup-identity.txt',
+    'first-admin.txt',
     'backup-recipient.txt',
     'weekly.age',
     'db.dump',

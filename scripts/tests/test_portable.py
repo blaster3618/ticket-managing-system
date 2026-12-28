@@ -1,3 +1,4 @@
+import hashlib
 import os
 from pathlib import Path
 import tempfile
@@ -23,13 +24,28 @@ class PortableTests(unittest.TestCase):
                 setup(root, 'localhost,192.168.1.8')
                 self.assertIn('PORTAL_BASE_URL=http://127.0.0.1:8080', (root / 'portal.env').read_text())
                 original = (root / 'portal.env').read_text().split('DJANGO_ALLOWED_HOSTS=')[0]
+                code = (root / 'first-admin.txt').read_text().strip()
+                self.assertGreaterEqual(len(code), 24)
+                self.assertNotIn(code, original)
+                self.assertIn(f'PORTAL_FIRST_ADMIN_SHA256={hashlib.sha256(code.encode()).hexdigest()}\n', original)
                 setup(root, 'localhost,10.0.0.5')
+                self.assertEqual((root / 'first-admin.txt').read_text().strip(), code)
                 self.assertTrue((root / 'portal.env').read_text().startswith(original))
                 self.assertIn('DJANGO_ALLOWED_HOSTS=localhost,10.0.0.5', (root / 'portal.env').read_text())
                 self.assertEqual((root / 'backup-identity.txt').read_text(), 'private identity')
                 (root / 'backup-identity.txt').unlink()
                 with self.assertRaisesRegex(ValueError, 'identity is missing'):
                     setup(root, 'localhost')
+
+    def test_existing_installations_do_not_gain_a_setup_code(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'portal.env').write_text('PGDATABASE=existing\n')
+            (root / 'backup-identity.txt').write_text('private identity')
+            with patch('deploy.docker.setup_portable.subprocess.run', return_value=SimpleNamespace(stdout='age1test')):
+                setup(root, 'localhost')
+            self.assertNotIn('PORTAL_FIRST_ADMIN', (root / 'portal.env').read_text())
+            self.assertFalse((root / 'first-admin.txt').exists())
 
     def test_untrusted_host_input_is_rejected_before_writing(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -21,4 +21,5 @@ docker compose run --build --rm setup
 docker compose up --build --wait --wait-timeout 120
 printf 'This computer: http://127.0.0.1:%s/\n' "$port"
 for address in $addresses; do printf 'Same-network devices: http://%s:%s/\n' "$address" "$port"; done
-printf 'First administrator: docker compose exec app python manage.py createsuperuser\nStop safely: docker compose down (do not add --volumes).\n'
+printf 'For a new portal, choose Create first administrator on the host and use the code in .portable/first-admin.txt.\n'
+printf 'Stop safely: docker compose down (do not add --volumes).\n'

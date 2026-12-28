@@ -1,9 +1,10 @@
-"""Encrypted, matched PostgreSQL/private-file backups and isolated restore rehearsal.
+"""Encrypted, matched PostgreSQL/private-file backups and isolated CLI restore.
 Run with PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE set. Never prints credentials.
-Stop all app/scan/cleanup writers before backup. Restore only creates a NEW database.
+Stop all app/scan/cleanup writers before backup. CLI restore only creates a NEW database.
 """
 
 import argparse
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -29,10 +30,12 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def database_state(database):
+def database_state(database, *, session=None):
     state = {}
-    with psycopg.connect(dbname=database, connect_timeout=5) as connection:
-        connection.execute("SET TIME ZONE 'UTC'")
+    with (
+        nullcontext(session) if session is not None else psycopg.connect(dbname=database, connect_timeout=5)
+    ) as connection:
+        connection.execute("SET LOCAL TIME ZONE 'UTC'")
         tables = connection.execute(
             "SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename"
         ).fetchall()
@@ -55,8 +58,10 @@ def checked_files(root, manifest):
             raise ValueError("Backup integrity check failed: " + name)
 
 
-def checked_attachments(root, database):
-    with psycopg.connect(dbname=database, connect_timeout=5) as connection:
+def checked_attachments(root, database, *, session=None):
+    with (
+        nullcontext(session) if session is not None else psycopg.connect(dbname=database, connect_timeout=5)
+    ) as connection:
         rows = connection.execute(
             "SELECT storage_key, size FROM tickets_attachment WHERE scan_status='approved'"
         ).fetchall()
@@ -71,12 +76,17 @@ def checked_attachments(root, database):
             raise ValueError("Approved attachment missing or wrong size: " + key)
 
 
-def backup(args):
+def backup(args, connection=None):
     if not args.quiesced and not getattr(args, 'coordinated', False):
         raise ValueError("Use --coordinated for running portal writers, or stop all writers and use --quiesced.")
-    with psycopg.connect(dbname=os.environ['PGDATABASE'], connect_timeout=5, autocommit=True) as connection:
-        with exclusive_access(connection):
-            _backup(args)
+    # A web request already holds shared access on its PostgreSQL session.
+    session = (
+        nullcontext(connection)
+        if connection is not None
+        else psycopg.connect(dbname=os.environ['PGDATABASE'], connect_timeout=5, autocommit=True)
+    )
+    with session as owner, exclusive_access(owner):
+        _backup(args)
 
 
 def _backup(args):
@@ -159,6 +169,35 @@ def _backup(args):
     print("Encrypted backup:", output)
 
 
+def unpack_backup(temp):
+    with tarfile.open(temp / "backup.tar", "r:") as archive:
+        names = set()
+        for member in archive.getmembers():
+            if (
+                member.name in names
+                or not member.isfile()
+                or not (
+                    member.name in {"database.dump", "manifest.json", "mail-settings.json"}
+                    or re.fullmatch(r"attachments/[0-9a-f]{32}", member.name)
+                )
+            ):
+                raise ValueError("Unexpected backup member.")
+            names.add(member.name)
+        archive.extractall(temp / "data", filter="data")
+    root = temp / "data"
+    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    if manifest["version"] != 1:
+        raise ValueError("Unsupported backup version.")
+    mail_copy = root / 'mail-settings.json'
+    has_mail_settings = mail_copy.exists()
+    if has_mail_settings != ('mail-settings.json' in manifest['files']):
+        raise ValueError('Mail settings are missing from the backup manifest.')
+    if 'database.dump' not in names or set(manifest['files']) != names - {'manifest.json'}:
+        raise ValueError('Backup contents do not match the manifest.')
+    checked_files(root, manifest)
+    return root, manifest
+
+
 def restore(args):
     if not re.fullmatch(r"support_(restore|pilot)_[a-z0-9_]+", args.database):
         raise ValueError("Restore target must start with support_restore_ or support_pilot_.")
@@ -179,29 +218,8 @@ def restore(args):
             ],
             check=True,
         )
-        with tarfile.open(temp / "backup.tar") as archive:
-            names = set()
-            for member in archive.getmembers():
-                if (
-                    member.name in names
-                    or not member.isfile()
-                    or not (
-                        member.name in {"database.dump", "manifest.json", "mail-settings.json"}
-                        or re.fullmatch(r"attachments/[0-9a-f]{32}", member.name)
-                    )
-                ):
-                    raise ValueError("Unexpected backup member.")
-                names.add(member.name)
-            archive.extractall(temp / "data", filter="data")
-        root = temp / "data"
-        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-        if manifest["version"] != 1:
-            raise ValueError("Unsupported backup version.")
-        checked_files(root, manifest)
+        root, manifest = unpack_backup(temp)
         mail_copy = root / 'mail-settings.json'
-        has_mail_settings = mail_copy.exists()
-        if has_mail_settings != ('mail-settings.json' in manifest['files']):
-            raise ValueError('Mail settings are missing from the backup manifest.')
         recovered_mail = args.files.parent / (args.database + '-mail-settings.json')
         if mail_copy.exists() and (recovered_mail.exists() or recovered_mail.is_symlink()):
             raise ValueError('Recovered mail settings already exist; choose an unused restore target.')
@@ -234,7 +252,7 @@ def restore(args):
             json.dumps(manifest, indent=2), encoding="utf-8"
         )
     print("Verified isolated restore:", args.database, "files:", args.files)
-    if has_mail_settings:
+    if 'mail-settings.json' in manifest['files']:
         print('Recovered private mail settings (not activated):', recovered_mail)
 
 

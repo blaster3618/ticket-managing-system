@@ -18,6 +18,7 @@ production.env.*
 .pgpass
 pgpass.conf
 backup-identity.txt
+first-admin.txt
 backup-recipient.txt
 mail-settings.json
 *-mail-settings.json

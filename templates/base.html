@@ -1,5 +1,5 @@
 {% load static %}<!doctype html>
-<html lang="en" data-text-size="{{ user.font_size|default:16 }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{% block title %}Support portal{% endblock %}</title><script>
+<html lang="en" data-text-size="{{ user.font_size|default:16 }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">{% block head %}{% endblock %}<title>{% block title %}Support portal{% endblock %}</title><script>
 // Apply the embedded layout before the case can paint as a full page.
 if (window.frameElement?.hasAttribute('data-case-frame')) document.documentElement.classList.add('case-embedded');
 </script><link rel="stylesheet" href="{% static 'portal.css' %}?v=20261201-email-settings"><link rel="stylesheet" href="{% static 'theme.css' %}?v=20261014-2"><link rel="stylesheet" href="{% static 'company-photos.css' %}?v=20261103-caption"><script src="{% static 'theme.js' %}?v=20261014-light"></script><link rel="stylesheet" href="{% static 'notifications.css' %}?v=20261130-compact-dialog-final"></head>

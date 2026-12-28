@@ -1,5 +1,6 @@
 """Create per-installation credentials once; refresh only allowed host addresses."""
 
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -15,10 +16,14 @@ def setup(root, hosts):
     config = root / 'portal.env'
     if not config.exists():
         password = secrets.token_hex(32)
+        code = secrets.token_urlsafe(18)
+        with (root / 'first-admin.txt').open('x', encoding='utf-8') as host_file:
+            host_file.write(code + '\n')
         config.write_text(
             f'POSTGRES_USER=portal\nPOSTGRES_DB=support_portal\nPOSTGRES_PASSWORD={password}\n'
             f'PGUSER=portal\nPGDATABASE=support_portal\nPGPASSWORD={password}\n'
             f'DJANGO_SECRET_KEY={secrets.token_hex(48)}\n'
+            f'PORTAL_FIRST_ADMIN_SHA256={hashlib.sha256(code.encode()).hexdigest()}\n'
             'PORTAL_BASE_URL=http://127.0.0.1:8080\n',
             encoding='utf-8',
         )

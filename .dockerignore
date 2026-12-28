@@ -32,6 +32,7 @@ config/test_settings.py
 **/.pgpass
 **/pgpass.conf
 **/backup-identity.txt
+**/first-admin.txt
 **/backup-recipient.txt
 **/mail-settings.json
 **/*-mail-settings.json

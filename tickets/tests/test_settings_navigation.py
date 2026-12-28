@@ -53,6 +53,7 @@ class SettingsNavigationTests(TestCase):
             'activity_log',
             'reports',
             'customer_group_settings',
+            'database_settings',
             'admin:index',
         ]:
             self.assert_link(response, route)
@@ -68,6 +69,7 @@ class SettingsNavigationTests(TestCase):
             'activity_log',
             'reports',
             'customer_group_settings',
+            'database_settings',
             'admin:index',
         ]:
             self.assert_link(response, route, visible=False)
@@ -93,6 +95,7 @@ class SettingsNavigationTests(TestCase):
             'reports',
             'activity_log',
             'customer_group_settings',
+            'database_settings',
             'admin:index',
         ]:
             self.assert_link(response, route, visible=False)

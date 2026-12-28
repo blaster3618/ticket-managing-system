@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Restore database{% endblock %}
+{% block content %}
+<header class="page-header"><h1>Restore database</h1></header>
+<section class="card narrow">
+  {% if archive == 'upload' %}
+  <h2>Restore from file</h2>
+  <p>Choose a trusted backup from the same version of this portal. Only upload files you control.</p>
+  {% else %}
+  <h2>Restore a saved backup</h2>
+  <p>Selected backup (UTC)<br><strong class="prewrap">{{ archive }}</strong></p>
+  {% endif %}
+  <p><strong>This replaces all accounts, cases and database settings.</strong> Everyone will be signed out. You’ll need an administrator account that worked when the backup was made.</p>
+  <p>The portal saves a safety backup first. It verifies records and attachments before applying changes. Email will be switched off so you can review pending deliveries and the current host’s email settings.</p>
+  <p class="muted">Choose the original key from <code>.portable</code> for Docker or <code>.local/stage6</code> for a native installation. Keep the key separate from your backups.</p>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="restore">
+    <input type="hidden" name="archive" value="{{ archive }}">
+    {{ form.as_p }}
+    <div class="actions"><button class="danger" type="submit">Restore database</button><a class="button secondary" href="{% url 'database_settings' %}">Cancel</a></div>
+  </form>
+</section>
+{% endblock %}

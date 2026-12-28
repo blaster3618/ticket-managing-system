@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}Create first administrator{% endblock %}
+{% block content %}
+<section class="card">
+  <p class="eyebrow">Support portal</p>
+  <h1>Create first administrator</h1>
+  <p>On the host computer, open <code>.portable/first-admin.txt</code> in the project folder. Copy the setup code into this form. Keep it private.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Create administrator</button>
+  </form>
+</section>
+{% endblock %}

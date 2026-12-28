@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}Database and backups{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>Database and backups</h1>
+    <p class="muted">Connected to <strong>{{ database }}</strong></p>
+  </div>
+  <a class="button secondary" href="{% url 'database_settings' %}">Check again</a>
+</header>
+<div class="metrics">
+  {% if size %}<div><span>Database size</span><strong>{{ size|filesizeformat }}</strong></div>{% endif %}
+  <div><span>Cases</span><strong>{{ cases }}</strong></div>
+  <div><span>Users</span><strong>{{ users }}</strong></div>
+</div>
+<section class="card">
+  <header class="page-header">
+    <h2>Encrypted backups</h2>
+    {% if ready %}
+    <form method="post" class="actions">
+      {% csrf_token %}
+      {% if private_origin %}<a href="?restore=upload" class="button secondary">Restore from file</a>{% endif %}
+      <button name="action" value="backup">Back up now</button>
+    </form>
+    {% endif %}
+  </header>
+  {% if not ready %}<p role="alert">Backup tools or storage are unavailable. Check the installation on the host computer.</p>{% endif %}
+  <p>The running portal backs up every seven days and keeps the ten latest successful copies.</p>
+  {% if not private_origin %}<p>To restore a backup, open the portal on the host at 127.0.0.1 or use HTTPS.</p>{% endif %}
+  <p class="muted">Backups include accounts, cases, attachments and saved email settings. Keep a copy off this computer and store the recovery key separately.</p>
+  {% for date,name,bytes in backups %}
+  <div class="component-row">
+    <div>
+      <strong>{{ date|date:"d M Y, H:i:s T" }}</strong>
+      <p class="muted">{{ bytes|filesizeformat }} · Checksum verified</p>
+    </div>
+    <form class="actions" method="post">
+      {% csrf_token %}<input type="hidden" name="archive" value="{{ name }}">
+      <button class="secondary" name="action" value="download" aria-label="Download {{ date|date:'d M Y, H:i:s' }}">Download</button>
+      {% if ready and private_origin %}<a class="button secondary" href="?restore={{ name }}" aria-label="Restore {{ date|date:'d M Y, H:i:s' }}">Restore</a>{% endif %}
+    </form>
+  </div>
+  {% empty %}<p class="muted">No verified backups found for this database.</p>{% endfor %}
+</section>
+{% endblock %}

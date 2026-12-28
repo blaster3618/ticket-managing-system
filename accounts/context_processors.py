@@ -44,6 +44,7 @@ def portal_role(request):
             ]
     route = request.resolver_match.url_name if request.resolver_match else ""
     settings_routes = {
+        "database_settings",
         "customer_group_settings",
         "activity_log",
         "activity_export",
@@ -65,6 +66,7 @@ def portal_role(request):
         "password_change",
     }
     labels = {
+        "database_settings": "Database and backups",
         "customer_group_settings": "Customer groups",
         "activity_log": "Activity log",
         "activity_export": "Activity log",

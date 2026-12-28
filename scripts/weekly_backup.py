@@ -102,7 +102,7 @@ def cleanup_incomplete(project=PROJECT):
             shutil.rmtree(path)
 
 
-def run_backup(project, runtime, now=None):
+def run_backup(project, runtime, now=None, *, connection=None):
     args = configuration(project, runtime)
     with single_instance('weekly-backup:' + database_key()):
         root = backup_directory(project)
@@ -111,7 +111,7 @@ def run_backup(project, runtime, now=None):
         root.mkdir(parents=True, exist_ok=True)
         cleanup_incomplete(project)
         args.output = root / (now or datetime.now(timezone.utc)).strftime('weekly-%Y-%m-%d_%H%M%S%fZ.age')
-        recovery.backup(args)
+        recovery.backup(args, connection=connection)
         completed = now or datetime.now(timezone.utc)
         marker = args.output.with_suffix('.json')
         temporary = marker.with_suffix('.json.tmp')
