@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from deploy import retire_legacy as tool
+from deploy.layout import retire_legacy as tool
 
 
 class RetirementTests(unittest.TestCase):

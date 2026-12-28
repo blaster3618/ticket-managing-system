@@ -8,10 +8,7 @@
 !scripts/**
 !static/**
 !templates/**
-!deploy/**
-deploy/windows/**
-deploy/linux/**
-deploy/production.py
+!deploy/docker/**
 **/__pycache__/**
 **/tests/**
 config/test_settings.py

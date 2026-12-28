@@ -3,10 +3,12 @@ $ErrorActionPreference = 'Stop'
 $sourceRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('ticket-start-portable-' + [guid]::NewGuid().ToString('N'))
 $tempScripts = Join-Path $tempRoot 'scripts'
+$launchers = Join-Path $tempRoot 'launchers'
 $fakeBin = Join-Path $tempRoot 'bin'
 $dockerLog = Join-Path $tempRoot 'compose.log'
-New-Item -ItemType Directory -Force -Path $tempScripts,$fakeBin | Out-Null
-Copy-Item -LiteralPath (Join-Path $sourceRoot 'start-portable.ps1') -Destination $tempRoot
+New-Item -ItemType Directory -Force -Path $tempScripts,$launchers,$fakeBin | Out-Null
+Copy-Item -LiteralPath (Join-Path $sourceRoot 'launchers\start-portable.ps1') -Destination $launchers
+New-Item -ItemType File -Path (Join-Path $tempRoot 'compose.yaml') | Out-Null
 Set-Content -LiteralPath (Join-Path $tempScripts 'lan-addresses.ps1') -Value 'function Get-PortalLanAddresses { @() }'
 @'
 @echo off
@@ -20,6 +22,7 @@ if "%1"=="info" (
   exit /b 0
 )
 if "%1"=="compose" (
+  if not exist compose.yaml exit /b 1
   >>"%DOCKER_LOG%" echo compose
   exit /b 0
 )
@@ -36,7 +39,7 @@ try {
     function Invoke-Launcher($mode) {
         $env:DOCKER_INFO_MODE = $mode
         if (Test-Path -LiteralPath $dockerLog) { Remove-Item -LiteralPath $dockerLog -Force }
-        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tempRoot 'start-portable.ps1') 2>&1
+        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $launchers 'start-portable.ps1') 2>&1
         $code = $LASTEXITCODE
         [pscustomobject]@{
             Code = $code

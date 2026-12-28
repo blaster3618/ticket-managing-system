@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from deploy.approved_release import approved
+from deploy.layout.approved_release import approved
 
 
 class ApprovedReleaseTests(unittest.TestCase):

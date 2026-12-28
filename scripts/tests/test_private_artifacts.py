@@ -88,5 +88,5 @@ class PrivateArtifactTests(unittest.TestCase):
                 self.assertTrue(any(Path('config', name).match(rule) for rule in final_rules if rule.startswith('**/')))
         for directory in PRIVATE_DIRS:
             self.assertIn(f'**/{directory}/**', final_rules)
-        for platform in ('windows', 'linux'):
-            self.assertIn(f'deploy/{platform}/**', final_rules)
+        self.assertEqual(lines[0], '**')
+        self.assertEqual([line for line in lines if line.startswith('!deploy')], ['!deploy/docker/**'])

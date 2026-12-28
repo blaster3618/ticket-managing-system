@@ -17,7 +17,7 @@ Use this optional administration directory on an **existing managed installation
 
 ## Before installation
 
-Use a trusted Python 3.12+ interpreter outside the managed releases, a reviewed copy of [the installer](../deploy/portal_layout.py) and canonical absolute paths. Keep the administration directory outside the installation tree, under a parent controlled by the operator. Restrict it at creation. Test access using the actual service identity. If a sandbox maps users to the same identity, its file permissions cannot separate them. Keep independent approval records elsewhere.
+Use a trusted Python 3.12+ interpreter outside the managed releases, a reviewed copy of [the installer](../deploy/layout/portal_layout.py) and canonical absolute paths. Keep the administration directory outside the installation tree, under a parent controlled by the operator. Restrict it at creation. Test access using the actual service identity. If a sandbox maps users to the same identity, its file permissions cannot separate them. Keep independent approval records elsewhere.
 
 Check the active release through the existing host controls and confirm the rollback release is compatible. Run the offline tests from the reviewed repository, then rehearse on a staging host.
 
@@ -36,7 +36,7 @@ set -eu
 umask 077
 admin=/opt/ticket-portal-admin
 mkdir -m 700 "$admin"
-python3.12 -I -B -S deploy/portal_layout.py install --profile linux \
+python3.12 -I -B -S deploy/layout/portal_layout.py install --profile linux \
   --root "${ROOT:?}" --previous "${PREVIOUS:?}" --home "$admin"
 python3.12 -I -B -S "$admin/portal.py" check
 python3.12 -I -B -S "$admin/portal.py" path current
@@ -54,13 +54,13 @@ $acl = New-Object System.Security.AccessControl.DirectorySecurity
 $acl.SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')
 [IO.Directory]::CreateDirectory($admin, $acl) | Out-Null
 Get-Acl -LiteralPath $admin | Format-List Owner, AccessToString
-& $python -I -B -S .\deploy\portal_layout.py install --profile windows --root $root --home $admin
+& $python -I -B -S .\deploy\layout\portal_layout.py install --profile windows --root $root --home $admin
 if ($LASTEXITCODE) { throw 'Installation failed' }
 & $python -I -B -S "$admin\portal.py" check
 if ($LASTEXITCODE) { throw 'Layout check failed' }
 ```
 
-For Windows scripts that previously pinned an old interpreter, [approved_release.py](../deploy/approved_release.py) supports hosts with an independent `ops\ReleaseControls-v1\guard.py current` command that emits the approved deployment JSON. Use a protected copy outside the releases. Pin the hashes of the bootstrap interpreter, resolver and guard from reviewed sources. Invoke the resolver with `--root` and `--guard-sha256`, require exit code zero and a single result before selecting its `.venv\Scripts\python.exe`. Test the read-only database check before retiring any release. Keep the previous private script and approvals for recovery.
+For Windows scripts that previously pinned an old interpreter, [approved_release.py](../deploy/layout/approved_release.py) supports hosts with an independent `ops\ReleaseControls-v1\guard.py current` command that emits the approved deployment JSON. Use a protected copy outside the releases. Pin the hashes of the bootstrap interpreter, resolver and guard from reviewed sources. Invoke the resolver with `--root` and `--guard-sha256`, require exit code zero and a single result before selecting its `.venv\Scripts\python.exe`. Test the read-only database check before retiring any release. Keep the previous private script and approvals for recovery.
 
 ## Use and refresh
 
@@ -76,11 +76,11 @@ Run the installed `portal.py` with the trusted interpreter and `-I -B -S`. Coord
 
 Keep current and previous available. Only move older versions after checking services, processes, scheduled tasks, private scripts, pending changes and recovery procedures for dependencies. Preserve the original release receipts and a recovery copy of any changed helper. Keep historical controls intact and restore their releases before using those controls.
 
-Use [retire_legacy.py](../deploy/retire_legacy.py) with the host maintenance locks held and an empty, administrator-only vault outside the installation on the same volume. Set `$vault` and `$retired` to the approved vault and full lowercase commit. Repeat `--commit` for each additional release. Use the identical arguments for every action.
+Use [retire_legacy.py](../deploy/layout/retire_legacy.py) with the host maintenance locks held and an empty, administrator-only vault outside the installation on the same volume. Set `$vault` and `$retired` to the approved vault and full lowercase commit. Repeat `--commit` for each additional release. Use the identical arguments for every action.
 
 ```powershell
 $selection = @('--root', $root, '--vault', $vault, '--commit', $retired)
-& $python -I -B -S .\deploy\retire_legacy.py plan @selection
+& $python -I -B -S .\deploy\layout\retire_legacy.py plan @selection
 if ($LASTEXITCODE) { throw 'Review classification and inventories' }
 ```
 

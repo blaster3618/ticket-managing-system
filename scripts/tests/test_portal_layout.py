@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 
-TOOL = Path(__file__).resolve().parents[2] / 'deploy' / 'portal_layout.py'
+TOOL = Path(__file__).resolve().parents[2] / 'deploy' / 'layout' / 'portal_layout.py'
 CURRENT, PREVIOUS = 'a' * 40, 'b' * 40
 SECRET = 'fixture-only-do-not-display'
 

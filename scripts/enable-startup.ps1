@@ -9,7 +9,7 @@ if (Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\' -and $_.TaskName -eq 
 }
 
 $root = Split-Path -Parent $PSScriptRoot
-$launcher = Join-Path $root 'start-local.ps1'
+$launcher = Join-Path $root 'launchers\start-local.ps1'
 $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $options = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned')
 $portal = @('-Port', "$Port")

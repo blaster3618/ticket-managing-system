@@ -1,5 +1,7 @@
 # Ticket Support System
 
+[Install](#set-up-a-new-portal) · [Start or stop](#start-or-stop-an-existing-installation) · [Guides](#choose-a-guide) · [Repository map](#where-to-find-things)
+
 Customers can report an issue, follow the conversation and confirm a solution. Support teams can assign cases, keep private notes and track unanswered requests.
 
 **Already have a portal address?** Open it in your browser. Sign in with the username and temporary password from your administrator, then set a new password when prompted. Only the host computer needs to run the software.
@@ -46,7 +48,7 @@ Follow the [native installation guide](docs/native-install.md) for Python, Postg
 1. Install Docker with Linux containers and Compose for [Windows](https://docs.docker.com/desktop/setup/install/windows-install/), [macOS](https://docs.docker.com/desktop/setup/install/mac-install/) or [Linux](https://docs.docker.com/engine/install/). Start Docker and wait for its engine. The first setup needs internet access.
 2. [Download the project](https://github.com/blaster3618/ticket-managing-system) using **Code → Download ZIP** and extract it, or clone it. Open a terminal in the folder containing `compose.yaml`.
 3. Run `docker info` and `docker compose version`. Check that the server responds and Compose prints a version.
-4. Double-click `start-portable.bat` on Windows or run `sh ./start-portable.sh` on macOS or Linux. Use the launcher first so it can create the private configuration and backup keys before starting the containers.
+4. Double-click `launchers\start-portable.bat` on Windows or run `sh ./launchers/start-portable.sh` on macOS or Linux. Use the launcher first so it can create the private configuration and backup keys before starting the containers.
 5. Wait for the portal address. Run `docker compose ps` and confirm that `app` and `db` are healthy.
 
 Create the first administrator **once on an empty database**.
@@ -63,17 +65,17 @@ docker compose exec app python manage.py createsuperuser
 
 ## Start or stop an existing installation
 
-Run commands from the project folder. Keep using the method that owns your data.
+Run commands from the project folder. The [launchers](launchers/) folder contains `start-local` for native installations and `start-portable` for Docker. Keep using the method that owns your data.
 
 | Installation | Start | Stop |
 | --- | --- | --- |
-| Native Windows | `.\start-local.ps1` in PowerShell for host-only access. Double-click `start-local.bat` for LAN access. | Ctrl+C |
+| Native Windows | `.\launchers\start-local.ps1` in PowerShell for host-only access. Double-click `launchers\start-local.bat` for LAN access. | Ctrl+C |
 | Native Windows with [automatic startup](docs/native-install.md#optional-windows-startup) | Sign in to the configured Windows account. Startup begins after 30 seconds. | [End the scheduled task](docs/maintenance.md#windows-sign-in-task) |
 | [Windows production](docs/windows-production.md#daily-operation) | At system boot or with `start-production.ps1` | `stop-production.ps1` |
 | [Linux production](docs/linux-production.md#operation-and-recovery) | At boot or with `sudo systemctl start ticket-portal` | `sudo systemctl stop ticket-portal` |
-| Native macOS or Linux | `sh ./start-local.sh` for host-only access. See [network access](docs/maintenance.md#network-access) for LAN use. | Ctrl+C |
-| Docker on Windows | Double-click `start-portable.bat` | `docker compose down` |
-| Docker on macOS or Linux | `sh ./start-portable.sh` | `docker compose down` |
+| Native macOS or Linux | `sh ./launchers/start-local.sh` for host-only access. See [network access](docs/maintenance.md#network-access) for LAN use. | Ctrl+C |
+| Docker on Windows | Double-click `launchers\start-portable.bat` | `docker compose down` |
+| Docker on macOS or Linux | `sh ./launchers/start-portable.sh` | `docker compose down` |
 
 Never add `--volumes` to a routine Docker stop. It deletes stored data. Preserve the private folders and keep the recovery key separate from the [backups](docs/maintenance.md#backups).
 
@@ -81,11 +83,13 @@ Never add `--volumes` to a routine Docker stop. It deletes stored data. Preserve
 
 | Location | Purpose |
 | --- | --- |
-| `docs/` | All user, installation and maintenance guides in Markdown |
-| `accounts/`, `tickets/`, `mail_integration/` | Account access, case handling and email |
-| `templates/`, `static/` | Portal and email layouts, styles, scripts and images |
-| `config/`, `deploy/`, `scripts/` | Django settings, deployment, launch support and recovery tools |
-| `tests/` inside each app or supporting module | Tests for that part of the project |
+| [docs/](docs/) | User guides, installation, maintenance and recovery |
+| [launchers/](launchers/) | Windows, macOS and Linux startup scripts for native and Docker installations |
+| [deploy/](deploy/) | [Docker entry points](deploy/docker/), [Windows](deploy/windows/) and [Linux](deploy/linux/) production tools, and [release management](deploy/layout/) |
+| [scripts/](scripts/) | Runtime supervision, scheduled backups, restore tools and [operational tests](scripts/tests/) |
+| [accounts/](accounts/), [tickets/](tickets/), [mail_integration/](mail_integration/) | Account access, case handling and email, each with its own tests |
+| [config/](config/), [manage.py](manage.py) | Django settings, routes and management commands |
+| [templates/](templates/), [static/](static/) | Portal and email layouts, styles, browser scripts and images |
 | `.local/`, `.portable/`, `.venv/`, `private-attachments/` | Private installation files created on the host. Keep them out of Git and preserve them during upgrades. |
 
 If something fails, start with [troubleshooting](docs/maintenance.md#troubleshooting). For offline use, open this README and the linked `.md` files in a Markdown viewer or text editor.

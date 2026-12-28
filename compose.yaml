@@ -13,7 +13,7 @@ services:
   setup:
     <<: *app
     profiles: [tools]
-    command: [python, deploy/setup_portable.py]
+    command: [python, deploy/docker/setup_portable.py]
     environment:
       PORTAL_HOSTS: ${PORTAL_HOSTS:-localhost,127.0.0.1}
     volumes: ['./.portable:/state']
