@@ -73,7 +73,7 @@ Check the certificate, sign in and test a private upload. Review **Settings → 
 
 ## Operation and recovery
 
-For a hosted Linux installation that uses separate web and mail launchers with a shared environment, see the [shared administration layout](deployment-layout.md). The systemd procedure below applies to the installation described in this guide.
+For a hosted Linux installation that uses separate web and mail launchers with a shared environment, see the [shared administration layout](deployment-layout.md) and [grouped launchers with automatic link refresh](deployment-layout.md#group-existing-hosted-linux-launchers). The systemd procedure below applies to the installation described in this guide.
 
 - Run `sudo systemctl status ticket-portal` and `portal check`. A check of the login page, CSS, database and worker returns zero when healthy. Exit 75 indicates a scheduled backup. Check again after maintenance.
 - Use `sudo systemctl stop ticket-portal` or `sudo systemctl start ticket-portal`. A normal stop lasts until the next start or reboot. Use `sudo systemctl disable --now ticket-portal` for extended maintenance. See `sudo journalctl -u ticket-portal` and the private `/var/lib/ticket-portal/logs` folder.

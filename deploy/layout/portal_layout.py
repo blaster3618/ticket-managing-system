@@ -93,11 +93,19 @@ def reference(path, pattern):
     return values.pop()
 
 
+def hosted_paths(root):
+    """Grouped hosts keep environment files out of the launchers and the writable mail settings."""
+    if os.path.lexists(root / 'config/portal.env') or os.path.lexists(root / 'ops/run-web.sh'):
+        return regular(root / 'ops', True), regular(root / 'config', True), regular(root / 'state/logs', True)
+    return root, root, root / 'state'
+
+
 def linux_pair(root, previous, installed):
+    ops, env, _ = hosted_paths(root)
     refs = set()
     for name in ('portal.env', 'run-web.sh', 'run-mail.sh', 'manage-release.sh', 'start-mail.py'):
-        refs.add(reference(root / name, r'\breleases/([a-f0-9]{7,40})\b'))
-    refs.add(reference(root / 'deployment_settings.py', r'\bpublic-static/([a-f0-9]{7,40})\b'))
+        refs.add(reference((env if name == 'portal.env' else ops) / name, r'\breleases/([a-f0-9]{7,40})\b'))
+    refs.add(reference(ops / 'deployment_settings.py', r'\bpublic-static/([a-f0-9]{7,40})\b'))
     require(len(refs) == 1, 'Linux launchers and static deployment disagree')
     live = refs.pop()
     if previous is None:
@@ -107,7 +115,7 @@ def linux_pair(root, previous, installed):
     previous = commit(previous)
     matches = [p for p in (root / 'releases').iterdir() if len(p.name) >= 7 and previous.startswith(p.name)]
     require(len(matches) == 1, 'Missing or ambiguous rollback release')
-    runtimes = {reference(root / name, r'\b(venv-[\w.-]+)/bin/python\b') for name in ('run-web.sh', 'run-mail.sh')}
+    runtimes = {reference(ops / name, r'\b(venv-[\w.-]+)/bin/python\b') for name in ('run-web.sh', 'run-mail.sh')}
     require(len(runtimes) == 1, 'Linux runtime paths disagree')
     runtime = root / runtimes.pop()
     require((runtime / 'bin/python').is_file(), 'Missing Linux interpreter')
@@ -133,10 +141,15 @@ def discover(root, profile, previous=None, installed=None):
     else:
         pair, runtime, previous = linux_pair(root, previous, installed)
         data = root / 'state'
+        ops, env, logs = hosted_paths(root)
+        regular(data / 'config', True)
         targets = dict(
-            config=data / 'config', logs=data, backups=root / 'backups', static=root / 'public-static' / pair[0].name
+            config=data / 'config' if ops == root else env,
+            logs=logs,
+            backups=root / 'backups',
+            static=root / 'public-static' / pair[0].name,
         )
-        settings = root / 'portal.env'
+        settings = env / 'portal.env'
     regular(settings)
     regular(data / 'attachments', True)
     targets['data'] = data
@@ -289,7 +302,9 @@ def main():
     if args.action == 'path':
         paths = config['paths']
         paths['attachments'] = str(Path(paths['data']) / 'attachments')
-        paths['settings'] = str(root / ('config/production.env' if profile == 'windows' else 'portal.env'))
+        paths['settings'] = str(
+            root / 'config/production.env' if profile == 'windows' else hosted_paths(root)[1] / 'portal.env'
+        )
         print(paths[args.key])
     else:
         print('Verified release files and admin links')

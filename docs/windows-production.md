@@ -136,7 +136,7 @@ From an elevated PowerShell window, set `$cfg` to the external environment file 
 
 ## Existing YARP installations
 
-Hosts that keep per-commit release inventories can use the [shared administration layout](deployment-layout.md). After each approved update or rollback, refresh the layout and verify both release slots.
+Hosts that keep per-commit release inventories can use the [shared administration layout](deployment-layout.md). Managed hosts with the approval guard can [schedule automatic link refresh](deployment-layout.md#automatic-refresh-on-managed-windows-hosts). After each approved update or rollback, verify both release slots.
 
 Keep the existing YARP service, certificate management, static file route and protected backend launcher in place. The portal updater leaves the installed `boot.ps1` and scheduled task in place. Skip IIS setup, `render-iis` and task registration on an existing installation.
 
