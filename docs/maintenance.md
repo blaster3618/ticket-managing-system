@@ -168,7 +168,7 @@ docker compose cp app:/app/.local/backups/weekly/DIRECTORY/ARCHIVE.json ./transf
 
 ## Updates
 
-**Launcher paths changed.** Update saved shortcuts and scripts to use the [launchers folder](../launchers/). Existing Windows sign-in tasks can keep using the project-root `start-local.ps1`, which forwards their arguments to the new launcher.
+**Before updating**, check saved shortcuts, scripts and [Windows sign-in tasks](#windows-sign-in-task). If they point to `start-local.ps1` in the project root, change the path to `launchers\start-local.ps1` under the same project folder. Keep the working directory and any options such as `-Lan` and `-Port` unchanged.
 
 Before changing the live installation, test the release on a separate copy and check the [database migration requirements](developer.md#upgrade-an-existing-database). Keep the old revision and private configuration in a protected rollback location. Preserve `.local`, `.venv`, `.portable`, `private-attachments` and any Docker volumes.
 

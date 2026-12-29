@@ -4,7 +4,6 @@ $scripts = Join-Path $temp 'scripts'
 $setup = Join-Path $scripts 'enable-startup.ps1'
 $launchers = Join-Path $temp 'launchers'
 $launcher = Join-Path $launchers 'start-local.ps1'
-$legacy = Join-Path $temp 'start-local.ps1'
 $tasks = @{}
 
 # Build real Windows task definitions, but keep the scheduler and portal out of this test.
@@ -29,11 +28,7 @@ try {
 param([switch]$CheckOnly, [switch]$Lan, [int]$Port)
 $expectedPort = if ($Lan) { 18080 } else { 8080 }
 if (!$CheckOnly -or $Port -ne $expectedPort) { exit 1 }
-Write-Output "OK $Port"
 '
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\..\start-local.ps1') -Destination $legacy
-    $forwarded = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $legacy -CheckOnly -Lan -Port 18080
-    if ($LASTEXITCODE -ne 0 -or $forwarded -ne 'OK 18080') { throw 'Existing sign-in task arguments were lost.' }
     $name = 'Ticket Support System - Start at sign-in'
     $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     & $setup 6>$null
@@ -57,7 +52,7 @@ Write-Output "OK $Port"
     Write-Output 'Windows sign-in checks passed. No tasks were registered.'
 }
 finally {
-    Remove-Item -LiteralPath $legacy,$launcher,$setup -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $launcher,$setup -ErrorAction SilentlyContinue
     [IO.Directory]::Delete($launchers)
     [IO.Directory]::Delete($scripts)
     [IO.Directory]::Delete($temp)
