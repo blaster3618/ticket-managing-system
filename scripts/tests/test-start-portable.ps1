@@ -141,10 +141,12 @@ try {
     $migrated = Invoke-Launcher 'linux'
     if ($migrated.Code -ne 0 -or !$migrated.Compose) { throw 'Docker did not use the external configuration.' }
     Remove-Item -LiteralPath (Join-Path $state 'Docker/backup-identity.txt')
+    Remove-Item -LiteralPath $dockerLog
+    # Catch the expected refusal here so a failed child process cannot set the CI step's exit code.
     $failure = $null
-    try { $missingKey = Invoke-Launcher 'linux' } catch { $failure = $_.Exception.Message }
-    if ((Test-Path -LiteralPath $dockerLog) -or (!$failure -and $missingKey.Code -eq 0)) {
-        throw 'Docker setup ran without its original key.'
+    try { & (Join-Path $launchers 'start-portable.ps1') } catch { $failure = $_.Exception.Message }
+    if ((Test-Path -LiteralPath $dockerLog) -or $failure -notlike '*recovery keys are missing*') {
+        throw 'Docker setup did not reject a missing recovery key before invoking Compose.'
     }
 
     # A present marker must fail closed; it must not silently route the user to Docker.
