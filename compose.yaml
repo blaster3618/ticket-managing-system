@@ -4,7 +4,7 @@ x-app: &app
   image: aureus-portal:local
   init: true
   env_file:
-    - path: .portable/portal.env
+    - path: ${PORTAL_PORTABLE_DIR:-./.portable}/portal.env
       required: false
   logging:
     driver: json-file
@@ -16,12 +16,12 @@ services:
     command: [python, deploy/docker/setup_portable.py]
     environment:
       PORTAL_HOSTS: ${PORTAL_HOSTS:-localhost,127.0.0.1}
-    volumes: ['./.portable:/state']
+    volumes: ['${PORTAL_PORTABLE_DIR:-./.portable}:/state']
   db:
     image: postgres:17-bookworm
     restart: unless-stopped
     env_file:
-      - path: .portable/portal.env
+      - path: ${PORTAL_PORTABLE_DIR:-./.portable}/portal.env
         required: false
     volumes: [database:/var/lib/postgresql/data]
     healthcheck:
@@ -48,7 +48,7 @@ services:
     volumes:
       - attachments:/app/private-attachments
       - runtime:/app/.local
-      - ./.portable/backup-recipient.txt:/run/backup-recipient.txt:ro
+      - ${PORTAL_PORTABLE_DIR:-./.portable}/backup-recipient.txt:/run/backup-recipient.txt:ro
     depends_on:
       db: {condition: service_healthy}
     healthcheck:

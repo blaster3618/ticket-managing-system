@@ -43,7 +43,7 @@ def setup(root, hosts):
         subprocess.run(['age-keygen', '-o', str(identity)], check=True, capture_output=True)
     public = subprocess.run(['age-keygen', '-y', str(identity)], check=True, capture_output=True, text=True).stdout
     recipient.write_text(public, encoding='utf-8')
-    print('Portable configuration ready. Keep .portable/backup-identity.txt safe and separately backed up.')
+    print('Portable configuration ready. Keep a separate, secure copy of the Docker backup-identity.txt file.')
 
 
 if __name__ == '__main__':

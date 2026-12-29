@@ -20,7 +20,7 @@ from psycopg import sql
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from config.maintenance import exclusive_access, MaintenanceBusy
-from config.production_paths import storage_paths
+from config.production_paths import storage_layout
 
 PROJECT = Path(__file__).resolve().parent.parent
 
@@ -98,7 +98,7 @@ def _backup(args):
         raise ValueError("Refusing to overwrite an existing backup.")
     output.parent.mkdir(parents=True, exist_ok=True)
     database = os.environ["PGDATABASE"]
-    mail_settings = Path(getattr(args, 'mail_settings', None) or storage_paths(PROJECT)[0] / 'mail-settings.json')
+    mail_settings = Path(getattr(args, 'mail_settings', None) or storage_layout(PROJECT).mail_settings)
     if mail_settings.is_symlink() or (mail_settings.exists() and not mail_settings.is_file()):
         raise ValueError('Mail settings must be a regular file.')
     mail_source = mail_settings.read_bytes() if mail_settings.exists() else None

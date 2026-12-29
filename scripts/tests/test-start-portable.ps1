@@ -6,9 +6,11 @@ $tempScripts = Join-Path $tempRoot 'scripts'
 $launchers = Join-Path $tempRoot 'launchers'
 $fakeBin = Join-Path $tempRoot 'bin'
 $dockerLog = Join-Path $tempRoot 'compose.log'
+$stateRoot = Join-Path ([IO.Path]::GetTempPath()) ('ticket-native-state-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $tempScripts,$launchers,$fakeBin | Out-Null
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'launchers\start-portable.ps1') -Destination $launchers
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'launchers\open-portal.ps1') -Destination $launchers
+Copy-Item -LiteralPath (Join-Path $sourceRoot 'launchers\native-state.ps1') -Destination $launchers
 New-Item -ItemType File -Path (Join-Path $tempRoot 'compose.yaml') | Out-Null
 Set-Content -LiteralPath (Join-Path $tempScripts 'lan-addresses.ps1') -Value 'function Get-PortalLanAddresses { @() }'
 @'
@@ -24,6 +26,7 @@ if "%1"=="info" (
 )
 if "%1"=="compose" (
   if not exist compose.yaml exit /b 1
+  if defined EXPECTED_PORTABLE_DIR if not "%PORTAL_PORTABLE_DIR%"=="%EXPECTED_PORTABLE_DIR%" exit /b 1
   >>"%DOCKER_LOG%" echo compose
   exit /b 0
 )
@@ -36,6 +39,7 @@ $originalLog = $env:DOCKER_LOG
 $originalPort = $env:PORTAL_PORT
 $originalPrograms = $env:ProgramFiles
 $originalLocal = $env:LOCALAPPDATA
+$originalExpected = $env:EXPECTED_PORTABLE_DIR
 $originalLocation = Get-Location
 try {
     $env:Path = "$fakeBin;$originalPath"
@@ -75,7 +79,7 @@ try {
     $env:LOCALAPPDATA = $tempRoot
     $desktop = Join-Path $tempRoot 'Programs\DockerDesktop\Docker Desktop.exe'
     New-Item -ItemType File -Force -Path $desktop | Out-Null
-    $mock = @{ Page = ''; Pending = 0; Browser = 0; Native = 0; Helper = 0; Choices = 0 }
+    $mock = @{ Page = ''; Pending = 0; Browser = 0; Native = 0; Helper = 0; Choices = 0; MarkedChoice = $false }
     function Invoke-WebRequest($Uri) {
         if ($Uri -ne 'http://127.0.0.1:18080/accounts/login/') { throw 'Unexpected probe.' }
         if ($mock.Pending) { $mock.Pending--; throw 'Still starting.' }
@@ -89,7 +93,7 @@ try {
         else { throw "Unexpected launch: $FilePath" }
     }
     function Start-Sleep { if ($env:DOCKER_INFO_MODE -ne 'linux') { throw 'Docker Desktop did not start.' } }
-    function Read-Host { $mock.Choices++; '2' }
+    function Read-Host { $mock.Choices++; if ($mock.MarkedChoice) { '1' } else { '2' } }
     Set-Content -LiteralPath (Join-Path $launchers 'start-local.ps1') -Value '
         param([int]$Port)
         if ($Port -ne 18080) { throw "Incorrect native port." }
@@ -115,12 +119,46 @@ try {
     & $open 6>$null
     & $open 6>$null
     if ($mock.Choices -ne 1 -or $mock.Browser -ne 5 -or $mock.Native -ne 1) { throw 'The selected installation was not remembered.' }
+
+    # A marked native state is authoritative even when the application checkout has no legacy .local config.
+    Remove-Item -LiteralPath '.local/dev-env.ps1', '.local/open-mode.txt', '.portable/portal.env' -Force -ErrorAction SilentlyContinue
+    $state = Join-Path $stateRoot 'Ticket Support System'
+    $stateDirectories = @('Database', 'Attachments', 'Configuration', 'Recovery', 'Logs', 'Backups', 'Docker')
+    New-Item -ItemType Directory -Force -Path ($stateDirectories | ForEach-Object { Join-Path $state $_ }) | Out-Null
+    Set-Content -LiteralPath (Join-Path $tempRoot '.local/state-dir.txt') -Value $state -NoNewline
+    foreach ($name in @('portal.env', 'backup-identity.txt', 'backup-recipient.txt')) {
+        New-Item -ItemType File -Force -Path (Join-Path $state "Docker/$name") | Out-Null
+    }
+    $mock.Page = ''
+    $mock.MarkedChoice = $true
+    $env:DOCKER_INFO_MODE = 'unavailable'
+    & $open
+    $markedPreference = Join-Path $state 'Configuration/open-mode.txt'
+    if ($mock.Native -ne 2 -or $mock.Choices -ne 2 -or !(Test-Path -LiteralPath $markedPreference) -or (Get-Content -LiteralPath $markedPreference -Raw).Trim() -ne 'Native') {
+        throw 'Marked native state was not selected or its preference was not persisted in Configuration.'
+    }
+    $env:EXPECTED_PORTABLE_DIR = (Join-Path $state 'Docker').Replace('\', '/')
+    $migrated = Invoke-Launcher 'linux'
+    if ($migrated.Code -ne 0 -or !$migrated.Compose) { throw 'Docker did not use the external configuration.' }
+    Remove-Item -LiteralPath (Join-Path $state 'Docker/backup-identity.txt')
+    $failure = $null
+    try { $missingKey = Invoke-Launcher 'linux' } catch { $failure = $_.Exception.Message }
+    if ((Test-Path -LiteralPath $dockerLog) -or (!$failure -and $missingKey.Code -eq 0)) {
+        throw 'Docker setup ran without its original key.'
+    }
+
+    # A present marker must fail closed; it must not silently route the user to Docker.
+    Set-Content -LiteralPath (Join-Path $tempRoot '.local/state-dir.txt') -Value (Join-Path $tempRoot 'missing-state') -NoNewline
+    $failure = $null
+    try { & $open } catch { $failure = $_.Exception.Message }
+    if ($null -eq $failure -or $failure -notmatch 'missing|incomplete|native state') { throw 'A missing marked state was silently accepted.' }
     Write-Output 'Portable startup and one-click opening mock checks passed.'
 }
 finally {
     Set-Location -LiteralPath $originalLocation.Path
     $env:ProgramFiles = $originalPrograms
     $env:LOCALAPPDATA = $originalLocal
+    $env:EXPECTED_PORTABLE_DIR = $originalExpected
     $env:PORTAL_PORT = $originalPort
     $env:Path = $originalPath
     if ($null -eq $originalMode) { Remove-Item Env:DOCKER_INFO_MODE -ErrorAction SilentlyContinue } else { $env:DOCKER_INFO_MODE = $originalMode }
@@ -129,5 +167,9 @@ finally {
     $resolvedTempParent = [IO.Path]::GetFullPath((Split-Path -Parent $tempRoot)).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
     if ($resolvedTempRoot.StartsWith($resolvedTempParent, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $tempRoot)) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force
+    }
+    $resolvedStateRoot = [IO.Path]::GetFullPath($stateRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+    if ($resolvedStateRoot.StartsWith($resolvedTempParent, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $stateRoot)) {
+        Remove-Item -LiteralPath $stateRoot -Recurse -Force
     }
 }

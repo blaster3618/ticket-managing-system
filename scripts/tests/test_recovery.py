@@ -72,6 +72,24 @@ class MailSettingsBackupTests(unittest.TestCase):
         self.restore()
         self.assertFalse((self.root / 'support_restore_test-mail-settings.json').exists())
 
+    def test_default_mail_settings_follow_native_pilot(self):
+        state = self.root.resolve()
+        for name in ('Database', 'Attachments', 'Configuration', 'Recovery', 'Logs', 'Backups'):
+            (state / name).mkdir()
+        expected = state / 'Configuration/mail-settings.json'
+        expected.write_bytes(b'{"MAIL_FROM":"test@example.com"}')
+        self.args.mail_settings = None
+        self.args.files = state / 'Attachments'
+        with patch.dict(
+            os.environ,
+            DJANGO_SETTINGS_MODULE='config.pilot',
+            PORTAL_NATIVE_STATE_DIR=str(state),
+            PRIVATE_ATTACHMENT_ROOT=str(self.args.files),
+        ):
+            recovery._backup(self.args)
+        with tarfile.open(self.archive) as archive:
+            self.assertEqual(archive.extractfile('mail-settings.json').read(), expected.read_bytes())
+
     def test_duplicate_settings_are_rejected_before_database_creation(self):
         recovery._backup(self.args)
         with tarfile.open(self.archive, 'a') as archive:

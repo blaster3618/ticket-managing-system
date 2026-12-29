@@ -2,6 +2,18 @@ param([switch]$StartDesktop)
 $ErrorActionPreference = 'Stop'
 $portalRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $portalRoot
+. (Join-Path $PSScriptRoot 'native-state.ps1')
+$state = Get-NativeStateDirectory -ProjectRoot $portalRoot
+if ($state) {
+    $dockerFolder = Join-Path $state 'Docker'
+    foreach ($name in 'portal.env','backup-identity.txt','backup-recipient.txt') {
+        $item = Join-Path $dockerFolder $name
+        if (!(Test-Path -LiteralPath $item -PathType Leaf) -or (Test-NativeReparsePoint -Item (Get-Item -LiteralPath $item -Force))) {
+            throw 'The existing Docker configuration or recovery keys are missing or redirected. Restore them before starting Docker.'
+        }
+    }
+    $env:PORTAL_PORTABLE_DIR = $dockerFolder.Replace('\', '/')
+}
 . (Join-Path $portalRoot 'scripts/lan-addresses.ps1')
 $addresses = @(Get-PortalLanAddresses)
 $port = if ($env:PORTAL_PORT) { $env:PORTAL_PORT } else { '8080' }
@@ -48,5 +60,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Portable setup failed; existing data was not r
 if ($LASTEXITCODE -ne 0) { throw "Startup failed. Run docker compose logs to see the cause. Check whether port $port is already in use." }
 Write-Host "This computer: http://127.0.0.1:$port/"
 foreach ($address in $addresses) { Write-Host "Same-network devices: http://${address}:$port/" }
-Write-Host 'For a new portal, choose Create first administrator on the host and use the code in .portable/first-admin.txt.'
+if (!$state) { Write-Host 'For a new portal, choose Create first administrator on the host and use the code in .portable/first-admin.txt.' }
 Write-Host 'Stop safely: docker compose down (never add --volumes unless deleting all container data).'

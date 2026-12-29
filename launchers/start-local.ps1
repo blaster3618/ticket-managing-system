@@ -8,8 +8,45 @@ param(
 $ErrorActionPreference = 'Stop'
 $portalRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $portalRoot
-$logFolder = Join-Path $portalRoot '.local/logs'
-New-Item -ItemType Directory -Path $logFolder -Force | Out-Null
+. (Join-Path $PSScriptRoot 'native-state.ps1')
+$nativeState = Get-NativeStateDirectory -ProjectRoot $portalRoot
+if ($nativeState) {
+    $configurationRoot = Join-Path $nativeState 'Configuration'
+    $configurationFile = Join-Path $configurationRoot 'dev-env.ps1'
+    $logFolder = Join-Path $nativeState 'Logs'
+    $databaseDirectory = Join-Path $nativeState 'Database'
+    $postgresLog = Join-Path $logFolder 'postgres.log'
+} else {
+    if (!$PSBoundParameters.ContainsKey('Runtime') -and !(Test-Path -LiteralPath "$Runtime/.local/dev-env.ps1")) {
+        $Runtime = Join-Path $portalRoot '.local/user-runtime'
+    }
+    $configurationRoot = Join-Path $portalRoot '.local'
+    $configurationFile = Join-Path $Runtime '.local/dev-env.ps1'
+    $logFolder = Join-Path $configurationRoot 'logs'
+    $databaseDirectory = Join-Path $Runtime '.local/pgdata'
+    $postgresLog = Join-Path $Runtime '.local/postgres.log'
+    New-Item -ItemType Directory -Path $logFolder -Force | Out-Null
+}
+if (!(Test-Path -LiteralPath $configurationFile -PathType Leaf)) {
+    throw "Native configuration is missing at $configurationFile. Check the data location or follow docs/native-install.md."
+}
+$Runtime = (Resolve-Path -LiteralPath $Runtime).Path
+$python = (Resolve-Path -LiteralPath "$Runtime/.venv/Scripts/python.exe").Path
+foreach ($file in @($configurationFile, "$configurationRoot/mail-env.ps1", "$configurationRoot/backup-env.ps1")) {
+    if ($file -ne $configurationFile -and !(Test-Path -LiteralPath $file)) { continue }
+    $item = Get-Item -LiteralPath $file -Force
+    if ($item.PSIsContainer -or (Test-NativeReparsePoint -Item $item)) {
+        throw "Native configuration must be a regular file. Check $file."
+    }
+    . $item.FullName
+}
+if ($nativeState) {
+    $env:PORTAL_NATIVE_STATE_DIR = $nativeState
+    $env:PRIVATE_ATTACHMENT_ROOT = Join-Path $nativeState 'Attachments'
+} else {
+    Remove-Item Env:PORTAL_NATIVE_STATE_DIR -ErrorAction SilentlyContinue
+    $env:PRIVATE_ATTACHMENT_ROOT = "$portalRoot/private-attachments"
+}
 $launcherLog = Join-Path $logFolder ("launcher-" + (Get-Date -Format 'yyyy-MM-dd_HHmmss') + "-$PID.log")
 Start-Transcript -LiteralPath $launcherLog -Append | Out-Null
 try {
@@ -23,18 +60,6 @@ try {
             throw "Web port $Port is unavailable (already in use or reserved by Windows). Close the other portal or run .\launchers\start-local.ps1 -Port 18080."
         } finally { $listener.Stop() }
     }
-    # Use the configured local runtime when this project has no runtime of its own.
-    if (!$PSBoundParameters.ContainsKey('Runtime') -and !(Test-Path -LiteralPath "$Runtime/.local/dev-env.ps1")) {
-        $Runtime = Join-Path $portalRoot '.local/user-runtime'
-    }
-    if (!(Test-Path -LiteralPath "$Runtime/.local/dev-env.ps1")) {
-        throw 'Native setup is missing. Follow docs/native-install.md or pass -Runtime with the folder containing .local/dev-env.ps1.'
-    }
-    $Runtime = (Resolve-Path -LiteralPath $Runtime).Path
-    $python = (Resolve-Path -LiteralPath "$Runtime/.venv/Scripts/python.exe").Path
-    . "$Runtime/.local/dev-env.ps1"
-    if (Test-Path -LiteralPath "$portalRoot/.local/mail-env.ps1") { . "$portalRoot/.local/mail-env.ps1" }
-    if (Test-Path -LiteralPath "$portalRoot/.local/backup-env.ps1") { . "$portalRoot/.local/backup-env.ps1" }
     $env:DJANGO_SETTINGS_MODULE = 'config.pilot'
     $env:DJANGO_ALLOWED_HOSTS = 'localhost,127.0.0.1'
     if ($Lan) {
@@ -45,17 +70,29 @@ try {
         Write-Host "Detected LAN addresses: $($lanAddresses -join ', ')"
         Write-Host "Allowed hosts: $env:DJANGO_ALLOWED_HOSTS"
     }
-    $env:PRIVATE_ATTACHMENT_ROOT = "$portalRoot/private-attachments"
     $env:PGCONNECT_TIMEOUT = '5'
     $pg = if ($env:PORTAL_PG_BIN) { $env:PORTAL_PG_BIN } else { "$Runtime/.local/pgsql/bin" }
+    $checkCluster = $nativeState -and !$env:PORTAL_PG_BIN
+    if ($checkCluster -and $env:PGHOST -notin '127.0.0.1','localhost') {
+        throw 'Bundled PostgreSQL requires PGHOST 127.0.0.1 or localhost.'
+    }
     & "$pg/pg_isready.exe" -q -h $env:PGHOST -p $env:PGPORT -t 3
     if ($LASTEXITCODE -ne 0) {
         if ($env:PORTAL_PG_BIN) {
-            throw 'PostgreSQL is unavailable. Start the configured database service and check PGHOST and PGPORT in .local/dev-env.ps1.'
+            throw "PostgreSQL is unavailable. Check the database service and PGHOST and PGPORT in $configurationFile."
+        }
+        if ($checkCluster -and (Test-Path -LiteralPath "$databaseDirectory/postmaster.pid")) {
+            & "$pg/pg_ctl.exe" -D $databaseDirectory status | Out-Null
+            if ($LASTEXITCODE -eq 0) { throw "PostgreSQL is still running. Check the server and $postgresLog before restarting." }
         }
         Write-Host 'Starting the local PostgreSQL database...'
-        & "$pg/pg_ctl.exe" -D "$Runtime/.local/pgdata" -l "$Runtime/.local/postgres.log" -o "-h 127.0.0.1 -p $env:PGPORT" -w start
-        if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL did not start. Check .local/postgres.log.' }
+        & "$pg/pg_ctl.exe" -D $databaseDirectory -l $postgresLog -o "-h 127.0.0.1 -p $env:PGPORT" -w start
+        if ($LASTEXITCODE -ne 0) { throw "PostgreSQL did not start. Check $postgresLog." }
+    } elseif ($checkCluster) {
+        & "$pg/pg_ctl.exe" -D $databaseDirectory status | Out-Null
+        if ($LASTEXITCODE -ne 0 -or (Get-Content -LiteralPath "$databaseDirectory/postmaster.pid" -TotalCount 4)[3] -ne $env:PGPORT) {
+            throw "Another PostgreSQL instance is listening on port $env:PGPORT. Check the configured data folder before starting."
+        }
     }
     & $python manage.py check
     if ($LASTEXITCODE -ne 0) { throw 'Django checks failed.' }

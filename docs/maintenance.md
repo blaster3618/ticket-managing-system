@@ -59,7 +59,7 @@ On a native Windows host, [automatic startup](native-install.md#optional-windows
 
 | Goal | Action |
 | --- | --- |
-| Start now | Choose **Run**. Check the portal and the latest `.local/logs/launcher-*.log`. |
+| Start now | Choose **Run**. Check the portal and the latest [launcher log](#logs-and-diagnostics). |
 | Stop this session | Choose **End**. Confirm the web and worker processes have stopped before maintenance. |
 | Return to manual startup | Choose **Disable**. If it is running, also choose **End**. |
 | Resume automatic startup | Choose **Enable**. Choose **Run** to start before the next sign-in. |
@@ -67,16 +67,42 @@ On a native Windows host, [automatic startup](native-install.md#optional-windows
 
 The task runs under the selected Windows account with normal permissions. It waits 30 seconds after sign-in, ignores duplicate starts and retries a failed launch up to three times at one-minute intervals. Locking the screen leaves it running. Signing out ends the session. Keep the host awake and signed in for LAN access, mail, deadlines and backups.
 
+## Separate Windows data
+
+On a migrated host, `.local/state-dir.txt` contains the full path to the protected data folder, typically `C:\ProgramData\Ticket Support System`. Keep this pointer, the runtime binaries and the virtual environment when updating the application. Keep write access to the data folder limited to trusted operators and the account running the portal. The configuration contains secrets and PowerShell scripts.
+
+| Data folder | Contents |
+| --- | --- |
+| `Database` and `Attachments` | Bundled PostgreSQL data and private uploads. Stop PostgreSQL before copying its data directory. |
+| `Configuration` | Native environment files, saved mail settings and startup preference |
+| `Recovery` | Native recovery key, public recipient and any retained original files |
+| `Backups` and `Logs` | Encrypted backups, launcher, worker and PostgreSQL logs |
+| `Docker`, if configured | Separate Docker environment and keys. Database, attachments and runtime remain in Docker volumes. |
+
+For this layout, use these paths wherever this guide refers to the older project-local folders. The ignored project `.env` points Compose to the Docker folder through `PORTAL_PORTABLE_DIR`. Preserve it when replacing the code. Keep both keys separate and back them up securely off the host.
+
+If a pointer or data folder goes missing, stop and recover the original path and contents before launching. Never initialise a new database or generate replacement keys as a repair. A retained pre-move copy only includes work up to the move. Preserve newer work before any rollback.
+
 ## Windows maintenance terminal
 
 In PowerShell, load the native configuration in the project folder. These settings apply to this terminal.
 
 ```powershell
-. ./.local/dev-env.ps1
-if (Test-Path -LiteralPath '.local/mail-env.ps1') { . ./.local/mail-env.ps1 }
+. ./launchers/native-state.ps1
+$state = Get-NativeStateDirectory -ProjectRoot (Get-Location).Path
+$config = if ($state) { Join-Path $state 'Configuration' } else { '.local' }
+. (Join-Path $config 'dev-env.ps1')
+foreach ($name in 'mail-env.ps1','backup-env.ps1') {
+    $file = Join-Path $config $name
+    if (Test-Path -LiteralPath $file) { . $file }
+}
 $env:DJANGO_SETTINGS_MODULE = 'config.pilot'
-$env:PRIVATE_ATTACHMENT_ROOT = Join-Path (Get-Location).Path 'private-attachments'
-if (Test-Path -LiteralPath '.local/backup-env.ps1') { . ./.local/backup-env.ps1 }
+if ($state) {
+    $env:PORTAL_NATIVE_STATE_DIR = $state
+    $env:PRIVATE_ATTACHMENT_ROOT = Join-Path $state 'Attachments'
+} else {
+    $env:PRIVATE_ATTACHMENT_ROOT = Join-Path (Get-Location).Path 'private-attachments'
+}
 ```
 
 If `PORTAL_PG_BIN` is configured, start the separate PostgreSQL service. The original bundled runtime can start its own database. Run `powershell -File .\launchers\start-local.ps1 -CheckOnly` to check dependencies without starting the portal workers. Confirm the database and upload directory without printing passwords.
@@ -121,8 +147,9 @@ The running service backs up every seven days and starts immediately if overdue.
 
 | Installation | Private key | Backup location |
 | --- | --- | --- |
-| Native | `.local/stage6/backup-identity.txt` by default | Database-specific folder under `.local/backups/weekly` |
-| Docker | `.portable/backup-identity.txt` on the host | Database-specific folder under `/app/.local/backups/weekly` in the runtime volume |
+| Native with [separate Windows data](#separate-windows-data) | `Recovery/backup-identity.txt` under the data folder | `Backups/weekly` under the same folder |
+| Native with project-local settings | `.local/stage6/backup-identity.txt` by default | Database-specific folder under `.local/backups/weekly` |
+| Docker | `Docker/backup-identity.txt` under the separate data folder or `.portable/backup-identity.txt` on the host | Database-specific folder under `/app/.local/backups/weekly` in the runtime volume |
 
 Retain the matching `backup-recipient.txt` and any overrides. The private key must match the recipient used when the archive was created. A replacement key cannot decrypt older archives. Preserve the environment files and keys separately. The encrypted archive contains the database, uploads, saved portal mail settings when present and a verification manifest.
 
@@ -216,7 +243,8 @@ Prepare the [destination maintenance terminal](#windows-maintenance-terminal). T
 Use the correct backup and identity paths. The target directory must not exist and the database name must start with `support_restore_` or `support_pilot_`.
 
 ```powershell
-& ./.venv/Scripts/python.exe scripts/recovery.py --age '.local/tools/age/age/age.exe' --pg-bin '.local/pgsql/bin' restore --backup 'D:\SecureTransfer\backup.age' --identity 'D:\SecureKeys\backup-identity.txt' --database support_restore_recovery_01 --files '.local/restored-files-01'
+$restored = if ($state) { Join-Path $state 'Recovery/restored-files-01' } else { '.local/restored-files-01' }
+& ./.venv/Scripts/python.exe scripts/recovery.py --age '.local/tools/age/age/age.exe' --pg-bin '.local/pgsql/bin' restore --backup 'D:\SecureTransfer\backup.age' --identity 'D:\SecureKeys\backup-identity.txt' --database support_restore_recovery_01 --files $restored
 ```
 
 Require **Verified isolated restore**. Preserve failed attempts for investigation and use new target names when retrying. Recovered mail settings, when present, are written beside the restored directory as `DATABASE-mail-settings.json` and remain inactive.
@@ -224,9 +252,9 @@ Require **Verified isolated restore**. Preserve failed attempts for investigatio
 **Stop here for a rehearsal.** For an actual switch, keep all writers stopped.
 
 1. Preserve the original database, private configuration and uploads together in a protected rollback location.
-2. Put the complete verified file set in `private-attachments`. Keep it separate from the old uploads.
-3. Point `PGDATABASE` in `.local/dev-env.ps1` at the new database. Retain the appropriate destination credentials. Changing the Django secret can invalidate sessions and links.
-4. Set `$env:PORTAL_MAIL_PAUSED = '1'` in `.local/mail-env.ps1`. If restoring the mail configuration, preserve the current file privately and copy the recovered settings to `.local/mail-settings.json`.
+2. Put the complete verified file set in the directory specified by `$env:PRIVATE_ATTACHMENT_ROOT`. Keep it separate from the old uploads.
+3. In the maintenance terminal's `$config` folder, point `PGDATABASE` in `dev-env.ps1` at the new database. Retain the appropriate destination credentials. Changing the Django secret can invalidate sessions and links.
+4. Set `$env:PORTAL_MAIL_PAUSED = '1'` in `mail-env.ps1` in that folder. If restoring the mail configuration, preserve the current file privately and copy the recovered settings to `mail-settings.json` in the same folder.
 5. Reload the maintenance environment. Run `.\launchers\start-local.ps1 -CheckOnly`, start the portal, verify the accounts, roles, cases and attachment permissions, then take a fresh backup.
 6. Keep the old system offline. Review pending messages for deliveries that may already have occurred. Remove the pause from the environment file and terminal, then restart when safe. Keep the previous data until acceptance and reconcile later work before any rollback.
 
@@ -297,11 +325,11 @@ Record the failure time, host, address and action. Check for an existing launche
 
 ### Logs and diagnostics
 
-Each supervisor launch creates a dated directory under `PORTAL_STATE_DIR/logs` in production or `.local/logs` for native and Docker installations. The supervisor limits each of `mail.log`, `web.log`, `backup.log`, `preflight.log` and `supervisor.log` to 1 MiB plus three previous files. Read `.3`, `.2`, `.1` and then the current file in chronological order. A line can span two files. These limits apply per launch and exclude operating system, database and launcher logs.
+Each supervisor launch creates a dated directory under the log folder. Production uses `PORTAL_STATE_DIR/logs`. The supervisor limits each of `mail.log`, `web.log`, `backup.log`, `preflight.log` and `supervisor.log` to 1 MiB plus three previous files. Read `.3`, `.2`, `.1` and then the current file in chronological order. A line can span two files. These limits apply per launch and exclude operating system, database and launcher logs.
 
 If a log cannot be written or rotated, the supervisor keeps reading worker output and retries on the next block. Output lost during the outage cannot be recovered. Check `supervisor.log` for the affected filename, error number and recovery message. If that file is also unavailable, check the supervisor console or service journal. Check free space, permissions and file locks, then confirm that logging resumes and the mail heartbeat advances. A disk failure can still prevent database or attachment writes.
 
-- Native logs are under `.local/logs`. Read the latest runtime's `supervisor.log`, `web.log`, `mail.log` and `backup.log`. Windows also records `launcher-*.log`. Check the PostgreSQL service log or bundled `.local/postgres.log` for database issues.
+- With [separate Windows data](#separate-windows-data), look in `Logs` for `launcher-*.log`, `postgres.log` and dated runtime folders. Other native installations use `.local/logs` and the PostgreSQL service log or `.local/postgres.log`. Read the latest runtime's `supervisor.log`, `web.log`, `mail.log` and `backup.log`.
 - For Docker, run `docker compose ps` and `docker compose logs --tail 100 app db`. List runtime logs with `docker compose exec app ls -lt /app/.local/logs`. Copy a selected folder to an unused destination with `docker compose cp app:/app/.local/logs/LOG_FOLDER ./diagnostic-logs`.
 - For authorised database inspection, load the maintenance environment and make `psql` available on PATH. On Windows run `& ./.venv/Scripts/python.exe manage.py dbshell`. Begin with `BEGIN READ ONLY;` and finish with `ROLLBACK;` and `\q`. Direct database access bypasses portal permissions.
 - After a verified backup, an operator may use `manage.py cleanup_attachments` or `manage.py clearsessions` through the configured Python environment. These can delete records. Never manually remove approved uploads.

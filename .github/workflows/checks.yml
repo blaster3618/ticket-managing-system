@@ -73,4 +73,5 @@ jobs:
           .\scripts\tests\test-enable-startup.ps1
           .\scripts\tests\test-windows-production.ps1
           .\scripts\tests\test-check-iis.ps1
+          .\scripts\tests\test-native-state.ps1
           .\scripts\tests\test-start-portable.ps1

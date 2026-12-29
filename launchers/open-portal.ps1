@@ -1,6 +1,9 @@
 param([int]$WaitForLauncher)
 $ErrorActionPreference = 'Stop'
-Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
+$portalRoot = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
+Set-Location -LiteralPath $portalRoot
+. (Join-Path $PSScriptRoot 'native-state.ps1')
+$nativeState = Get-NativeStateDirectory -ProjectRoot $portalRoot
 [int]$port = if ($env:PORTAL_PORT) { $env:PORTAL_PORT } else { 8080 }
 if ($port -lt 1 -or $port -gt 65535) { throw 'PORTAL_PORT must be between 1 and 65535.' }
 $url = "http://127.0.0.1:$port/"
@@ -26,10 +29,16 @@ for ($attempt = 0; $attempt -lt 120; $attempt++) {
 }
 if ($WaitForLauncher -or $attempt -eq 120) { throw "The portal did not become ready at $url" }
 
-$native = (Test-Path -LiteralPath '.local/dev-env.ps1') -or (Test-Path -LiteralPath '.local/user-runtime/.local/dev-env.ps1')
-if ($native -and (Test-Path -LiteralPath '.portable/portal.env')) {
-    $preference = '.local/open-mode.txt'
-    $choice = if (Test-Path -LiteralPath $preference) { Get-Content -LiteralPath $preference -Raw }
+$legacyNative = (Test-Path -LiteralPath '.local/dev-env.ps1') -or (Test-Path -LiteralPath '.local/user-runtime/.local/dev-env.ps1')
+$native = ($null -ne $nativeState) -or $legacyNative
+$dockerEnv = if ($nativeState) { Join-Path $nativeState 'Docker/portal.env' } else { Join-Path $portalRoot '.portable/portal.env' }
+if ($native -and (Test-Path -LiteralPath $dockerEnv)) {
+    $preference = if ($nativeState) { Join-Path $nativeState 'Configuration/open-mode.txt' } else { Join-Path $portalRoot '.local/open-mode.txt' }
+    $choice = if (Test-Path -LiteralPath $preference) {
+        $item = Get-Item -LiteralPath $preference -Force
+        if ($item.PSIsContainer -or (Test-NativeReparsePoint -Item $item)) { throw 'Invalid portal startup preference file.' }
+        [IO.File]::ReadAllText($preference).Trim()
+    }
     if ($choice -notin 'Native','Docker') {
         Write-Host 'Two installations are configured. Each has its own database.'
         $choice = switch (Read-Host 'Choose 1 for Native or 2 for Docker') {

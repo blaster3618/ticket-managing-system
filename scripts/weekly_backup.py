@@ -14,7 +14,7 @@ from types import SimpleNamespace
 PROJECT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT))
 from config.runtime_guard import single_instance
-from config.production_paths import storage_paths
+from config.production_paths import storage_layout
 from scripts import recovery
 
 NAME = re.compile(r'weekly-\d{4}-\d{2}-\d{2}_\d{12}Z\.age')
@@ -30,8 +30,8 @@ def database_key():
 
 
 def backup_directory(project=PROJECT):
-    state, _ = storage_paths(project)
-    root = state / 'backups/weekly' / hashlib.sha256(database_key().encode()).hexdigest()[:16]
+    backups = storage_layout(project).backups
+    root = backups / 'weekly' / hashlib.sha256(database_key().encode()).hexdigest()[:16]
     if root.resolve() != root:
         raise ValueError('Managed backups must stay inside the configured backup directory.')
     return root
@@ -73,22 +73,26 @@ def due_at(project=PROJECT, now=None):
 
 def configuration(project, runtime):
     runtime = Path(runtime)
+    storage = storage_layout(project)
     age = Path(os.environ.get('PORTAL_BACKUP_AGE') or runtime / '.local/tools/age/age/age.exe')
-    recipients = Path(os.environ.get('PORTAL_BACKUP_RECIPIENTS') or runtime / '.local/stage6/backup-recipient.txt')
+    recipients = Path(
+        os.environ.get('PORTAL_BACKUP_RECIPIENTS')
+        or storage.recipient
+        or runtime / '.local/stage6/backup-recipient.txt'
+    )
     pg_bin = Path(os.environ.get('PORTAL_PG_BIN') or runtime / '.local/pgsql/bin')
-    state, files = storage_paths(project)
     pg_dump = pg_bin / ('pg_dump.exe' if os.name == 'nt' else 'pg_dump')
     for label, path in [('age encryption tool', age), ('backup public recipient', recipients), ('pg_dump', pg_dump)]:
         if not path.is_file():
             raise ValueError(f'Missing {label}: {path}')
-    if not files.is_dir():
-        raise ValueError(f'Private attachment directory is missing: {files}')
+    if not storage.files.is_dir():
+        raise ValueError(f'Private attachment directory is missing: {storage.files}')
     return SimpleNamespace(
         age=age,
         recipients=recipients,
         pg_bin=pg_bin,
-        files=files,
-        mail_settings=state / 'mail-settings.json',
+        files=storage.files,
+        mail_settings=storage.mail_settings,
         coordinated=True,
         quiesced=False,
     )

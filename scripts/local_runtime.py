@@ -14,6 +14,7 @@ import time
 PROJECT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT))
 from config.runtime_guard import single_instance, AlreadyRunning
+from config.production_paths import native_pilot, storage_layout
 from scripts import weekly_backup
 from scripts.runtime_logs import RuntimeLog, SupervisorLogHandler, drain_output
 
@@ -287,9 +288,8 @@ def parse_options(argv=None):
     parser.add_argument('--lan', action='store_true')
     parser.add_argument('--production', action='store_true', help='Run behind a trusted local HTTPS proxy.')
     args = parser.parse_args(argv)
+    args.logs = PROJECT / '.local/logs'
     if args.production:
-        from config.production_paths import storage_paths
-
         if args.lan or args.mail_worker:
             parser.error('--production cannot be combined with --lan or --mail-worker.')
         if not 1 <= args.port <= 65535:
@@ -300,13 +300,16 @@ def parse_options(argv=None):
             or not os.environ.get('PORTAL_STATE_DIR')
         ):
             parser.error('Production requires config.production, DJANGO_TRUST_PROXY_SSL=1 and PORTAL_STATE_DIR.')
+    if args.production or native_pilot():
         try:
-            state, _ = storage_paths(PROJECT)
+            storage = storage_layout(PROJECT)
         except ValueError as error:
             parser.error(str(error))
-        if not args.runtime.is_absolute() or args.runtime.resolve() != state:
-            parser.error('--runtime must match the absolute PORTAL_STATE_DIR.')
-        args.runtime = state
+        args.logs = storage.logs
+        if args.production:
+            if not args.runtime.is_absolute() or args.runtime.resolve() != storage.state:
+                parser.error('--runtime must match the absolute PORTAL_STATE_DIR.')
+            args.runtime = storage.state
     return args
 
 
@@ -323,8 +326,7 @@ def main(argv=None):
             raise KeyboardInterrupt
 
         signal.signal(signal.SIGTERM, stop)
-    root = args.runtime if args.production else PROJECT / '.local'
-    logs = root / 'logs' / (datetime.now(timezone.utc).strftime('%Y-%m-%d_%H%M%SZ') + '-' + str(os.getpid()))
+    logs = args.logs / (datetime.now(timezone.utc).strftime('%Y-%m-%d_%H%M%SZ') + '-' + str(os.getpid()))
     logging.basicConfig(
         level=logging.INFO,
         format='%(asctime)s %(levelname)s %(message)s',

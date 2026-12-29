@@ -94,8 +94,9 @@ Normal changes save as you work. The running portal also backs up every seven da
 
 | Installation | Where to find the matching private key |
 | --- | --- |
-| Docker | `.portable/backup-identity.txt` in the project folder |
-| Native | `.local/stage6/backup-identity.txt` by default |
+| [Windows with separate data](docs/maintenance.md#separate-windows-data) | `Recovery/backup-identity.txt` under the data folder for native backups, `Docker/backup-identity.txt` for Docker backups |
+| Docker with project-local settings | `.portable/backup-identity.txt` |
+| Native with project-local settings | `.local/stage6/backup-identity.txt` |
 | Windows or Linux production | Ask the operator who holds the off-host `backup-identity.txt`. The public recipient file cannot restore data. |
 
 ### Restore a backup
@@ -132,4 +133,4 @@ To undo a restore, use the safety backup and the destination host’s key. If th
 | Find Django settings, routes and commands | [config/](config/) · [manage.py](manage.py) |
 | Edit pages, emails and browser assets | [templates/](templates/) · [static/](static/) |
 
-**Private host files** live outside Git. Preserve `.local/`, `.portable/`, `private-attachments/` and any external database, volumes and production configuration when upgrading. Keep credentials, keys and backups out of the repository.
+**Private host files** live outside Git. Preserve the [Windows data folder and its pointers](docs/maintenance.md#separate-windows-data), `.local/`, `.portable/`, `private-attachments/` where present, and any external database, volumes and production configuration when upgrading. Keep credentials, keys and backups out of the repository.
