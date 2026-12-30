@@ -1,0 +1,9 @@
+extend = "../../../ruff.toml"
+# These five runtime scripts are distributed verbatim. test_windows_installer checks their release hashes.
+extend-exclude = [
+    "src/import_database.py",
+    "src/import_portal.py",
+    "src/maintenance_check.py",
+    "src/maintenance_files.py",
+    "src/provision.py",
+]

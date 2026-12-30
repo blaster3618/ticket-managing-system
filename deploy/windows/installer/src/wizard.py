@@ -1,0 +1,469 @@
+"""Interactive Inno navigation test. Never invokes the production executable or switches desktops."""
+
+import ctypes as C
+from ctypes import wintypes as W
+from pathlib import Path
+import hashlib, json, os, re, secrets, shutil, subprocess as sp
+
+ROOT = Path(__file__).resolve().parents[1]
+WORK = ROOT / 'work/wizard'
+UI = C.WinDLL('user32', use_last_error=True)
+K = C.WinDLL('kernel32', use_last_error=True)
+BIN = 'Navigation-TEST-NO-INSTALL.exe'
+product = 'Ticket Support System'
+version = '0.3.3-preview'
+
+
+def need(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def write(path, text):
+    path.write_text(text, encoding='utf-8-sig')
+
+
+SELFTEST = r'''
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := 'TEST ONLY. Installation is disabled.';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then Abort;
+end;
+
+function PostClick(h: HWND; m, w, l: Integer): Boolean;
+  external 'PostMessageW@user32.dll stdcall';
+
+procedure Observe(S: String);
+begin
+  if not SaveStringToFile(TrialRoot + '\flow.txt', Utf8Encode(S + #13#10), True) then Abort;
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  Observe('cancel');
+  Cancel := True;
+  Confirm := False;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var Scenario: String;
+begin
+  Scenario := ExpandConstant('{param:SCENARIO|none}');
+  if CurPageID = wpWelcome then begin
+    Observe('welcome');
+    Observe('default=' + Operation);
+    Observe('default-target=' + IntToStr(TargetPage.SelectedValueIndex));
+  end else if CurPageID = ModePage.ID then begin
+    Observe('mode');
+    ModePage.SelectedValueIndex := StrToIntDef(ExpandConstant('{param:MODE|0}'),0);
+    Observe('selected=' + Operation);
+  end else if CurPageID = TargetPage.ID then begin
+    Observe('target');
+    TargetPage.SelectedValueIndex := StrToIntDef(ExpandConstant('{param:TARGET|0}'),0);
+  end else if CurPageID = SourcePage.ID then begin
+    Observe('source');
+    SourcePage.Values[0] := TrialRoot + '\Native';
+  end else if CurPageID = PortPage.ID then begin
+    Observe('port');
+    if Scenario = 'invalid' then PortPage.Values[0] := '80'
+    else PortPage.Values[0] := '18080';
+  end else if CurPageID = wpSelectTasks then begin
+    Observe('tasks');
+    Observe('available=' + IntToStr(WizardForm.TasksList.Items.Count));
+  end else if CurPageID = wpReady then begin
+    Observe('ready');
+    Observe('active=' + ActivePath);
+    Observe('directory=' + ExpandConstant('{app}'));
+    Observe('launch=' + OpenLocation(''));
+    Observe('memo');
+    Observe(WizardForm.ReadyMemo.Lines.Text);
+    Observe('endmemo');
+    PostClick(WizardForm.CancelButton.Handle, 245, 0, 0);
+    Exit;
+  end else begin
+    Observe('unexpected=' + IntToStr(CurPageID));
+    PostClick(WizardForm.CancelButton.Handle, 245, 0, 0);
+    Exit;
+  end;
+  PostClick(WizardForm.NextButton.Handle, 245, 0, 0);
+end;
+'''
+
+
+def compiler(folder):
+    setup = (ROOT / 'src/setup.iss').read_text(encoding='utf8')
+    maintenance = (ROOT / 'src/maintenance.iss').read_text(encoding='utf8')
+    need(
+        'if Maintenance then Maintain else InstallData;' in setup and 'procedure Maintain;' in maintenance,
+        'Release maintenance dispatch differs',
+    )
+    need(
+        'WorkingDir: "{code:OpenLocation}"' in setup and '"{code:OpenLocation}\\Launchers\\open.ps1"' in setup,
+        'The release Finish button is not bound to the active path',
+    )
+    need(
+        all(
+            part in maintenance
+            for part in (
+                'function MoveSlot(Source, Dest: String)',
+                'if RenameFile(Source,Dest)',
+                'MoveSlot(Stage,Active)',
+                'MoveSlot(Active,Old)',
+                'MoveSlot(Old,Active)',
+            )
+        ),
+        'Application slot contract differs',
+    )
+    need(
+        'AppVersion=' + version in setup and "5: Result := 'reconnect';" in setup,
+        'Unexpected setup version or operation',
+    )
+    expected = json.loads((ROOT / 'work/approved.json').read_bytes())['Manifest.json']
+    need(digest(ROOT / 'work/payload/Manifest.json') == expected, 'Expected fixture manifest differs')
+    source = setup.split('function PrepareToInstall(')[0]
+    source = source[: source.index('[Files]')] + (
+        '[Files]\nSource: "dummy.txt"; Flags: dontcopy\n#define ApprovedManifest "'
+        + expected
+        + '"\n\n'
+        + source[source.index('[Code]') :]
+    )
+    source = re.sub(r'^AppId=.*$', 'AppId=TSS-Testing-' + secrets.token_hex(8), source, flags=re.M)
+    source = re.sub(r'^AppName=.*$', 'AppName=TEST ONLY - no installation', source, flags=re.M)
+    source = re.sub(r'^AppVerName=.*$', 'AppVerName=Navigation TEST ONLY', source, flags=re.M)
+    source = re.sub(r'^SetupMutex=.*$', 'SetupMutex=TSS_Private_Test_' + secrets.token_hex(8), source, flags=re.M)
+    source = re.sub(r'^PrivilegesRequired=.*$', 'PrivilegesRequired=lowest', source, flags=re.M)
+    source = re.sub(r'^PrivilegesRequiredOverridesAllowed=.*$', 'UseSetupLdr=no', source, flags=re.M)
+    source = re.sub(r'^OutputDir=.*$', 'OutputDir=build', source, flags=re.M)
+    source = re.sub(r'^OutputBaseFilename=.*$', 'OutputBaseFilename=' + Path(BIN).stem, source, flags=re.M)
+    source = re.sub(r'^WelcomeLabel1=.*$', 'WelcomeLabel1=TEST ONLY - disabled installer', source, flags=re.M)
+    source = source.replace('or not WizardSilent or', 'or WizardSilent or')
+    source = source.replace(
+        '  if Trial then begin\n    Folder := ExtractFileName(TrialRoot);',
+        '  if not Trial or IsAdmin then Exit;\n  if Trial then begin\n    Folder := ExtractFileName(TrialRoot);',
+    )
+    # Redirect the release's interactive-only default-source discovery into the fake desktop.
+    for old, new in (
+        ('{userdesktop}', r'{src}\Shell\Desktop'),
+        ('{commonpf64}', r'{src}\Program Files'),
+        ('{commonappdata}', r'{src}\ProgramData'),
+    ):
+        source = source.replace(old, new)
+    need(
+        "if not Trial or IsAdmin then Exit;" in source and 'or WizardSilent or' in source, 'Trial safety check differs'
+    )
+    # Validate the real invalid-port branch, logging its message instead of showing a blocking dialog.
+    warning = "SuppressibleMsgBox('Enter a port number from 1024 to 65535.', mbError, MB_OK, IDOK);"
+    need(source.count(warning) == 1, 'Missing invalid port validation')
+    obs = SELFTEST[SELFTEST.index('function PostClick') : SELFTEST.index('procedure CancelButtonClick')]
+    source = source.replace('function NextButtonClick(', obs + 'function NextButtonClick(')
+    source = source.replace(
+        warning, "Observe('invalid port rejected'); PostClick(WizardForm.CancelButton.Handle, 245, 0, 0);"
+    )
+    source += SELFTEST.replace(obs, '')
+    for bad in (
+        '[Run]',
+        'Exec(',
+        'ExecAsOriginalUser(',
+        'DelTree(',
+        'RenameFile(',
+        'MoveSlot(',
+        'SaveStringToFile(Marker',
+        'PrivilegesRequired=admin',
+        '{userdesktop}',
+        '{commonpf64}',
+        '{commonappdata}',
+        '#include',
+    ):
+        need(bad not in source, 'Unexpected active installer operation in self-test')
+    write(folder / 'wizard.iss', source)
+    write(folder / 'dummy.txt', 'TEST ONLY')
+    sp.run(
+        [ROOT / 'work/inno/tools/ISCC.exe', '/Q', folder / 'wizard.iss'],
+        cwd=folder,
+        check=True,
+        timeout=60,
+        stdin=sp.DEVNULL,
+        creationflags=sp.CREATE_NO_WINDOW,
+    )
+    exe = folder / 'build' / BIN
+    need(exe.is_file(), 'No isolated navigation executable')
+    return exe
+
+
+class Startup(C.Structure):
+    _fields_ = [
+        ('cb', W.DWORD),
+        ('lpReserved', W.LPWSTR),
+        ('lpDesktop', W.LPWSTR),
+        ('lpTitle', W.LPWSTR),
+        *[
+            (k, W.DWORD)
+            for k in (
+                'dwX',
+                'dwY',
+                'dwXSize',
+                'dwYSize',
+                'dwXCountChars',
+                'dwYCountChars',
+                'dwFillAttribute',
+                'dwFlags',
+            )
+        ],
+        ('wShowWindow', W.WORD),
+        ('cbReserved2', W.WORD),
+        ('lpReserved2', C.c_void_p),
+        ('hStdInput', W.HANDLE),
+        ('hStdOutput', W.HANDLE),
+        ('hStdError', W.HANDLE),
+    ]
+
+
+class Process(C.Structure):
+    _fields_ = [('hProcess', W.HANDLE), ('hThread', W.HANDLE), ('pid', W.DWORD), ('tid', W.DWORD)]
+
+
+def api(lib, name, result, args):
+    fn = getattr(lib, name)
+    fn.argtypes = args
+    fn.restype = result
+    return fn
+
+
+desktop = api(UI, 'CreateDesktopW', W.HANDLE, [W.LPCWSTR, C.c_void_p, C.c_void_p, W.DWORD, W.DWORD, C.c_void_p])
+close = api(UI, 'CloseDesktop', W.BOOL, [W.HANDLE])
+create = api(
+    K,
+    'CreateProcessW',
+    W.BOOL,
+    [
+        W.LPCWSTR,
+        W.LPWSTR,
+        C.c_void_p,
+        C.c_void_p,
+        W.BOOL,
+        W.DWORD,
+        C.c_void_p,
+        W.LPCWSTR,
+        C.POINTER(Startup),
+        C.POINTER(Process),
+    ],
+)
+wait = api(K, 'WaitForSingleObject', W.DWORD, [W.HANDLE, W.DWORD])
+kill = api(K, 'TerminateProcess', W.BOOL, [W.HANDLE, W.UINT])
+code = api(K, 'GetExitCodeProcess', W.BOOL, [W.HANDLE, C.POINTER(W.DWORD)])
+dispose = api(K, 'CloseHandle', W.BOOL, [W.HANDLE])
+
+
+def run_private(exe, args):
+    root = exe.parent
+    need(
+        exe.name == BIN and root.parent == WORK and re.fullmatch('TSS-Trial-[a-f0-9]{12}', root.name),
+        'Unexpected test path',
+    )
+    name = 'TSS_Private_' + secrets.token_hex(12)
+    h = desktop(name, None, None, 0, 0xF01FF, None)
+    if not h:
+        raise C.WinError(C.get_last_error())
+    try:
+        si = Startup()
+        si.cb = C.sizeof(si)
+        si.lpDesktop = name
+        si.dwFlags = 1
+        si.wShowWindow = 0
+        proc = Process()
+        command = C.create_unicode_buffer(
+            sp.list2cmdline([str(exe), '/TRIAL=1', '/SP-', '/NORESTART', '/LOG=' + str(root / 'test.log'), *args])
+        )
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k.upper()
+            in {
+                'SYSTEMROOT',
+                'WINDIR',
+                'SYSTEMDRIVE',
+                'PATHEXT',
+                'COMSPEC',
+                'PROCESSOR_ARCHITECTURE',
+                'OS',
+                'NUMBER_OF_PROCESSORS',
+                'PROGRAMFILES',
+                'PROGRAMW6432',
+                'PROGRAMFILES(X86)',
+                'COMPUTERNAME',
+                'USERNAME',
+                'USERDOMAIN',
+            }
+        }
+        scratch = root / 'Temp'
+        scratch.mkdir()
+        env.update(
+            PATH=str(Path(os.environ['SystemRoot']) / 'System32'),
+            TEMP=str(scratch),
+            TMP=str(scratch),
+            APPDATA=str(scratch),
+            LOCALAPPDATA=str(scratch),
+            USERPROFILE=str(scratch),
+        )
+        block = C.create_unicode_buffer(
+            '\0'.join(k + '=' + v for k, v in sorted(env.items(), key=lambda pair: pair[0].upper())) + '\0'
+        )
+        if not create(str(exe), command, None, None, False, 0x08000400, block, str(root), C.byref(si), C.byref(proc)):
+            raise C.WinError(C.get_last_error())
+        try:
+            if wait(proc.hProcess, 12000) != 0:
+                kill(proc.hProcess, 1)
+                wait(proc.hProcess, 3000)
+                raise RuntimeError('Wizard timeout in ' + root.name)
+            value = W.DWORD()
+            need(code(proc.hProcess, C.byref(value)), 'No setup exit status')
+            return value.value
+        finally:
+            dispose(proc.hThread)
+            dispose(proc.hProcess)
+    finally:
+        need(close(h), 'Private desktop did not close')
+
+
+def scenario(exe, mode, target=0, invalid=False):
+    op = ('new', 'import', 'upgrade', 'repair', 'uninstall', 'reconnect')[mode]
+    root = WORK / ('TSS-Trial-' + secrets.token_hex(6))
+    need(root.resolve() == root and root.parent == WORK, 'Redirected path')
+    root.mkdir()
+    for file in exe.parent.iterdir():
+        need(file.is_file() and file.name.startswith(exe.stem), 'Unexpected build output')
+        shutil.copyfile(file, root / file.name)
+    need(digest(root / exe.name) == digest(exe), 'Navigation test copy differs')
+    selected = product + (' - Imported' if target or mode == 1 else '')
+    app = root / 'Program Files' / selected
+    data = root / 'ProgramData' / selected
+    for path in ('Programs', 'Desktop', 'Startup'):
+        (root / 'Shell' / path).mkdir(parents=True)
+    if mode == 1:
+        marker = root / 'Native/.local/state-dir.txt'
+        marker.parent.mkdir(parents=True)
+        marker.write_text(str(root / 'NativeState'))
+    if mode == 5:
+        (data / 'Database').mkdir(parents=True)
+        for name in (
+            'Configuration/dev-env.ps1',
+            'Recovery/backup-identity.txt',
+            'Backups/maintenance/uninstall-synthetic.age',
+        ):
+            path = data / name
+            path.parent.mkdir(parents=True)
+            path.write_text('TEST ONLY')
+    elif mode >= 2:
+        (app / 'Application/.local').mkdir(parents=True)
+        (data / 'Database').mkdir(parents=True)
+        (app / 'Application/.local/state-dir.txt').write_text(str(data))
+        if mode == 3:
+            shutil.copyfile(ROOT / 'work/payload/Manifest.json', app / 'Manifest.json')
+        else:
+            (app / 'Manifest.json').write_text('{}')
+
+    def snapshot():
+        return {
+            p.relative_to(root).as_posix(): digest(p) if p.is_file() else None
+            for d in ('Shell', 'Program Files', 'ProgramData', 'Native')
+            for p in [root / d, *(root / d).rglob('*')]
+            if p.exists()
+        }
+
+    before = snapshot()
+    rc = run_private(
+        root / exe.name, ['/MODE=' + str(mode), '/TARGET=' + str(target), '/SCENARIO=' + ('invalid' if invalid else op)]
+    )
+    trace = (root / 'flow.txt').read_text('utf-8-sig').splitlines()
+    info = trace[: trace.index('memo')] if 'memo' in trace else trace
+    print(
+        op,
+        target,
+        rc,
+        [
+            line
+            for line in info
+            if '=' not in line or line.startswith(('default=', 'selected=', 'unexpected=', 'available='))
+        ],
+        flush=True,
+    )
+    need(rc == 2 and trace[-1] == 'cancel', 'Setup did not cancel safely')
+    need(snapshot() == before, 'Synthetic source or destination was modified')
+    need('selected=' + op in trace and 'welcome' in info and 'mode' in info, 'Wrong selection')
+    need(
+        ('target' in info) == (mode >= 2) and ('source' in info) == (mode == 1) and ('port' in info) == (mode <= 1),
+        'Unexpected wizard routing',
+    )
+    kind = op + (' imported' if target else '') + (' rejected invalid web port' if invalid else '')
+    if invalid:
+        need('invalid port rejected' in trace and 'ready' not in trace, 'Invalid port advanced')
+        return kind
+    expected_default = ('new', 'new', 'upgrade', 'repair', 'upgrade', 'reconnect')[mode]
+    need('default-target=' + str(target) in trace, 'Unexpected preselected location')
+    need('default=' + expected_default in trace, 'Unexpected preselected operation')
+    need(
+        ('tasks' in trace) == (mode != 4) and (mode == 4 or 'available=' + str(4 if mode == 0 else 2) in trace),
+        'Unexpected shortcut or startup options',
+    )
+    need('ready' in trace and 'active=' + str(app) in trace and 'launch=' + str(app) in trace, 'Incorrect launch path')
+    need('directory=' + str(app) + (' - Maintenance' if mode >= 2 else '') in trace, 'Incorrect working directory')
+    memo = '\n'.join(trace[trace.index('memo') + 1 : trace.index('endmemo')])
+    need(str(app) in memo and str(data) in memo, 'Unexpected summary paths')
+    need(('Create a desktop shortcut' in memo) == (mode != 4), 'Incorrect shortcut summary')
+    need('Start the portal in the background' not in memo, 'Startup unexpectedly selected')
+    if mode >= 2:
+        need(
+            op.upper() in memo and 'Backups\\maintenance' in memo and 'No database migrations' in memo,
+            'Missing maintenance notice',
+        )
+    else:
+        need('http://127.0.0.1:18080/' in memo, 'Invalid portal URL in summary')
+    if mode == 1:
+        need(str(root / 'Native') in memo and 'remain paused' in memo, 'Missing import details')
+    if mode == 4:
+        need('Use Reconnect' in memo and 'retained data' in memo, 'Data retention notice missing')
+    if mode == 5:
+        need('verify the retained data' in memo and 'existing account' in memo, 'Missing Reconnect notice')
+    return kind
+
+
+def main():
+    need(not C.windll.shell32.IsUserAnAdmin(), 'Refusing an elevated session')
+    need(WORK.resolve() == WORK and ROOT.name == 'installer', 'Unexpected workspace')
+    WORK.mkdir(exist_ok=True)
+    exe = compiler(WORK)
+    passed = [
+        scenario(exe, mode, target)
+        for mode, target in ((0, 0), (1, 0), (2, 0), (2, 1), (3, 0), (3, 1), (4, 0), (4, 1), (5, 0), (5, 1))
+    ]
+    passed.append(scenario(exe, 0, invalid=True))
+    need(len(set(passed)) == 11, 'Incomplete wizard coverage')
+    result = {
+        'version': version,
+        'manifest_sha256': digest(ROOT / 'work/payload/Manifest.json'),
+        'method': 'Separate non-admin Inno test build driven on private Windows desktops, real wizard page '
+        'controls, no payload and installation disabled.',
+        'setup_sha256': digest(ROOT / 'src/setup.iss'),
+        'maintenance_sha256': digest(ROOT / 'src/maintenance.iss'),
+        'paths_summaries_cancellations': passed,
+        'unchanged_simulated_folders': True,
+        'limitations': [
+            'Navigation test only. Production EXE, UAC, install and Finish were not executed by this test.',
+            'The invalid port warning dialog was replaced by a log event. The original validation '
+            'condition was exercised.',
+        ],
+    }
+    (WORK.parent / 'wizard.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf8')
+    print('PASS', len(passed), 'wizard cases on private desktops')
+
+
+if __name__ == '__main__':
+    main()

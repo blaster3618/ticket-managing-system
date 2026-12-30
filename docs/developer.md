@@ -142,3 +142,43 @@ WHERE upper(trim(e.name)) = upper(trim(g.name));
 Reversing `accounts.0018` discards the archive flags and reinstates the original parent guard. Record archived group IDs before a rollback. Recover deleted groups from the matching backup.
 
 **Rollback.** Stop writes. Restore the matching pre-upgrade backup and application revision in isolation. Verify access, attachments and mail settings before switching back. Reversing schema migrations alone leaves backfilled links and parent rows behind. Reconcile any work created after the backup before resuming service.
+
+## Windows installer preview
+
+The [installer sources](../deploy/windows/installer/) target Windows x64 and PostgreSQL 17. Version 0.3.3 is an unsigned preview. The isolated tests covered setup, import, upgrades from 0.3.0–0.3.2, repair, uninstall and reconnect. Administrator approval, system-wide permissions, real shortcuts and reboot behavior still need a clean Windows machine.
+
+Build in a **separate, short-path Windows clone** with full Git history, Python 3.11, Git and PowerShell. Run as an ordinary user. The bundle reads the pinned application tree at `735e2c7` directly from Git. It downloads and verifies the runtime dependencies. Keep all generated files local.
+
+From the repository root, run the following in PowerShell. Stop on any failed command.
+
+```powershell
+Set-Location deploy/windows/installer
+New-Item -ItemType Directory -Path bundle/dist, dist
+py -3.11 -B bundle/application.py ../../..
+py -3.11 -B bundle/python_runtime.py
+py -3.11 -B bundle/postgres.py
+py -3.11 -B bundle/package.py ../../..
+$zip = 'bundle/dist/TicketSupport-Phase3A-735e2c7-win-x64.zip'
+py -3.11 -B bundle/smoke.py c501019970a9ffc096c11536e305d4204127894846aecfa0d4c2938d7fcd1934
+py -3.11 -B src/keybuild.py
+$compiler = .\src\compiler.ps1
+py -3.11 -B src/stage.py $zip
+& $compiler .\src\setup.iss
+```
+
+The compiler writes to `work/compiled`. The audited 0.3.3 executable has SHA-256 `46cba337cfd0d0c33635fc41609a1931fffe0d15ba5e391dc1c5116eea321662`. The filenames, contents, manifest and executable are independently pinned. Recompilation can change the executable hash. Review any differences before updating release pins in `src/privacy.py` and `src/end_to_end.py`. Record the approved executable hash alone as ASCII in `work/candidate.sha256`.
+
+For the full isolated regression suite, place the three previously verified 0.3.0–0.3.2 installers under `inputs/previous/`. The tests verify their hashes before execution. Start with no other trial folders. Run each command from the installer directory with Python assertions enabled.
+
+```powershell
+py -3.11 -B src/privacy.py
+py -3.11 -B src/wizard.py
+py -3.11 -B src/link_trial.py
+py -3.11 -B src/move_trial.py
+py -3.11 -B -c "import sys; sys.path.insert(0, 'src'); import baselines as b, scenarios as s, finalize as f; fresh = s.repeat(b.make(b.PRIOR), b.make(b.OLD)); f.independent_start(fresh); f.publish()"
+py -3.11 -B src/privacy.py --published
+```
+
+After verifying the report and checksum in `dist/`, run `py -3.11 -B -c "import sys; sys.path.insert(0, 'src'); import finalize; finalize.remove_trials()"` to remove the three verified disposable installations. Keep the installer, reports, logs, credentials and all other generated outputs out of Git.
+
+For an installer-managed portal, stop the portal, workers and database before maintenance. Uninstall keeps the data and recovery keys. Choose **Reconnect** under the original Windows account and select the original installation type to reuse them. Upgrade checks the installed web server against a private database copy before committing the switch. A failed startup check restores the previous application. This protection ends when the upgrade finishes.

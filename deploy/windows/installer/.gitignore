@@ -1,0 +1,13 @@
+# Build inputs, extracted runtimes and all disposable installations stay local.
+/inputs/
+/work/
+/dist/
+/bundle/work/
+/bundle/payload/
+/bundle/dist/
+*.exe
+*.dll
+*.zip
+*.nupkg
+*.whl
+*.lnk
