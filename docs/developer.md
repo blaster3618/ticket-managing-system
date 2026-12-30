@@ -145,7 +145,7 @@ Reversing `accounts.0018` discards the archive flags and reinstates the original
 
 ## Windows installer preview
 
-The [installer sources](../deploy/windows/installer/) target Windows x64 and PostgreSQL 17. Version 0.3.3 is an unsigned preview. The isolated tests covered setup, import, upgrades from 0.3.0–0.3.2, repair, uninstall and reconnect. Administrator approval, system-wide permissions, real shortcuts and reboot behavior still need a clean Windows machine.
+The [installer sources](../deploy/windows/installer/) target Windows x64 and PostgreSQL 17. Version 0.5.0-preview adds software updates and recognizes the reviewed 0.3.0–0.3.3 preview manifests. It has no release approval. The earlier 0.3.3 isolated installation trials apply only to that build. Full installer execution, administrator approval, system-wide permissions, shortcuts and reboot behavior still need a disposable Windows machine.
 
 ### Automatic preview builds
 
@@ -155,9 +155,27 @@ The workflow starts the unpacked application with disposable PostgreSQL data and
 
 For a local preview, use a fresh, short-path Windows clone with full Git history, Git, PowerShell and Python 3.11 x64 on PATH. Run `./deploy/windows/installer/build-preview.ps1` from the repository root. The three output files appear under `deploy/windows/installer/work/preview/`. Keep all generated files out of Git.
 
-The application inputs come from Git at `735e2c7`. If packaged code changes, the build stops to prevent a stale preview. Review the new input tree and update the bundle, staging, installer and independent privacy pins together. The root `VERSION` must match the Inno preview version and filename. Never copy an unapproved CI digest into a release pin.
+The application inputs come from Git at `f138cd5`. If packaged code changes, the build stops to prevent a stale preview. Review the new input tree and update the bundle, staging, installer and independent privacy pins together. The root `VERSION` must match the Inno preview version and filename. Never copy an unapproved CI digest into a release pin.
 
-### Manual build and installer qualification
+### Stable release contract
+
+The [administrator checks](maintenance.md#check-for-a-release) use the public GitHub latest release endpoint. Only a published, stable tag of the form `vX.Y.Z` is eligible. The portal treats notes as plain text. The signed manifest authenticates the installer, independent of the notes. The preview workflow cannot publish releases or generate approval signatures.
+
+After a separate qualification and approval, a release owner would attach the Windows x64 installer, `release-manifest.json` and `release-manifest.sig`. The UTF-8 JSON object must have exactly five fields.
+
+| Field | Required value |
+| --- | --- |
+| `repository` | The configured GitHub `owner/repository`, including case |
+| `version` | Stable `X.Y.Z` matching the tag and the release's `VERSION` |
+| `file` | `TicketSupportSetup-X.Y.Z-x64.exe` |
+| `size` | Integer byte count, at most 256 MiB |
+| `sha256` | SHA-256 of the final installer as 64 lowercase hexadecimal digits |
+
+The signature file contains the base64 Ed25519 signature over the exact manifest bytes, including any final newline. Keep the private signing key off the portal and outside the repository. Distribute the public key through a separately trusted channel. The portal verifies the manifest on each download, requires the same approved file and streams only the verified bytes. The shared update cache under the runtime log directory can be discarded. Changing the repository or key invalidates it.
+
+### Historical 0.3.3 installer qualification
+
+The following commands and hashes apply only to the earlier `07c57d9` checkout. Use **Automatic preview builds** above for the current version.
 
 Use a separate clean clone and an ordinary Windows account. The following steps require Python 3.11 and download verified runtime dependencies.
 

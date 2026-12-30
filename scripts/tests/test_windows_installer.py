@@ -21,6 +21,12 @@ class InstallerChecks(unittest.TestCase):
             cls.stage = runpy.run_path(str(SRC / 'stage.py'))
 
     def test_packaged_source_bytes_match_reviewed_release(self):
+        source = runpy.run_path(str(SRC.parent / 'bundle/application.py'))
+        self.assertTrue(source['selected']('VERSION'))
+        self.assertEqual(source['REVISION'], self.audit['COMMIT'])
+        version = (SRC.parents[3] / 'VERSION').read_text(encoding='ascii').strip()
+        self.assertEqual(self.audit['EXE'].name, f'TicketSupportSetup-{version}-x64.exe')
+        self.assertIn(f'AppVersion={version}', (SRC / 'setup.iss').read_text(encoding='utf8').splitlines())
         self.assertEqual(self.audit['COMMIT'], self.stage['SOURCE'])
         self.assertEqual(self.audit['ZIP_SHA'], self.stage['BASE_SHA'])
         self.assertEqual(self.audit['ADDITIONS'].keys(), self.stage['EXTRA'].keys())
@@ -39,6 +45,8 @@ class InstallerChecks(unittest.TestCase):
             ('Application/.env', b''),
             ('Runtime/pgdata/PG_VERSION', b'17'),
             ('Launchers/backup-identity.txt', b''),
+            (self.audit['SSH_PARSER'], b'modified vendor file'),
+            ('Runtime/other.py', b'-----BEGIN OPENSSH ' + b'PRIVATE KEY-----'),
             ('Application/page.html', 'fixture-brand'.encode('utf-16le')),
             ('Application/../outside.py', b''),
         ):

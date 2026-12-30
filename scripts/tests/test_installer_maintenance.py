@@ -16,7 +16,8 @@ MARKER = 'Application/.local/state-dir.txt'
 VERIFY = """
 import runpy, sys
 helper = runpy.run_path(sys.argv.pop(1))
-helper['OLD'][sys.argv.pop(1)] = '0.3.2-preview'
+previous = 'f162bce2381281f4d11c13ecb9e82170912fc503dbfc7c7263272d22b3afd8cc'
+helper['OLD'][sys.argv.pop(1)] = helper['OLD'][previous]
 helper['main']()
 """
 
@@ -47,8 +48,8 @@ class InstallerMaintenanceTests(unittest.TestCase):
         self.state = root / 'ProgramData' / PRODUCT
         self.state.mkdir(parents=True)
         (self.state / 'sentinel').write_bytes(b'original')
-        self.old = slot(self.app, '0.3.2-preview')
-        self.new = slot(self.stage, '0.3.3-preview')
+        self.old = slot(self.app, '0.3.3-preview')
+        self.new = slot(self.stage, '0.5.0-preview')
         (self.app / MARKER).parent.mkdir()
         (self.app / MARKER).write_text(str(self.state), encoding='utf-8')
 

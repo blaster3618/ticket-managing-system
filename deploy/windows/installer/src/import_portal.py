@@ -119,6 +119,7 @@ def offline(source):
 def settings(source, original=None, marker=None, extra=None):
     from mail_integration.configuration import MAIL_KEYS
     allowed = set(MAIL_KEYS) | {'PGHOST', 'PGHOSTADDR', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE',
+        'PORTAL_UPDATE_REPOSITORY', 'PORTAL_UPDATE_PUBLIC_KEY', 'PORTAL_UPDATE_AUTOMATIC',
         'DJANGO_SECRET_KEY', 'DJANGO_SETTINGS_MODULE', 'DJANGO_ALLOWED_HOSTS', 'DJANGO_DEBUG',
         'PORTAL_MAIL_PAUSED', 'PYTHONDONTWRITEBYTECODE', 'PORTAL_FIRST_ADMIN_SHA256'}
     config = source / 'Configuration'
@@ -222,6 +223,9 @@ def migrate(source, marker, version, state, scratch, port):
     step('encrypted backup and independent database restore')
     from import_database import import_db
     result = import_db(snapshot, state, env, port)
+    # A copy needs its own trusted release source. Preserve an explicit opt-out.
+    if env.get('PORTAL_UPDATE_AUTOMATIC') == '0':
+        result['PORTAL_UPDATE_AUTOMATIC'] = '0'
     check(result['DJANGO_SECRET_KEY'] == env['DJANGO_SECRET_KEY'] and result['PORTAL_MAIL_PAUSED'] == '1')
     check('PORTAL_FIRST_ADMIN_SHA256' not in result and result['PGPASSWORD'] != env['PGPASSWORD'])
     config = state / 'Configuration'

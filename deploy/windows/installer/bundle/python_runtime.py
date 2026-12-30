@@ -100,6 +100,7 @@ def check(root):
 import importlib.metadata, json, ssl, sqlite3, sys, zoneinfo
 from pathlib import Path
 import asgiref, axes, django, PIL.Image, psycopg, pypdf, sqlparse, typing_extensions, tzdata, waitress
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 runtime = Path(sys.executable).parent
 assert sys.version_info[:3] == (3, 12, 16) and sys.maxsize > 2**32
 assert sys.flags.isolated and sys.dont_write_bytecode
