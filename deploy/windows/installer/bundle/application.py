@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 PAYLOAD = ROOT / 'payload'
-REVISION = 'f138cd522371fc952d161f8402ab66874d047b64'
+REVISION = 'bad9c50054ad66dad065f84b879290361e121d2f'
 AGE_URL = 'https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-windows-amd64.zip'
 AGE_SHA = '127128b0b996b289f83515cf623665c720260cbfbb3546fbf5954e5f50b7b45f'
 SCRIPTS = {

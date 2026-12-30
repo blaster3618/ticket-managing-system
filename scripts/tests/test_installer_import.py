@@ -8,7 +8,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 SRC = Path(__file__).resolve().parents[2] / 'deploy/windows/installer/src'
 
@@ -59,6 +59,24 @@ class InstallerImportTests(unittest.TestCase):
     def test_accepts_stopped_native_postgres_17(self):
         source, marker, _ = self.locate()
         self.assertEqual((source, marker), (self.source, self.marker))
+
+    def test_import_preserves_only_the_selected_private_configuration_files(self):
+        source, marker, version = self.locate()
+        config = source / 'Configuration'
+        logo = config / 'portal-logo.png'
+        logo.write_bytes(b'test picture')
+        (config / 'mail-settings.json').write_bytes(b'{}')
+        (config / 'unrelated.png').write_bytes(b'leave in source')
+        destination = self.target.parent / 'Copy'
+        destination.mkdir()
+        migrate = self.native['migrate']
+        # Stop after the verified file copies, before reading settings or starting any database.
+        with patch.dict(migrate.__globals__, settings=Mock(side_effect=StopIteration)):
+            with self.assertRaises(StopIteration), redirect_stdout(io.StringIO()):
+                migrate(source, marker, version, destination, destination / 'scratch', 49001)
+        copied = {path.name: path.read_bytes() for path in (destination / 'Configuration').iterdir()}
+        self.assertEqual(copied, {'portal-logo.png': b'test picture', 'mail-settings.json': b'{}'})
+        self.assertEqual(logo.read_bytes(), b'test picture')
 
     def test_import_keeps_custom_mail_links_but_drops_the_old_generated_origin(self):
         config = self.source / 'Configuration'

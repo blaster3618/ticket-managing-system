@@ -208,7 +208,8 @@ def migrate(source, marker, version, state, scratch, port):
         else:
             target = snapshot / name
         before[name] = copy_checked(source / name, target)
-        if section == 'Attachments' or name == Path('Configuration/mail-settings.json'):
+        if section == 'Attachments' or name in (
+                Path('Configuration/mail-settings.json'), Path('Configuration/portal-logo.png')):
             check(copy_checked(target, state / name) == before[name])
     # PostgreSQL requires empty directories as well as data files.
     for base, folders, _ in os.walk(source / 'Database'):

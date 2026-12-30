@@ -42,7 +42,8 @@ PROHIBITED = {
 }
 BAD_FILE = re.compile(
     r'(?i)(?:^\.env(?:\..*)?$|^\.pgpass$|^pgpass\.conf$|^mail-settings\.json$|^first-admin\.txt$|'
-    r'^backup-(?:recipient|identity)\.txt$|^state-dir\.txt$|^PG_VERSION$|^pg_control$|^postmaster\.pid$|'
+    r'^backup-(?:recipient|identity)\.txt$|^state-dir\.txt$|^portal-logo\.png$|'
+    r'^PG_VERSION$|^pg_control$|^postmaster\.pid$|'
     r'^.*-env\.ps1$|^.*\.(?:age|env|pgpass|pfx|key|pem|p12|crt|cer|dump|backup|sqlite3?|db|log|pyc|zip|whl|rdp)$)'
 )
 SECRET = re.compile(

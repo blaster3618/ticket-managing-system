@@ -10,8 +10,8 @@ from vendor_review import credential_view, host_view
 
 WORK = ROOT / 'work'
 DEST = WORK / 'payload'
-BASE_SHA = 'bd05cb346736688f2e34815fd66b7c2b51156b745e9eb9e9b9f67b3b9d607190'
-SOURCE = 'f138cd522371fc952d161f8402ab66874d047b64'
+BASE_SHA = '1f9fb1b6884b2de98a932cbc677d4307346fd748b45d4c10ab3b3b94dfdf523b'
+SOURCE = 'bad9c50054ad66dad065f84b879290361e121d2f'
 KEY_SHA = '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c'
 LICENSE_SHA = '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b'
 EXTRA = {
@@ -34,7 +34,7 @@ SECRET = re.compile(
 BAD = re.compile(
     r'(?i)(?:^|/)(?:\.git|\.local|\.env[^/]*|\.portable|\.venv|logs|pgdata|backups|'
     r'private-attachments|attachments|recovery|tests|__pycache__)(?:/|$)|(?:^|/)(?:'
-    r'backup-(?:recipient|identity)\.txt|first-admin\.txt|mail-settings\.json|state-dir\.txt|'
+    r'backup-(?:recipient|identity)\.txt|first-admin\.txt|mail-settings\.json|portal-logo\.png|state-dir\.txt|'
     r'PG_VERSION|pg_control|postmaster\.pid|[^/]+-env\.ps1)$|'
     r'\.(?:env|pem|key|p12|pfx|age|sqlite3?|backup|dump|log|zip|whl|db|crt|cer|rdp|pyc)$'
 )
@@ -155,8 +155,8 @@ def stage(zfile):
         need(meta['source_commit'] == SOURCE and not meta['configured'], 'Invalid package')
         members = meta.pop('file_sha256')
         need(
-            len(members) == 7775
-            and len(z.infolist()) == 7776
+            len(members) == 7777
+            and len(z.infolist()) == 7778
             and set(z.namelist()) == set(members) | {'Manifest.json'},
             'Wrong ZIP contents',
         )
@@ -175,8 +175,8 @@ def stage(zfile):
             need(sha(data) == LICENSE_SHA, 'Unexpected license file')
         add(name, data)
     meta.update(
-        stage='5 - Software updates',
-        version='0.5.0-preview',
+        stage='6 - Default portal logo',
+        version='0.6.0-preview',
         input_archive_sha256=BASE_SHA,
         file_sha256=dict(sorted(expected.items())),
     )
