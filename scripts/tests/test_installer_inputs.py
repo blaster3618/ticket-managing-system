@@ -26,6 +26,7 @@ class InstallerInputs(unittest.TestCase):
             stage = runpy.run_path(str(installer / 'src/stage.py'))
             audit = runpy.run_path(str(installer / 'src/privacy.py'))
             name = sys.modules['vendor_review'].DELVEWHEEL
+            binding = sys.modules['vendor_review'].CRYPTO_BINDING
         # Reconstruct the upstream wheel's 460-byte metadata without a network download.
         root = r'C:\Users\runneradmin\AppData\Local\Temp\cibw-run-10hxiq_2\cp312-win_amd64'
         args = [
@@ -49,6 +50,8 @@ class InstallerInputs(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, 'Unreviewed vendor'):
                 gate(name, data + b'!')
+            with self.assertRaisesRegex(ValueError, 'Unreviewed vendor'):
+                gate(binding, data)
         with self.assertRaises(ValueError):
             package['inspect'](name + '.other', data, 'fixture-brand')
         with self.assertRaises(ValueError):
