@@ -84,7 +84,11 @@ def company_photo(request, company_id):
     company = get_object_or_404(Company, pk=company_id)
     if not company.photo:
         raise Http404
-    response = HttpResponse(bytes(company.photo), content_type="image/png")
+    return photo_response(company.photo)
+
+
+def photo_response(photo):
+    response = HttpResponse(bytes(photo), content_type="image/png")
     response["Cache-Control"] = "no-store, private"
     response["X-Content-Type-Options"] = "nosniff"
     return response

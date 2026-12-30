@@ -39,6 +39,7 @@ class SettingsNavigationTests(TestCase):
 
     def test_admin_sees_grouped_configuration_and_audit_links(self):
         response = self.settings_for(admin=True)
+        self.assertContains(response, 'Default portal logo')
         for heading in ['Personal', 'System configuration', 'Communications', 'Audit &amp; reports', 'Administration']:
             self.assertContains(response, f'>{heading}</h2>')
         for route in [
@@ -53,6 +54,7 @@ class SettingsNavigationTests(TestCase):
             'activity_log',
             'reports',
             'customer_group_settings',
+            'portal_logo_settings',
             'database_settings',
             'admin:index',
         ]:
@@ -69,6 +71,7 @@ class SettingsNavigationTests(TestCase):
             'activity_log',
             'reports',
             'customer_group_settings',
+            'portal_logo_settings',
             'database_settings',
             'admin:index',
         ]:
@@ -95,6 +98,7 @@ class SettingsNavigationTests(TestCase):
             'reports',
             'activity_log',
             'customer_group_settings',
+            'portal_logo_settings',
             'database_settings',
             'admin:index',
         ]:

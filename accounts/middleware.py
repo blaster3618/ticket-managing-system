@@ -73,7 +73,14 @@ class InitialPasswordChangeMiddleware:
 
     def __call__(self, request):
         if request.user.is_authenticated and request.user.must_change_password:
-            allowed = {reverse("password_change"), reverse("logout"), reverse("session_activity")}
+            allowed = {
+                reverse("password_change"),
+                reverse("logout"),
+                reverse("session_activity"),
+                reverse("portal_logo"),
+            }
+            if request.user.company_id:
+                allowed.add(reverse("company_photo", args=[request.user.company_id]))
             if request.path not in allowed:
                 return redirect("password_change")
         return self.get_response(request)

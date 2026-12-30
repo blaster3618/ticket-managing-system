@@ -9,6 +9,7 @@ if 'PORTAL_STATE_DIR' in os.environ:
     except ValueError as error:
         raise ImproperlyConfigured(str(error)) from error
     MAIL_CONFIGURATION_FILE = PORTAL_STATE_DIR / 'mail-settings.json'
+    PORTAL_LOGO_FILE = PORTAL_STATE_DIR / 'portal-logo.png'
     STATIC_ROOT = PORTAL_STATE_DIR / 'staticfiles'
 
 DEBUG = False

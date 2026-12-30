@@ -106,7 +106,7 @@ On a migrated native host, `.local/state-dir.txt` in the project folder points t
 | Data folder | Contents |
 | --- | --- |
 | `Database` and `Attachments` | Bundled PostgreSQL data and private uploads. Stop PostgreSQL before copying its data directory. |
-| `Configuration` | Native environment files, saved mail settings and startup preference |
+| `Configuration` | Native environment files, saved mail settings, optional default portal logo and startup preference |
 | `Recovery` | Native recovery key, public recipient and any retained original files |
 | `Backups` and `Logs` | Encrypted backups, launcher, worker and PostgreSQL logs |
 | `Docker`, if configured | Separate Docker environment and keys. Database, attachments and runtime remain in Docker volumes. |
@@ -210,6 +210,8 @@ Choose the procedure by what you need to keep running and where the recovered re
 | Recover a managed production service | [Production rebuild checks](production.md#rebuild-and-release-checks) and the relevant platform guide | Uses the approved release, private settings, data and restore plan for that host. |
 
 A full backup contains the database, private uploads, saved portal mail settings when present and a verification manifest. Preserve the release, host configuration and recovery key separately. Exports cannot rebuild the portal.
+
+Group photos are in the database. The [default portal logo](administrator.md#set-the-default-portal-logo) belongs to the host configuration and stays in place during a database restore. Preserve `portal-logo.png` separately or upload it again on a new host. Look in `Configuration` under separate Windows data, `.local` for project-local installs, `/app/.local` in the Docker runtime volume or the production state directory.
 
 ### Check and save through the portal
 

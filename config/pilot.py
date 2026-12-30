@@ -10,6 +10,7 @@ if native_pilot():
         raise ImproperlyConfigured(str(error)) from error
     PRIVATE_ATTACHMENT_ROOT = _storage.files
     MAIL_CONFIGURATION_FILE = _storage.mail_settings
+    PORTAL_LOGO_FILE = _storage.state / 'Configuration' / 'portal-logo.png'
 
 DEBUG = False
 SESSION_COOKIE_SECURE = False
