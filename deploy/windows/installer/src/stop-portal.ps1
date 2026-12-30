@@ -25,7 +25,7 @@ function Get-PortalLaunchers($Processes, [string]$Root) {
         if ($child.ExecutablePath -ne $python) { continue }
         $command = $child.CommandLine.Trim().Replace('/','\')
         $match = '^"?' + [regex]::Escape($python) + '"? (?:-B )?-u "' + $supervisor +
-            '" --runtime "' + $runtime + '" --port \d{1,5} --parent-pid ' + $child.ParentProcessId + '(?: --mail-worker)?$'
+            '" --runtime "' + $runtime + '" --port \d{1,5} --parent-pid ' + $child.ParentProcessId + '(?: --mail-worker| --lan (?:\d{1,3}\.){3}\d{1,3})?$'
         if ($command -notmatch $match) { continue }
         $parent = @($Processes | Where-Object {
             $_.ProcessId -eq $child.ParentProcessId -and $_.ExecutablePath -eq "$PSHOME\powershell.exe" -and

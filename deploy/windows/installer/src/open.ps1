@@ -29,7 +29,8 @@ try {
         $expected = Join-Path (Split-Path -Parent $PSScriptRoot) 'Runtime\Python\python.exe'
         $service = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$processId" -ErrorAction Stop
         if ((Get-Process -Id $processId -ErrorAction Stop).Path -ne $expected -or
-            $service.CommandLine -notlike "*-m waitress --listen=127.0.0.1:$port config.pilot_wsgi:application") {
+            $service.CommandLine -notmatch (" -m waitress (?:--listen=(?:\d{1,3}\.){3}\d{1,3}:$port )?" +
+                "--listen=127\.0\.0\.1:$port config\.pilot_wsgi:application$")) {
             throw "The program on port $port does not belong to this installation."
         }
         return $true

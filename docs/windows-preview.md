@@ -11,39 +11,35 @@ Use this checklist to test the unsigned Windows preview from GitHub Actions. A s
 
 ## 1. Verify the download
 
-If you already have the extracted download, keep the two executables, checksums and manifest together. Repeat the checksum check **on the test PC after copying**.
+If you already have the extracted download, keep Setup, its checksum and the manifest together. Repeat the checksum check **on the test PC after copying**.
 
 1. Sign in to GitHub and open [Portal checks](https://github.com/blaster3618/ticket-managing-system/actions/workflows/checks.yml). Select the latest successful `master` run that completed **Build unsigned Windows preview**. Record the run number, attempt and commit.
 2. In the job log, find **Unsigned, unapproved preview**. Keep the full SHA-256 value for comparison. From the run summary, download `TicketSupport-<version>-build-<run>-<attempt>` under **Artifacts**. GitHub retains this artifact for seven days.
-3. Extract the ZIP to a new folder. Expect `TicketSupportSetup-<version>-x64.exe`, `TicketSupportUninstall-<version>-x64.exe`, `SHA256SUMS.txt` and `build-manifest.json`. In the manifest, compare `build_commit` with the selected run. The packaged application's pinned `source_commit` can differ. Both `signed` and `approved` should be `false`.
+3. Extract the ZIP to a new folder. Expect `TicketSupportSetup-<version>-x64.exe`, `SHA256SUMS.txt` and `build-manifest.json`. In the manifest, compare `build_commit` with the selected run. The packaged application's pinned `source_commit` can differ. Both `signed` and `approved` should be `false`.
 4. Open PowerShell in the extracted folder and run the check below. It reads the files without starting Setup.
 
 ```powershell
 $setup = @(Get-ChildItem -File -Filter 'TicketSupportSetup-*-x64.exe')
 if ($setup.Count -ne 1) { throw 'Expected exactly one installer.' }
 $hash = (Get-FileHash -LiteralPath $setup[0].FullName -Algorithm SHA256).Hash
-$names = @($setup[0].Name, ($setup[0].Name -replace 'TicketSupportSetup-', 'TicketSupportUninstall-'))
 $records = @(Get-Content -LiteralPath .\SHA256SUMS.txt -ErrorAction Stop)
-if ($records.Count -ne 2) { throw 'Expected two checksums.' }
-foreach ($name in $names) {
-    if ("$hash  $name" -notin $records -or (Get-FileHash -LiteralPath $name -ErrorAction Stop).Hash -ne $hash) {
-        throw "Checksum or filename mismatch for $name"
-    }
+if ($records.Count -ne 1 -or $records[0] -ne "$hash  $($setup[0].Name)") {
+    throw 'Checksum or filename mismatch.'
 }
 $hash
 ```
 
-Both executables contain the same verified program. Keep their names intact so the uninstall EXE opens the removal flow directly. Compare all 64 characters of the printed hash with the job log and the manifest’s `sha256`. Uppercase and lowercase are equivalent. **Stop if anything differs, a file is missing or the build cannot be verified.** A checksum checks the copy. It cannot establish the publisher’s identity.
+Setup also handles removal. Keep the verified executable for later changes. Compare all 64 characters of the printed hash with the job log and the manifest’s `sha256`. Uppercase and lowercase are equivalent. **Stop if anything differs, a file is missing or the build cannot be verified.** A checksum checks the copy. It cannot establish the publisher’s identity.
 
 ## 2. Install an empty portal
 
 - [ ] Use a regular Windows session with permission to approve elevation. Record your Windows edition and build using `winver`. The [Microsoft Visual C++ x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe) is required. If Setup reports it missing, install it from Microsoft, then reopen Setup.
 - [ ] Double-click the verified **Setup** executable. Record any warning and review the administrator prompt. Proceed only if this test is permitted. If Windows policy or antivirus blocks it, stop and report the message. Keep security controls enabled.
-- [ ] Choose **Install a new portal**. If Setup detects a portal or retained data, stop and check that you are on the clean machine.
+- [ ] Choose **Install a portal > Install a new portal**. If Setup detects a portal or retained data, stop and check that you are on the clean machine.
 - [ ] Keep **Web port** at `8080` if free, or choose an unused port from `1024` to `65535`. Substitute that port in all addresses below.
-- [ ] Verify that **Start the portal in the background when I sign in** is unchecked. For the optional sign-in test only, select it and **Create a desktop shortcut**. Review the summary, install and leave **Open Ticket Support System** selected on the finish screen.
+- [ ] Verify **Start manually** and **This computer only** are selected. For the optional sign-in test, choose **Start automatically after Windows sign-in**. Check the desktop shortcut choice. Review the summary, install and leave **Open Ticket Support System** selected on the finish screen.
 
-The preview serves this PC only. Complete the test without configuring a domain, public access, an email provider, Docker or a separate database server.
+Complete the first local test without configuring a domain, public access, an email provider, Docker or a separate database server.
 
 ## 3. Create the first administrator
 
@@ -74,7 +70,13 @@ Under **Settings → Workspace → Default portal logo**, upload a synthetic wid
 | Disconnect the test PC from the network and refresh the local page. | The portal remains usable locally. |
 | If sign-in startup was selected, restart Windows, sign in to the same Windows account and wait up to two minutes. Open the local address directly **before using a shortcut**. | The portal starts after sign-in. The account, **TEST-01**, its replies and the attachment remain available. |
 
-The startup option runs after user sign-in. This test does not establish pre-sign-in availability or LAN access.
+### Optional LAN and boot test
+
+After the local checks pass, use **Modify installation > Change startup and network access**. Stop the correct portal. Follow the [fixed IP and firewall steps](../README.md#use-a-fixed-ip-on-a-trusted-lan) on a trusted test subnet. Select **Start automatically when Windows boots, before sign-in**. Verify the reserved address and startup choice in the summary.
+
+- [ ] From another device, check login at the reserved address before and after reboot while the host remains at the Windows sign-in screen. Confirm that PostgreSQL stays local.
+- [ ] Sign in on the host. Confirm the Start menu opens the same portal and Task Scheduler shows one limited task for this portal. Check that the sign-in shortcut is absent.
+- [ ] Change to **Start manually** and **This computer only**. Remove the test firewall rule. Reboot and verify the portal stays stopped until opened, then accepts local access only. Check that the portal boot task has been removed.
 
 ## 5. Prove that recovery works
 
@@ -98,9 +100,9 @@ Use the same verified executable and Windows account. Choose **Standard installa
 
 | Order | Choose | Verify before continuing |
 | --- | --- | --- |
-| 1 | **Repair the current installation** | Reopen the portal. Confirm the original login, counts, **TEST-01** and attachment. [Stop for maintenance](#stop-for-maintenance) again. |
-| 2 | **Uninstall and keep all data** | Open the verified uninstall EXE or the Start menu uninstall shortcut. Confirm the target. Check that the application and its shortcuts are removed. The data folder, database, attachments, backups and recovery key must remain. Leave them in place. |
-| 3 | **Reinstall using existing data** | Browse to the retained folder. Compare the database path, companies, tickets and last backup before accepting. Reopen the portal and sign in with the same administrator. Check the counts and attachment again. A new first-administrator prompt is a failure. |
+| 1 | **Modify installation > Repair the current installation** | Reopen the portal. Confirm the original login, counts, **TEST-01** and attachment. [Stop for maintenance](#stop-for-maintenance) again. |
+| 2 | **Modify installation > Uninstall and keep all data** | Run the same verified Setup file or the Start menu uninstall shortcut. Confirm the target. Check that the application and its shortcuts are removed. The data folder, database, attachments, backups and recovery key must remain. Leave them in place. |
+| 3 | **Install a portal > Reinstall using existing data** | Browse to the retained folder. Compare the database path, companies, tickets and last backup before accepting. Reopen the portal and sign in with the same administrator. Check the counts and attachment again. A new first-administrator prompt is a failure. |
 
 Reconnection uses the retained files. The archive restore in step 5 tests a different recovery path. Test **Upgrade an existing installation** only with a compatible older installation. **Migrate an existing portal (PostgreSQL 17)** requires a separate, stopped native PostgreSQL 17 test portal. Mark both as skipped if those fixtures are unavailable. See [installer maintenance](maintenance.md#installer-managed-windows-portal).
 
@@ -118,6 +120,7 @@ Empty database and separate program/data folders —
 Customer, support, private note and unrelated customer checks —
 Default logo, group override and removal if available —
 Offline use and automatic start after sign-in —
+Optional fixed LAN address and boot before sign-in —
 Backup, restore and attachment (counts before and after) —
 Repair / uninstall with data kept / reconnect —
 Upgrade / import if applicable —

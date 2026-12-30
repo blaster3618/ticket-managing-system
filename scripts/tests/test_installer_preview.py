@@ -1,4 +1,4 @@
-"""Build-only outputs have exactly four files and cannot approve themselves."""
+"""Build-only outputs have exactly three files and cannot approve themselves."""
 
 import json
 import os
@@ -47,16 +47,14 @@ class InstallerPreview(unittest.TestCase):
     def test_only_expected_files_and_metadata_are_exported(self):
         self.exe.with_suffix('.log').write_bytes(b'private fixture')
         export(self.root, self.commit)
-        uninstall = 'TicketSupportUninstall-0.3.3-preview-x64.exe'
         self.assertEqual(
             {file.name for file in self.output.iterdir()},
-            {self.exe.name, uninstall, 'SHA256SUMS.txt', 'build-manifest.json'},
+            {self.exe.name, 'SHA256SUMS.txt', 'build-manifest.json'},
         )
         checksum = (self.output / 'SHA256SUMS.txt').read_text(encoding='ascii')
-        self.assertEqual(checksum, f'{digest(self.exe)}  {self.exe.name}\n{digest(self.exe)}  {uninstall}\n')
+        self.assertEqual(checksum, f'{digest(self.exe)}  {self.exe.name}\n')
         manifest = json.loads((self.output / 'build-manifest.json').read_bytes())
-        self.assertEqual(manifest['uninstaller'], uninstall)
-        self.assertEqual(digest(self.output / uninstall), manifest['sha256'])
+        self.assertNotIn('uninstaller', manifest)
         self.assertEqual(manifest['repository'], 'example/fork')
         self.assertEqual(manifest['build_commit'], self.commit)
         self.assertEqual(manifest['sha256'], digest(self.output / self.exe.name))
@@ -87,4 +85,4 @@ class InstallerPreview(unittest.TestCase):
         lines = (base / 'deploy/windows/installer/src/setup.iss').read_text(encoding='utf8').splitlines()
         self.assertIn('AppVersion=' + version, lines)
         self.assertIn('OutputBaseFilename=TicketSupportSetup-' + version + '-x64', lines)
-        self.assertIn(f'ticketsupportuninstall-{version}-x64.exe', '\n'.join(lines).lower())
+        self.assertNotIn('ticketsupportuninstall-', '\n'.join(lines).lower())

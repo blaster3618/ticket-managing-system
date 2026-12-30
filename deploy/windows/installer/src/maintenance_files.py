@@ -21,7 +21,8 @@ OLD = {'ccd69450c0226c069710d7b517107f7dfa4968e2af793d98bfb9010b3d9cffef': '0.3.
        '537ce40c73103f36eb3ada1d378d7c19c8a5ee8b200828a1704052410296cd73': '0.3.2-preview',
        'f162bce2381281f4d11c13ecb9e82170912fc503dbfc7c7263272d22b3afd8cc': '0.3.3-preview',
        '2d776f65dce0cff9c72abb1b17fab2a704a90c7b244ce0d268a11bd79cb078fe': '0.5.0-preview',
-       PREVIEW_060: '0.6.0-preview'}
+       PREVIEW_060: '0.6.0-preview',
+       '46be3439ea11c3cfa7f735552e7925ea358c4369c8c61d23a615c9cc8ff87fe7': '0.7.0-preview'}
 
 
 def require(test, code=41):
@@ -168,7 +169,7 @@ def prune_rollbacks(app, previous, current, state):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('phase', choices=('verify','finish','clear'))
-    parser.add_argument('action', choices=('upgrade','repair','uninstall','reconnect'))
+    parser.add_argument('action', choices=('upgrade','repair','uninstall','reconnect','modify'))
     parser.add_argument('application', type=Path)
     parser.add_argument('state', type=Path)
     parser.add_argument('manifest')
@@ -184,7 +185,7 @@ def main():
     previous = app.with_name(app.name + ' - Previous')
     replaced = app.with_name(app.name + ' - Replaced')
     require(re.fullmatch('[a-f0-9]{64}', args.manifest))
-    this = {args.manifest: '0.7.0-preview'}
+    this = {args.manifest: '0.7.1-preview'}
     approved = {**OLD, **this}
     if args.phase == 'clear':
         require(ROOT == stage)
@@ -202,8 +203,8 @@ def main():
             require(not os.path.lexists(app) and not os.path.lexists(previous), 45)
             check_reconnection(app, state)
         else:
-            allowed = OLD if args.action == 'upgrade' else this if args.action == 'repair' else approved
-            verify(app, inventory(app, allowed, state), args.action == 'upgrade')
+            allowed = OLD if args.action == 'upgrade' else this if args.action in ('repair','modify') else approved
+            verify(app, inventory(app, allowed, state), args.action in ('upgrade','modify'))
         require(not os.path.lexists(replaced), 45)
         if os.path.lexists(previous):
             verify(previous, inventory(previous, OLD, state), False)

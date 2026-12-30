@@ -66,7 +66,7 @@ class InstallerMaintenanceTests(unittest.TestCase):
             path.write_bytes(contents)
         self.previous_pin = 'f162bce2381281f4d11c13ecb9e82170912fc503dbfc7c7263272d22b3afd8cc'
         self.old = slot(self.app, '0.3.3-preview')
-        self.new = slot(self.stage, '0.7.0-preview')
+        self.new = slot(self.stage, '0.7.1-preview')
         (self.app / MARKER).parent.mkdir()
         (self.app / MARKER).write_text(str(self.state), encoding='utf-8')
 
@@ -96,7 +96,7 @@ class InstallerMaintenanceTests(unittest.TestCase):
         self.verify(0)
         self.move(self.app, self.previous)
         self.move(self.stage, self.app)
-        self.assertEqual(slot(self.stage, '0.7.0-preview'), self.new)
+        self.assertEqual(slot(self.stage, '0.7.1-preview'), self.new)
 
     def saved_rollback(self, stamp):
         folder = self.previous.with_name(self.previous.name + ' - Saved ' + stamp)
@@ -173,7 +173,7 @@ class InstallerMaintenanceTests(unittest.TestCase):
         self.assertFalse(recent.exists() or earlier.exists())
         for folder in (self.previous, manual):
             self.assertEqual((folder / 'Application/manage.py').read_bytes(), b'0.3.3-preview')
-        self.assertEqual((self.app / 'Application/manage.py').read_bytes(), b'0.7.0-preview')
+        self.assertEqual((self.app / 'Application/manage.py').read_bytes(), b'0.7.1-preview')
 
     def test_upgrade_defers_changed_unknown_and_linked_rollbacks(self):
         changed = self.saved_rollback('20261230-150000')
@@ -253,6 +253,16 @@ class InstallerMaintenanceTests(unittest.TestCase):
     def test_repair_requires_the_current_version(self):
         self.verify(42, 'repair')
 
+    def test_modify_requires_intact_current_files_and_keeps_the_rollback(self):
+        self.verify(42, 'modify')
+        self.activate_current()
+        code = self.app / 'Application/manage.py'
+        code.write_bytes(b'changed')
+        self.verify(44, 'modify')
+        code.write_bytes(b'0.7.1-preview')
+        self.verify(0, 'modify')
+        self.assertEqual((self.previous / 'Application/manage.py').read_bytes(), b'0.3.3-preview')
+
     def test_repair_saves_modified_files_and_keeps_rollback(self):
         self.activate_current()
         code = 'Application/manage.py'
@@ -263,7 +273,7 @@ class InstallerMaintenanceTests(unittest.TestCase):
         self.verify(46, 'repair', 'finish')
         (saved,) = self.app.parent.glob(PRODUCT + ' - Replaced - Saved *')
         self.assertEqual((saved / code).read_bytes(), b'changed')
-        self.assertEqual((self.app / code).read_bytes(), b'0.7.0-preview')
+        self.assertEqual((self.app / code).read_bytes(), b'0.7.1-preview')
         self.assertEqual((self.previous / code).read_bytes(), b'0.3.3-preview')
 
     def test_uninstall_retains_unknown_files_from_both_versions(self):

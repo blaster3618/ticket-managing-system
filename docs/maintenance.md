@@ -75,6 +75,7 @@ If a log cannot be written or rotated, the supervisor keeps reading worker outpu
 
 | Host | Trusted LAN access | Other port |
 | --- | --- | --- |
+| Windows Setup 0.7.1 preview | **Modify installation → Change startup and network access**. Choose a [reserved private address](../README.md#use-a-fixed-ip-on-a-trusted-lan). | Setup saves the port chosen during installation. |
 | Native Windows | `launchers\start-local.bat` enables the LAN. Run `.\launchers\start-local.ps1` for host-only access. | `powershell -File .\launchers\start-local.ps1 -Lan -Port 18080` |
 | Native macOS or Linux | Replace the example with the host address in `PORTAL_LAN_HOST=192.168.1.20 sh ./launchers/start-local.sh`. | The launcher uses port 8080. |
 | Docker on Windows | Run `.\launchers\start-portable.bat -Lan` with the Linux engine running. | Set `$env:PORTAL_PORT = '18080'` in PowerShell before running the launcher. |
@@ -82,7 +83,7 @@ If a log cannot be written or rotated, the supervisor keeps reading worker outpu
 
 Docker publishes the web port to this computer only by default. To switch modes, run `docker compose down` in the same project folder, keep the volumes and restart with or without the LAN option. Existing Docker LAN users must include the option after updating. Reopening an already running portal leaves its network settings unchanged.
 
-LAN mode listens on all IPv4 interfaces. Restrict the web port to the trusted network with the host firewall. Use the printed address on other devices. Repeat any port override after a restart. Keep PostgreSQL private. For internet access, set up [production HTTPS](production.md) separately and review the address used by email links. The [Windows installer preview](windows-preview.md) stays local.
+The native and Docker LAN options listen on all IPv4 interfaces. Use the printed address on other devices and repeat any port override after a restart. The [Windows installer preview](windows-preview.md) defaults to loopback and can also listen on one selected private IPv4 address. Restrict the web port to the trusted subnet with the host firewall. Keep PostgreSQL private. For internet access, set up [production HTTPS](production.md) separately and review the address used by email links.
 
 The supervisor prevents duplicate launches for the same database and mode. It restarts failed workers after delays of 5–60 seconds and stops its child processes on exit. Email, deadline processing and scheduled backups stop when the runtime stops. The launchers do not register an operating-system service.
 
@@ -371,21 +372,21 @@ Only the configured public repository and its release assets are requested. The 
 
 The [Windows setup preview](windows-preview.md) is for a disposable test PC with synthetic data only. Use its [maintenance checklist](windows-preview.md#6-test-repair-removal-and-reconnection) to test repair, uninstall and reconnection.
 
-Setup recommends an operation based on what it finds. Verify the selected portal and data path before proceeding. Startup at Windows sign-in is unchecked for a new installation.
+Setup recommends an operation based on what it finds. Verify the selected portal and data path before proceeding. New installations start manually on this computer. **Modify installation > Change startup and network access** lets you choose [manual, sign-in or boot startup](../README.md#choose-when-windows-starts-the-portal) independently of [trusted LAN access](../README.md#use-a-fixed-ip-on-a-trusted-lan). Use the matching Setup version and the original Windows account. Settings changes verify the installed files and save an encrypted backup without replacing the application or its rollback copy. Upgrade and repair preserve startup and LAN choices. Reinstallation and migration start with manual, local access.
 
 | What Setup detects | Recommended operation |
 | --- | --- |
-| No portal or retained data | Install a new portal |
+| No portal or retained data | Install a portal > Install a new portal |
 | Supported manual portal in a recognized location | Migrate an existing portal (PostgreSQL 17) |
-| Older installer-managed version | Upgrade an existing installation |
-| Same installer-managed version | Repair the current installation |
-| Uninstalled portal with its data still in place | Reinstall using existing data |
+| Older installer-managed version | Modify installation > Upgrade an existing installation |
+| Same installer-managed version | Modify installation > Repair the current installation |
+| Uninstalled portal with its data still in place | Install a portal > Reinstall using existing data |
 
 For maintenance, save work and select **Stop portal and workers** on the portal location page. It checks process ownership, stops the selected portal and its workers, then requests a controlled PostgreSQL shutdown. Let any backup or restore finish first. If Setup cannot identify the processes, stop that installation manually and retry. Never delete the PostgreSQL PID file.
 
 After a successful upgrade, Setup retains the just-replaced installation in `- Previous`. It removes older timestamped rollback folders only after checking ownership, file hashes and the data path. Preserve any modified or unfamiliar folders that Setup flags for review. A rollback copy contains application files. Recovery also needs a verified database backup and its key.
 
-To remove the software, use **Uninstall Ticket Support System** in the Start menu, the verified `TicketSupportUninstall-<version>-x64.exe`, or **Uninstall and keep all data** in Setup. Keep the original Setup file available for the shortcut. If moved, locate the same verified build when prompted. The database, attachments, configuration, recovery keys and backups stay in place.
+To remove the software, use **Uninstall Ticket Support System** in the Start menu or **Modify installation > Uninstall and keep all data** in Setup. Setup removes its own boot task and shortcuts. Remove any firewall rule you added for this portal. Keep the original Setup file available for the shortcut. If moved, locate the same verified build when prompted. The database, attachments, configuration, recovery keys and backups stay in place.
 
 #### Import a native portal
 

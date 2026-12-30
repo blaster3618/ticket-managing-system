@@ -206,14 +206,14 @@ If verification fails, keep writes stopped. Restore the matching pre-upgrade bac
 
 ## Windows installer preview
 
-The [installer](../deploy/windows/installer/) targets Windows x64 and PostgreSQL 17. Version `0.7.0-preview` recognizes the reviewed `0.3.0`–`0.3.3`, `0.5.0` and `0.6.0` manifests. The 0.6.0 sidebar hotfix is accepted only for the pinned file and exact reviewed bytes. Use the [clean PC checklist](windows-preview.md) to test real elevation, system-wide permissions, shortcuts and reboot behaviour on a disposable Windows machine. The preview has no release approval.
+The [installer](../deploy/windows/installer/) targets Windows x64 and PostgreSQL 17. Version `0.7.1-preview` recognizes the reviewed `0.3.0`–`0.3.3`, `0.5.0`, `0.6.0` and `0.7.0` manifests. The 0.6.0 sidebar hotfix is accepted only for the pinned file and exact reviewed bytes. Use the [clean PC checklist](windows-preview.md) to test real elevation, system-wide permissions, shortcuts and reboot behaviour on a disposable Windows machine. The preview has no release approval.
 
 ### Automatic preview builds
 
 After both test jobs pass, pushes to `master` and branches under `ticket-portal/installer-preview/` build an unsigned preview. Pull requests run the tests only.
 
 1. Open **Actions → Portal checks**, select the matching run and find **Artifacts**. Downloads remain available for seven days.
-2. Extract the setup and uninstall executables, `SHA256SUMS.txt` and `build-manifest.json`. The manifest identifies the repository, workflow run, build commit and reviewed application commit.
+2. Extract the single Setup executable, `SHA256SUMS.txt` and `build-manifest.json`. The manifest identifies the repository, workflow run, build commit and reviewed application commit.
 3. Compare the EXE hash with the checksum before moving it to the test PC. Keep the installer hash and payload manifest hash with each result. Different builds can share a preview version.
 
 The workflow starts the unpacked application with disposable PostgreSQL data and tests backup and restore. It checks synthetic upgrade inputs, audits staged files, compiles Setup and scans the result. It never runs Setup, signs code, creates tags or publishes releases. Production use requires separate qualification and approval.
@@ -222,9 +222,9 @@ The workflow starts the unpacked application with disposable PostgreSQL data and
 
 Use a fresh Windows clone with a short path and full Git history. Put Git, PowerShell and Python **3.11 x64** on `PATH` for the build. The build downloads pinned dependencies and rejects uncommitted changes, untracked files and previous build directories. Use a new clone if generated output already exists.
 
-From the repository root, run [`./deploy/windows/installer/build-preview.ps1`](../deploy/windows/installer/build-preview.ps1). The four files appear under `deploy/windows/installer/work/preview/`. Keep all generated files out of Git.
+From the repository root, run [`./deploy/windows/installer/build-preview.ps1`](../deploy/windows/installer/build-preview.ps1). The three files appear under `deploy/windows/installer/work/preview/`. Keep all generated files out of Git.
 
-Application inputs come from Git at `bad9c50`. If packaged code changes, the build stops to prevent a stale preview. Review the new input tree and update the bundle, staging, installer and independent privacy pins together. The root [VERSION](../VERSION) must match the Inno preview version and filename. Never copy an unapproved CI digest into a release pin.
+Application inputs come from Git at `2dec4d6`. If packaged code changes, the build stops to prevent a stale preview. Review the new input tree and update the bundle, staging, installer and independent privacy pins together. The root [VERSION](../VERSION) must match the Inno preview version and filename. Never copy an unapproved CI digest into a release pin.
 
 ### Installer qualification
 
@@ -235,7 +235,7 @@ Use only synthetic data and disposable keys. Keep the original installation offl
 | [Clean installation](windows-preview.md) | Complete setup without public access or an update source. Claim the first administrator once. Follow the [handover rehearsal](maintenance.md#rehearse-and-switch) and restore a backup to an unused destination. |
 | Native import | Import a stopped portal on another port. Compare source files, table contents, sequences, attachments and recovery history. Check that mail stays paused, generated local links use the new port and custom addresses survive. |
 | Failed upgrade | Exercise switch and startup failures separately in trial mode. Check the original application, data, shortcuts and sign-in after each rollback. |
-| Successful maintenance | Upgrade, repair a damaged file and missing shortcut, uninstall and reconnect. Verify the new encrypted backup after each operation. |
+| Successful maintenance | Upgrade, change startup and LAN, repair a damaged file and missing shortcut, uninstall and reconnect. Verify the new encrypted backup after each operation. |
 
 #### Run an isolated trial
 
@@ -243,7 +243,7 @@ Use only synthetic data and disposable keys. Keep the original installation offl
 2. Run one copy at a time with `/CURRENTUSER /TRIAL=1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` and `/PORT=<unused loopback port>`.
 3. Before claiming the first administrator, run [`src/exercise.py`](../deploy/windows/installer/src/exercise.py) with the absolute trial path. The [earlier trial scripts](https://github.com/blaster3618/ticket-managing-system/blob/07c57d94076efb0aa71a225b769e5b5aaa887930/docs/developer.md#manual-build-and-installer-qualification) depend on the 0.3.3 binary and manifest.
 4. Stop the portal, workers and database before maintenance. For a disposable upgrade trial, add `/MAINTAIN=upgrade /PORTAL=standard`. Add `/TESTROLLBACK=1` to simulate a switch failure or `/TESTSTARTUPFAIL=1` to simulate a startup failure. Verify the original installation after each failure.
-5. Test a successful upgrade last because success ends automatic rollback protection. Uninstall retains data and recovery keys. Choose **Reinstall using existing data** under the original Windows account and select the original installation type.
+5. After a successful upgrade, use `/MAINTAIN=modify /PORTAL=standard` to test settings-only verification and backup. Non-admin trials never change boot tasks, machine settings or LAN bindings. Use the [optional LAN and boot test](windows-preview.md#optional-lan-and-boot-test) for those checks. Uninstall retains data and recovery keys. Choose **Reinstall using existing data** under the original Windows account and select the original installation type.
 
 ### Stable release contract
 

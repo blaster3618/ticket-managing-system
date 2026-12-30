@@ -10,11 +10,12 @@ from vendor_review import credential_view, host_view
 
 WORK = ROOT / 'work'
 DEST = WORK / 'payload'
-BASE_SHA = 'f37a7f9f40a9fdeac238c22e87bb383380d0b0838d09209e63ba4d4568c8a4ae'
-SOURCE = '59c6651a55d7785d3cb7b58b330198276dd55413'
+BASE_SHA = 'aa7b077d8870ab0f41755a06e603376418eee0c2b400b4fd65c7f65e44a36fec'
+SOURCE = '2dec4d6bf08c0c2540b3cfd4b41d41d7f89e5a0b'
 KEY_SHA = '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c'
 LICENSE_SHA = '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b'
 EXTRA = {
+    'Launchers/installed-access.ps1': 'src/installed-access.ps1',
     'Launchers/maintenance_check.py': 'src/maintenance_check.py',
     'Launchers/maintenance_files.py': 'src/maintenance_files.py',
     'Launchers/maintenance_links.ps1': 'src/maintenance_links.ps1',
@@ -87,6 +88,35 @@ def application(name, data):
         text = data.decode('utf-8-sig')
         anchor = '$installRoot = Split-Path -Parent $PSScriptRoot'
         need(text.count(anchor) == 1, 'Unexpected launcher source')
+        port = "$configurationRoot = Join-Path $nativeState 'Configuration'"
+        hosts = "$env:DJANGO_ALLOWED_HOSTS = 'localhost,127.0.0.1'"
+        option = "if ($Lan) { $supervisorArgs += '--lan' }"
+        need(all(text.count(part) == 1 for part in (port, hosts, option)), 'Unexpected LAN launcher')
+        text = text.replace(
+            port,
+            port
+            + """
+if (!$PSBoundParameters.ContainsKey('Port')) {
+    $Port = [int][IO.File]::ReadAllText((Join-Path $configurationRoot 'web-port.txt'))
+    if ($Port -lt 1024 -or $Port -gt 65535) { throw 'Invalid installed web port.' }
+}""",
+        )
+        text = text.replace(
+            hosts,
+            hosts
+            + r"""
+    $address = $null
+    if (!$MailWorker -and !$CheckOnly) {
+        . (Join-Path $portalRoot 'scripts/lan-addresses.ps1')
+        . (Join-Path $PSScriptRoot 'installed-access.ps1')
+        $address = Get-InstalledLanAddress $installRoot
+        if ($address) {
+            $env:DJANGO_ALLOWED_HOSTS += ",$address"
+            $env:PORTAL_BASE_URL = "http://${address}:$Port"
+        }
+    }""",
+        )
+        text = text.replace(option, "if ($address) { $supervisorArgs += @('--lan', $address) }")
         return text.replace(
             anchor,
             """$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -94,7 +124,8 @@ if (([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole("""
             """[Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Run the portal from an ordinary Windows account.'
 }
-if ($Lan) { throw 'This preview accepts connections from this computer only.' }
+if ($Lan) { throw 'Select a trusted LAN address in Setup under Modify installation.' }
+$env:PSModulePath = "$PSHOME\\Modules"
 # Load settings only from this installation, even when started by an existing development shell.
 foreach ($item in (Get-ChildItem Env:)) {
     if ($item.Name -match '^(PORTAL_|MAIL_|EMAIL_|SMTP_|DJANGO_|PG[A-Z]|PYTHON|"""
@@ -176,8 +207,8 @@ def stage(zfile):
             need(sha(data) == LICENSE_SHA, 'Unexpected license file')
         add(name, data)
     meta.update(
-        stage='7 - Settings and maintenance',
-        version='0.7.0-preview',
+        stage='7 - Windows setup and access',
+        version='0.7.1-preview',
         input_archive_sha256=BASE_SHA,
         file_sha256=dict(sorted(expected.items())),
     )

@@ -11,36 +11,38 @@ from vendor_review import SSH_PARSER, credential_view, host_view
 
 W = HERE / 'work'
 PAYLOAD = W / 'payload'
-Z = HERE / 'bundle/dist/TicketSupport-Phase3A-59c6651-win-x64.zip'
-EXE = W / 'compiled/TicketSupportSetup-0.7.0-preview-x64.exe'
+Z = HERE / 'bundle/dist/TicketSupport-Phase3A-2dec4d6-win-x64.zip'
+EXE = W / 'compiled/TicketSupportSetup-0.7.1-preview-x64.exe'
 REPORT = HERE / 'work/privacy.json'
-ZIP_SHA = 'f37a7f9f40a9fdeac238c22e87bb383380d0b0838d09209e63ba4d4568c8a4ae'
+ZIP_SHA = 'aa7b077d8870ab0f41755a06e603376418eee0c2b400b4fd65c7f65e44a36fec'
 EXE_SHA = None  # No separately approved executable for this preview.
 ISCC_SHA = '0a8757031b33777e4c9cbffee40f11a5062b36d25cbe144c1db73b6102b80ad7'
-MANIFEST_SHA = '46be3439ea11c3cfa7f735552e7925ea358c4369c8c61d23a615c9cc8ff87fe7'
-COMMIT = '59c6651a55d7785d3cb7b58b330198276dd55413'
+MANIFEST_SHA = '96fec93f5d7d9f93a460f75c7f398576b5747259c4f027e226d4a167a18cbba2'
+COMMIT = '2dec4d6bf08c0c2540b3cfd4b41d41d7f89e5a0b'
 # Reviewed edits to the ZIP: remove the used first-admin code and isolate launcher settings.
 CHANGES = {
     'Application/accounts/first_admin.py': 'f49ebafff14d20fe5246fe800cc5a8444cf44f5852831fe471bc7b6c6c301aa2',
-    'Launchers/start-local.ps1': '15739b3cca855225b07a15120dc348848a1943656cdaaedcb5ad45797ddb5015',
+    'Launchers/start-local.ps1': '9705b5d01c7118cf1070d0ae6c02bc38f9a55f337b32c77ed632b1df00a28d83',
 }
 ADDITIONS = {
-    'Launchers/uninstall.ps1': 'd8134fda52d0924040d7a72f4c9289be759b5ad94f13044069445a18dd6dd3ca',
+    'Launchers/installed-access.ps1': '94c6b49979cb08980a5439a56d2a295763f70a83a196716feed8e4ddb3008ea8',
+    'Launchers/uninstall.ps1': 'd8f15e405d915ae2760584111fa8246cc73f95d25833fba3345e9f573c526e25',
     'Launchers/configure.ps1': 'd00a24f9ef2ce54c5c74b5000bd68ff88f977e9952852203a0e15dd167c878d5',
     'Launchers/import_database.py': '4c2e57475d3ff4f71a89e1aefd9fb9dc4134ef06c502bb3246965928f4011648',
     'Launchers/import_portal.py': '253ce9c30d204ba3de8bd8e19647fb3c0fb2d7712160048faadcf0977e5b273e',
-    'Launchers/maintenance_check.py': '3c341c6a00c6afd180f3441ad0918a8409f1e8ce50b8baf03d629c53d8f79fa1',
-    'Launchers/maintenance_files.py': '0ba850b87e0154f0791ff3f5d299166aa3c10ab55e01a37c7504d83f6dfa10c9',
-    'Launchers/maintenance_links.ps1': 'ead819d832ba8f40d9217a552e859b60d0fbe8eecfa74a3c3d92f231f58bec5f',
-    'Launchers/open.ps1': '2ceec064bed3a3b966d1ad3f721ebcd3dbb91269dfb58d57de834576a2d1070a',
+    'Launchers/maintenance_check.py': '4bb0735cc0afb69a041b5e4fff7df3fceb02d73e1d618a74cc8b3302197b929f',
+    'Launchers/maintenance_files.py': '4e630e54c407193fc8f26bb7a3d6913b2467147515043c317259dea88737914c',
+    'Launchers/maintenance_links.ps1': '11cf9deb2a54b10a49852bf50204cdd0482db1fe1fa171b636325d2d848ba50a',
+    'Launchers/open.ps1': '59d44fde2c2bfa8eefb7921550212e3d6545bbc95198c8f8d1a0b8782a99eb1c',
     'Launchers/provision.py': '28ca6ab71beebcfb42aa9ee93e5896f8110f5ed84675e9226de408b7bf9e6e28',
     'Runtime/Tools/age/keygen-licenses.txt': '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b',
     'Runtime/Tools/age/portal-keygen.exe': '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c',
 }
 INNO = {
-    'stop-portal.ps1': 'cf625b37d26f397dc2923475174c33f0edb2b380fdda227e09d61837c020a353',
-    'setup.iss': '2a674143cee9b9b46ba337313574aed54be5833b0965568b1bdd9a9b89d9010c',
-    'maintenance.iss': '35dcc6a74be32523149934a2805ffc7d41a768e25e38ac3596bfae1b340d59bf',
+    'boot-task.ps1': '90814794fa13e78a2369d456eefbf678bf4048ce09d8f44b755110e2dd778942',
+    'stop-portal.ps1': '094059bab181a8757a16e6704d0fea0a5b8ef4998107b456d22035a82cf1ef82',
+    'setup.iss': '45b2e15db9fa1a77c987c7b85f4e026206d357c9f07b949131155f5d7b3b98ab',
+    'maintenance.iss': '8a142ad86f31bf02408849c817dfc38ff632a497a0e887596f014097b236fa07',
 }
 BLOCK_PATH = re.compile(r'''(?ix)(?:^|/)(?:\.git|\.ssh|\.aws|\.local|\.portable|\.venv|__pycache__|\.env[^/]*|
     backups?|pgdata|database|attachments|private-attachments|configuration|recovery|logs|fixtures?|tests?|docker|
@@ -403,6 +405,8 @@ def audit(published=False, *, ci=None):
         == [
             r'Source: "..\work\payload\Launchers\maintenance_links.ps1"; Flags: dontcopy',
             'Source: "stop-portal.ps1"; Flags: dontcopy',
+            'Source: "boot-task.ps1"; Flags: dontcopy',
+            r'Source: "..\work\payload\Application\scripts\lan-addresses.ps1"; Flags: dontcopy',
         ]
     )
     require([entry.strip() for entry in includes] == [r'#include "..\work\files.iss"', r'#include "maintenance.iss"'])
@@ -427,8 +431,8 @@ def audit(published=False, *, ci=None):
         require(sha(read(original_file)) == pin)
     reconstructed = {**original, **CHANGES, **ADDITIONS}
     base.update(
-        stage='7 - Settings and maintenance',
-        version='0.7.0-preview',
+        stage='7 - Windows setup and access',
+        version='0.7.1-preview',
         input_archive_sha256=ZIP_SHA,
         file_sha256=reconstructed,
     )
@@ -436,7 +440,7 @@ def audit(published=False, *, ci=None):
     require(sha(manifest) == MANIFEST_SHA and read(PAYLOAD / 'Manifest.json') == manifest)
     expected = {**reconstructed, 'Manifest.json': MANIFEST_SHA}
     require(
-        len(expected) == 7792 == len({name.casefold() for name in expected})
+        len(expected) == 7793 == len({name.casefold() for name in expected})
         and parse(read(W / 'approved.json')) == expected
     )
     entries = read(W / 'files.iss').decode('utf-8-sig').splitlines()
@@ -467,7 +471,7 @@ def audit(published=False, *, ci=None):
             check('pinned Django password validator list', gzip.decompress(data), False)
         count += len(data)
     stage = 'findings'
-    require(sections == {'Application': 200, 'Launchers': 11, 'Runtime': 7580, 'Manifest.json': 1})
+    require(sections == {'Application': 200, 'Launchers': 12, 'Runtime': 7580, 'Manifest.json': 1})
     require(reviewed == {reason: len(matches) for reason, matches in REVIEWED.items()})
     result = dict(
         result='PASS' if not hits else 'REVIEW',

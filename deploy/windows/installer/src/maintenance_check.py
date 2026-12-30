@@ -73,7 +73,7 @@ def last_backup(state):
     for archive in native.files(state / 'Backups'):
         relative = archive.relative_to(state / 'Backups').as_posix()
         maintenance = re.fullmatch(
-            r'maintenance/(?:upgrade|repair|uninstall|reconnect)-(\d{8}T\d{6}Z)-[0-9a-f]{16}\.age', relative)
+            r'maintenance/(?:upgrade|repair|uninstall|reconnect|modify)-(\d{8}T\d{6}Z)-[0-9a-f]{16}\.age', relative)
         weekly = re.fullmatch(r'weekly/[0-9a-f]{16}/weekly-(\d{4}-\d\d-\d\d_\d{12}Z)\.age', relative)
         if not (maintenance or weekly):
             continue
@@ -250,7 +250,7 @@ def main():
     global failure
     parser = argparse.ArgumentParser()
     parser.add_argument('--state', type=Path, required=True)
-    parser.add_argument('--action', choices=('upgrade', 'repair', 'uninstall', 'reconnect'), required=True)
+    parser.add_argument('--action', choices=('upgrade', 'repair', 'uninstall', 'reconnect', 'modify'), required=True)
     parser.add_argument('--startup', action='store_true')
     parser.add_argument('--confirm-data', action='store_true')
     parser.add_argument('--test-startup-failure', action='store_true')

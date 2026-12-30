@@ -66,6 +66,7 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 var Scenario: String;
+    Choice: Integer;
 begin
   Scenario := ExpandConstant('{param:SCENARIO|none}');
   if CurPageID = wpWelcome then begin
@@ -74,8 +75,34 @@ begin
     Observe('default-target=' + IntToStr(TargetPage.SelectedValueIndex));
   end else if CurPageID = ModePage.ID then begin
     Observe('mode');
-    ModePage.SelectedValueIndex := StrToIntDef(ExpandConstant('{param:MODE|0}'),0);
+    Choice := StrToIntDef(ExpandConstant('{param:MODE|0}'),0);
+    if ModePage.CheckListBox.Items.Count <> 3 then Abort;
+    case Choice of
+      0,5: begin
+        ModePage.SelectedValueIndex := 0;
+        if Choice = 5 then InstallPage.SelectedValueIndex := 1 else InstallPage.SelectedValueIndex := 0;
+      end;
+      1: ModePage.SelectedValueIndex := 1;
+    else begin
+      ModePage.SelectedValueIndex := 2;
+      if Choice = 6 then ModifyPage.SelectedValueIndex := 0 else ModifyPage.SelectedValueIndex := Choice - 1;
+    end;
+    end;
     Observe('selected=' + Operation);
+  end else if CurPageID = InstallPage.ID then begin
+    Observe('install');
+  end else if CurPageID = ModifyPage.ID then begin
+    Observe('modify-options');
+  end else if CurPageID = StartupPage.ID then begin
+    Observe('startup=' + IntToStr(StartupPage.SelectedValueIndex));
+    if Scenario = 'modify' then StartupPage.SelectedValueIndex := 2;
+    if Scenario = 'signin' then StartupPage.SelectedValueIndex := 1;
+  end else if CurPageID = AccessPage.ID then begin
+    Observe('access=' + IntToStr(AccessPage.SelectedValueIndex));
+    if Scenario = 'modify' then AccessPage.SelectedValueIndex := 1;
+  end else if CurPageID = AddressPage.ID then begin
+    Observe('lan');
+    AddressPage.Values[0] := '192.168.1.50';
   end else if CurPageID = TargetPage.ID then begin
     Observe('target');
     TargetPage.SelectedValueIndex := StrToIntDef(ExpandConstant('{param:TARGET|0}'),0);
@@ -138,12 +165,12 @@ def compiler(folder):
         'Application slot contract differs',
     )
     need(
-        'AppVersion=' + version in setup and "5: Result := 'reconnect';" in setup,
+        'AppVersion=' + version in setup and "3: Result := 'uninstall';" in setup,
         'Unexpected setup version or operation',
     )
     expected = json.loads((ROOT / 'work/approved.json').read_bytes())['Manifest.json']
     need(digest(ROOT / 'work/payload/Manifest.json') == expected, 'Expected fixture manifest differs')
-    source = setup.split('function PrepareToInstall(')[0]
+    source = setup.split('function BootArguments(')[0]
     source = source[: source.index('[Files]')] + (
         '[Files]\nSource: "dummy.txt"; Flags: dontcopy\n#define ApprovedManifest "'
         + expected
@@ -160,7 +187,6 @@ def compiler(folder):
     source = re.sub(r'^OutputBaseFilename=.*$', 'OutputBaseFilename=' + Path(BIN).stem, source, flags=re.M)
     source = re.sub(r'^WelcomeLabel1=.*$', 'WelcomeLabel1=TEST ONLY - disabled installer', source, flags=re.M)
     source = source.replace('or not WizardSilent or', 'or WizardSilent or')
-    source = source.replace("ExpandConstant('{srcexe}')", "ExpandConstant('{param:SOURCEFILE|navigation.exe}')")
     # The real non-admin trial can only use its default folder. The payload-free navigation
     # test also exercises the interactive browse selection inside this same disposable root.
     guard = 'if Trial and (CompareText(Path, DefaultDataLocation) <> 0) then Exit;'
@@ -358,8 +384,8 @@ def run_private(exe, args):
         need(close(h), 'Private desktop did not close')
 
 
-def scenario(exe, mode, target=0, invalid=False, uninstall_launcher=False, relocated=False):
-    op = ('new', 'import', 'upgrade', 'repair', 'uninstall', 'reconnect')[mode]
+def scenario(exe, mode, target=0, invalid=False, shortcut=False, relocated=False, signin=False):
+    op = ('new', 'import', 'upgrade', 'repair', 'uninstall', 'reconnect', 'modify')[mode]
     root = WORK / ('TSS-Trial-' + secrets.token_hex(6))
     need(root.resolve() == root and root.parent == WORK, 'Redirected path')
     root.mkdir()
@@ -394,7 +420,7 @@ def scenario(exe, mode, target=0, invalid=False, uninstall_launcher=False, reloc
         (app / 'Application/.local').mkdir(parents=True)
         (data / 'Database').mkdir(parents=True)
         (app / 'Application/.local/state-dir.txt').write_text(str(data))
-        if mode == 3:
+        if mode in (3, 6):
             shutil.copyfile(ROOT / 'work/payload/Manifest.json', app / 'Manifest.json')
         else:
             (app / 'Manifest.json').write_text('{}')
@@ -408,10 +434,10 @@ def scenario(exe, mode, target=0, invalid=False, uninstall_launcher=False, reloc
         }
 
     before = snapshot()
-    case = 'relocated' if relocated else 'invalid' if invalid else op
+    case = 'relocated' if relocated else 'invalid' if invalid else 'signin' if signin else op
     args = ['/MODE=' + str(mode), '/TARGET=' + str(target), '/SCENARIO=' + case]
-    if uninstall_launcher:
-        args.append(f'/SOURCEFILE=TicketSupportUninstall-{version}-x64.exe')
+    if shortcut:
+        args.extend(['/MAINTAIN=uninstall', '/PORTAL=imported'])
     rc = run_private(root / exe.name, args)
     trace = (root / 'flow.txt').read_text('utf-8-sig').splitlines()
     info = trace[: trace.index('memo')] if 'memo' in trace else trace
@@ -428,46 +454,57 @@ def scenario(exe, mode, target=0, invalid=False, uninstall_launcher=False, reloc
     )
     need(rc == 2 and trace[-1] == 'cancel', 'Setup did not cancel safely')
     need(snapshot() == before, 'Synthetic source or destination was modified')
-    need('welcome' in info and ('mode' in info) != uninstall_launcher, 'Wrong mode page')
-    need(uninstall_launcher or 'selected=' + op in trace, 'Wrong selection')
+    need('welcome' in info and ('mode' in info) != shortcut, 'Wrong mode page')
+    need(shortcut or 'selected=' + op in trace, 'Wrong selection')
     need(
         ('target' in info) == (mode >= 2)
         and ('source' in info) == (mode == 1)
         and ('port' in info) == (mode <= 1)
-        and ('data' in info) == (mode == 5),
+        and ('data' in info) == (mode == 5)
+        and ('install' in info) == (mode in (0, 5))
+        and ('modify-options' in info) == (mode in (2, 3, 4, 6) and not shortcut),
         'Unexpected wizard routing',
     )
     kind = op + (' imported' if target else '') + (' rejected invalid web port' if invalid else '')
-    if uninstall_launcher:
-        kind += ' via uninstall executable'
+    if shortcut:
+        kind += ' via Start menu shortcut'
     if relocated:
         kind += ' using relocated data'
     if invalid:
         need('invalid port rejected' in trace and 'ready' not in trace, 'Invalid port advanced')
         return kind
     expected_default = (
-        'uninstall' if uninstall_launcher else ('new', 'import', 'upgrade', 'repair', 'upgrade', 'reconnect')[mode]
+        'uninstall' if shortcut else ('new', 'import', 'upgrade', 'repair', 'upgrade', 'reconnect', 'repair')[mode]
     )
     if mode == 5 and relocated:
         expected_default = 'new'  # No application or data remains at either managed default path.
     need('default-target=' + str(target) in trace, 'Unexpected preselected location')
     need('default=' + expected_default in trace, 'Unexpected preselected operation')
     need(
-        ('tasks' in trace) == (mode != 4) and (mode == 4 or 'available=' + str(4 if mode == 0 else 2) in trace),
+        ('tasks' in trace) == (mode not in (4, 6)) and (mode in (4, 6) or 'available=2' in trace),
         'Unexpected shortcut or startup options',
     )
     need('ready' in trace and 'active=' + str(app) in trace and 'launch=' + str(app) in trace, 'Incorrect launch path')
     need('directory=' + str(app) + (' - Maintenance' if mode >= 2 else '') in trace, 'Incorrect working directory')
     memo = '\n'.join(trace[trace.index('memo') + 1 : trace.index('endmemo')])
     need(str(app) in memo and str(data) in memo, 'Unexpected summary paths')
-    need(('Create a desktop shortcut' in memo) == (mode != 4), 'Incorrect shortcut summary')
-    need('Start the portal in the background' not in memo, 'Startup unexpectedly selected')
+    need(('Create a desktop shortcut' in memo) == (mode not in (4, 6)), 'Incorrect shortcut summary')
+    need(('startup=0' in info) == (mode in (0, 6)), 'Wrong startup defaults')
+    need(('access=0' in info) == (mode in (0, 6)) and ('lan' in info) == (mode == 6), 'Wrong LAN options')
+    if mode == 6:
+        need('before sign-in' in memo and '192.168.1.50' in memo, 'Missing boot or LAN setting')
+    if mode == 0:
+        expected = 'after Windows sign-in' if signin else 'Start manually'
+        need(expected in memo and 'This computer only' in memo, 'Unexpected new installation settings')
+        if signin:
+            kind += ' after sign-in'
     if mode >= 2:
         title = (
             'Upgrade an existing installation',
             'Repair the current installation',
             'Uninstall and keep all data',
             'Reinstall using existing data',
+            'Change startup and network access',
         )[mode - 2]
         need(
             title in memo and 'Backups\\maintenance' in memo and 'No database migrations' in memo,
@@ -495,10 +532,13 @@ def main():
         for mode, target in ((0, 0), (1, 0), (2, 0), (2, 1), (3, 0), (3, 1), (4, 0), (4, 1), (5, 0), (5, 1))
     ]
     passed.append(scenario(exe, 0, invalid=True))
-    passed.append(scenario(exe, 4, 1, uninstall_launcher=True))
+    passed.append(scenario(exe, 0, signin=True))
+    passed.append(scenario(exe, 6))
+    passed.append(scenario(exe, 6, 1))
+    passed.append(scenario(exe, 4, 1, shortcut=True))
     passed.append(scenario(exe, 5, relocated=True))
     passed.append(scenario(exe, 3, relocated=True))
-    need(len(set(passed)) == 14, 'Incomplete wizard coverage')
+    need(len(set(passed)) == 17, 'Incomplete wizard coverage')
     result = {
         'version': version,
         'manifest_sha256': digest(ROOT / 'work/payload/Manifest.json'),

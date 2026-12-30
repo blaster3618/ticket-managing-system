@@ -75,6 +75,7 @@ jobs:
           .\scripts\tests\test-check-iis.ps1
           .\scripts\tests\test-native-state.ps1
           .\scripts\tests\test-start-portable.ps1
+          .\scripts\tests\test-installer-startup.ps1
 
   installer-preview:
     name: Build unsigned Windows preview
@@ -110,7 +111,6 @@ jobs:
           name: TicketSupport-${{ steps.preview.outputs.version }}-build-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/ts4/deploy/windows/installer/work/preview/TicketSupportSetup-${{ steps.preview.outputs.version }}-x64.exe
-            ${{ runner.temp }}/ts4/deploy/windows/installer/work/preview/TicketSupportUninstall-${{ steps.preview.outputs.version }}-x64.exe
             ${{ runner.temp }}/ts4/deploy/windows/installer/work/preview/SHA256SUMS.txt
             ${{ runner.temp }}/ts4/deploy/windows/installer/work/preview/build-manifest.json
           if-no-files-found: error

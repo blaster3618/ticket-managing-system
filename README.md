@@ -1,6 +1,6 @@
 # Ticket Support System
 
-[Install](#set-up-a-new-portal) · [Test a case](#check-your-first-case) · [Public HTTPS](#open-the-portal-over-https) · [Start or stop](#start-or-stop-an-existing-installation) · [Back up or restore](#database-and-backups) · [Troubleshoot](docs/maintenance.md#troubleshooting)
+[Install](#set-up-a-new-portal) · [Test a case](#check-your-first-case) · [Fixed IP and LAN](#use-a-fixed-ip-on-a-trusted-lan) · [Optional public HTTPS](#open-the-portal-over-https) · [Start or stop](#start-or-stop-an-existing-installation) · [Back up or restore](#database-and-backups) · [Troubleshoot](docs/maintenance.md#troubleshooting)
 
 Customers submit cases, follow replies and confirm solutions. Support teams assign work, share private notes and track each case through to closure. Administrators manage access, email, policies and recovery.
 
@@ -53,9 +53,27 @@ Follow the [native installation guide](docs/native-install.md) to prepare Python
 
 ### Test the Windows setup preview
 
-Use the [clean Windows PC checklist](docs/windows-preview.md) to download and verify the unsigned installer, test setup and sign-in, and rehearse recovery with synthetic cases. The preview serves only the test computer. Keep it away from working portals and company data.
+Use the [clean Windows PC checklist](docs/windows-preview.md) to verify the unsigned installer and rehearse recovery on a disposable Windows x64 PC with fictional data. Keep the verified Setup file for future changes. Starting with `0.7.1-preview`, one executable handles all three paths.
 
-For an existing installation, open Setup and verify the suggested operation. See [Windows maintenance](docs/maintenance.md#installer-managed-windows-portal) for stopping the portal, upgrading, repairing, uninstalling and reconnecting retained data. Windows sign-in startup is optional and off by default.
+| Choose | When to use it |
+| --- | --- |
+| **Install a portal** | Start with an empty database or reconnect data retained after uninstall. Verify the folder, counts and last backup before reconnecting. |
+| **Migrate an existing portal (PostgreSQL 17)** | Copy a stopped, manually deployed portal. The original stays in place. The copy starts with mail and automatic startup paused. |
+| **Modify installation** | Change startup and network access, upgrade, repair, or uninstall and keep all data. Upgrade an older preview before changing its settings. |
+
+Verify the suggested action and the selected portal. For an existing portal, save work and use [Stop portal and workers](docs/maintenance.md#installer-managed-windows-portal) before continuing. New installations default to **Start manually** and **This computer only**. Open **Ticket Support System** from the Start menu and create the first administrator on the host.
+
+#### Choose when Windows starts the portal
+
+On a new installation select **Startup**. To change it later, reopen Setup and choose **Modify installation → Change startup and network access**. Choose the standard or imported portal. Network access is a separate choice.
+
+| Startup choice | What happens after a restart |
+| --- | --- |
+| **Start manually** | Open the Start menu shortcut when needed. |
+| **Start automatically after Windows sign-in** | The installing user's Startup shortcut launches the portal in the background when that account signs in. |
+| **Start automatically when Windows boots, before sign-in** | Task Scheduler starts the local database, portal and workers under the same account with limited privileges. No desktop session or automatic Windows login is required. |
+
+For boot startup, launch and approve Setup with the same Windows account. The [boot trigger](https://learn.microsoft.com/en-us/windows/win32/taskschd/boottrigger) uses [S4U](https://learn.microsoft.com/en-us/windows/win32/taskschd/principal-logontype) without storing a password. Keep data on local storage. EFS-encrypted files and authenticated network shares are unavailable to this task. Check that local policy permits batch logon. If the host sleeps or powers down, clients lose access.
 
 ## Check your first case
 
@@ -73,11 +91,25 @@ Use fictional data on [the local portal](http://127.0.0.1:8080/) or your configu
 
 ## Choose access later
 
-- **One computer.** Keep the local address. `127.0.0.1` always points to the device you are using. The Windows installer preview stays on that computer.
+- **One computer.** Keep the local address. `127.0.0.1` always points to the device you are using.
+- **Windows preview on a trusted LAN.** Follow the [fixed IP steps](#use-a-fixed-ip-on-a-trusted-lan) below. Public access is optional.
 - **Trusted network.** Start Docker or native mode with the [LAN option for your platform](docs/maintenance.md#network-access). Restrict the port to that network and try the printed host address from a second device.
 - **Internet.** Set up a production host below. Never forward the local HTTP or PostgreSQL port to the internet. Changing the portal address in email settings only changes links in messages.
 
+### Use a fixed IP on a trusted LAN
+
+The Windows preview uses HTTP. Use an isolated test network and fictional credentials. For sensitive data, use an HTTPS deployment even on the LAN. Setup leaves the PC's IP, firewall and router unchanged.
+
+1. **Choose a stable address.** On the host, run `ipconfig /all`. Find the connected Ethernet or Wi-Fi adapter, its IPv4 address, physical address and default gateway. In the router or DHCP server, [reserve the address](https://learn.microsoft.com/en-us/powershell/module/dhcpserver/add-dhcpserverv4reservation) for that adapter. For example, reserve `192.168.1.50` on `192.168.1.0/24`. Use values from your network. If using a manual IP instead, have the network administrator assign an unused address outside the DHCP pool with the correct prefix, gateway and DNS. Reconnect and verify with `ipconfig`.
+2. **Enable LAN in Setup.** Choose **Modify installation → Change startup and network access**, stop the selected portal, choose startup, then select **This computer and a trusted local network (LAN)**. Enter the host's reserved IPv4 address. The adapter must use a Private or Domain profile. Setup accepts private addresses in `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`. Keep the local address for administration.
+3. **Limit inbound traffic.** With administrator approval, open [Windows Firewall with Advanced Security](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure) using `wf.msc`. Under **Inbound Rules → New Rule → Custom**, select the installed `Runtime\Python\python.exe`, TCP and the portal's local port (default `8080`). Scope the local IP to the reserved address and remote IPs to the trusted subnet. Allow the connection only on the matching Private or Domain profile. Give the rule a recognizable name. Leave Public unchecked. Keep PostgreSQL private and leave router port forwarding off.
+4. **Test from two devices.** On the host, open `http://127.0.0.1:8080/`. From a second device on the trusted subnet, open `http://192.168.1.50:8080/` with your address and port. Check the sign-in page. If you selected boot startup, restart the host and repeat the second-device test **before anyone signs in**. Ethernet or Wi-Fi must be connected at boot.
+
+If the saved address is unavailable or the profile is untrusted, the launcher waits up to a minute and falls back to local access. Check the newest launcher log under `ProgramData\Ticket Support System\Logs`, correct the network and restart the portal. To turn off LAN, choose **This computer only** in Setup and remove the firewall rule you created.
+
 ### Open the portal over HTTPS
+
+**Optional for public access.** You can stop after the LAN test. To offer internet access, deploy the production configuration on a separate host. Point a DNS name such as `support.example.com` at the public proxy, install a trusted certificate with renewal, and allow HTTPS on TCP 443. Keep the application listener on loopback and PostgreSQL private. Never publish the Windows preview or forward its HTTP port.
 
 Publishing code on GitHub does not deploy a portal. The host operator needs a dedicated DNS name, a trusted certificate and a private database. Customers still need accounts to sign in. Review the [production checklist](docs/production.md) and [Django deployment checks](https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/) before switching traffic.
 
@@ -104,7 +136,7 @@ On Windows, **Open Ticket Support System.bat** reopens a running local portal. W
 | Native Windows | Double-click **Open Ticket Support System.bat** for this computer or `launchers\start-local.bat` for trusted LAN access | Ctrl+C in the launcher |
 | Native Windows with [automatic startup](docs/native-install.md#optional-windows-startup) | Sign in to the configured account and wait 30 seconds | [End the scheduled task](docs/maintenance.md#windows-sign-in-task) |
 | Native macOS or Linux | `sh ./launchers/start-local.sh` for this computer or [enable LAN access](docs/maintenance.md#network-access) | Ctrl+C in the launcher |
-| Windows preview on a test PC | **Ticket Support System** in the Start menu or optional sign-in startup | [Stop for maintenance](docs/windows-preview.md#stop-for-maintenance) |
+| Windows preview on a test PC | Start menu, after sign-in or [before sign-in](#choose-when-windows-starts-the-portal) | [Stop for maintenance](docs/windows-preview.md#stop-for-maintenance) |
 | [Windows production](docs/windows-production.md#daily-operation) | At boot before sign-in, or use `start-production.ps1` with the host configuration | `stop-production.ps1` with the same configuration. The stop persists across reboots. |
 | [Linux production](docs/linux-production.md#operation-and-recovery) | At boot or `sudo systemctl start ticket-portal` | `sudo systemctl stop ticket-portal` |
 

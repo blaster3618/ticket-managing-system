@@ -26,10 +26,10 @@ try {
     Invoke-BuildPython bundle/postgres.py
     Invoke-BuildPython bundle/package.py ../../..
     # This runs only the unpacked application against temporary synthetic data.
-    Invoke-BuildPython bundle/smoke.py f37a7f9f40a9fdeac238c22e87bb383380d0b0838d09209e63ba4d4568c8a4ae
+    Invoke-BuildPython bundle/smoke.py aa7b077d8870ab0f41755a06e603376418eee0c2b400b4fd65c7f65e44a36fec
     Invoke-BuildPython src/keybuild.py
     $compiler = & .\src\compiler.ps1
-    Invoke-BuildPython src/stage.py bundle/dist/TicketSupport-Phase3A-59c6651-win-x64.zip
+    Invoke-BuildPython src/stage.py bundle/dist/TicketSupport-Phase3A-2dec4d6-win-x64.zip
     Invoke-BuildPython src/privacy.py --ci-inputs
     & $compiler /Q .\src\setup.iss
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }

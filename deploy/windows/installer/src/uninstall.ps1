@@ -35,7 +35,7 @@ try {
     if (Start-VerifiedSetup $Matches[2] $expected $portal) { exit 0 }
     $picker = [Windows.Forms.OpenFileDialog]::new()
     try {
-        $picker.Title = 'Locate the original Ticket Support Setup or matching Uninstall download'
+        $picker.Title = 'Locate the original Ticket Support Setup'
         $picker.Filter = 'Windows installer (*.exe)|*.exe'
         if ($picker.ShowDialog() -ne 'OK') { exit 0 }
         if (Start-VerifiedSetup $picker.FileName $expected $portal) { exit 0 }
@@ -48,6 +48,6 @@ try {
     # Show a recovery step even if the original download or its reference is unavailable.
 }
 [void][Windows.Forms.MessageBox]::Show(
-    'Windows could not open the verified installer for this portal. Download the matching Ticket Support Uninstall executable and run it directly. No files were removed.',
+    'Windows could not open the verified installer for this portal. Run the matching Ticket Support Setup, then choose Modify installation and Uninstall and keep all data. No files were removed.',
     $title, 'OK', 'Warning')
 exit 1

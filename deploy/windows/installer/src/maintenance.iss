@@ -3,8 +3,7 @@ var Key, SetupFile, Reference: String;
 begin
   { Keep the verified source outside the immutable application and company data.
     A missing download never requires us to trust an arbitrary replacement. }
-  Key := 'Software\Ticket Support System\Maintenance\';
-  if ImportedTarget then Key := Key + 'Imported' else Key := Key + 'Standard';
+  Key := PreferencesKey;
   if Operation = 'uninstall' then begin
     if RegValueExists(HKLM64, Key, 'SetupSource') then
       if not RegDeleteValue(HKLM64, Key, 'SetupSource') then Log('Could not clear the saved Setup source.');
@@ -15,9 +14,9 @@ begin
     SetupFile := ExpandConstant('{srcexe}');
     Reference := LowerCase(GetSHA256OfFile(SetupFile)) + '|' + SetupFile;
     if not RegWriteStringValue(HKLM64, Key, 'SetupSource', Reference) then
-      Log('Could not save the Setup source. Use the downloadable uninstaller.');
+      Log('Could not save the Setup source. Run Setup and select Modify installation to uninstall.');
   except
-    Log('Setup source unavailable. Use the downloadable uninstaller.');
+    Log('Setup source unavailable. Run Setup and select Modify installation to uninstall.');
   end;
 end;
 
@@ -53,6 +52,7 @@ begin
         '\Launchers\maintenance_links.ps1" -Action ' + Operation + ' -InstallRoot "' + ActivePath + '"';
     if Trial then Args := Args + ' -Trial';
     if Apply then Args := Args + ' -Apply';
+    if (Operation = 'modify') and (StartupPage.SelectedValueIndex = 1) then Args := Args + ' -Startup';
     if WizardIsTaskSelected('desktop') then Args := Args + ' -Desktop';
   end;
   if ExecAsOriginalUser(P,Args,Base + '\Application',SW_HIDE,ewWaitUntilTerminated,Code) then
@@ -71,7 +71,9 @@ begin
     34: Result := 'The configuration or recovery keys could not be validated.';
     35,37: Result := 'The encrypted recovery backup could not be verified or saved. Check the data folder and keys.';
     36: Result := 'The database schema or login page is incompatible with this release. No database migrations were attempted.';
-    42: Result := 'This version does not match the selected operation. Upgrade supports reviewed previews 0.3.0 through 0.3.3, 0.5.0 and 0.6.0. Repair needs the matching 0.7.0 installer.';
+    58: Result := 'Startup or LAN settings could not be saved. Check Task Scheduler, account permissions and network settings before retrying.';
+    59: Result := 'The previous startup settings could not be restored. Check Task Scheduler and run Modify installation again.';
+    42: Result := 'This version does not match the selected operation. Upgrade supports reviewed previews 0.3.0 through 0.3.3, 0.5.0, 0.6.0 and 0.7.0. Repair and settings changes need the matching 0.7.1 installer.';
     43: Result := 'This installation points to another data folder. No data will be moved.';
     44: Result := 'Application files differ from the approved release. Check the installer or use a matching repair package.';
     45: Result := 'An unfinished operation needs recovery. Preserve all files before trying again.';
@@ -109,6 +111,16 @@ begin
   Log('Application folder move timed out. No existing destination was replaced.');
 end;
 
+function PublishSettings(Base: String): Integer;
+var Previous: String;
+begin
+  Previous := ReadPreferences;
+  if not SavePreferences(RequestedPreferences) then begin Result := 58; Exit; end;
+  Result := UserOperation(Base,False,True);
+  if Result <> 0 then
+    if not SavePreferences(Previous) then Result := 59;
+end;
+
 function ChangeInstallation: Integer;
 var Active, Stage, Old, Base, Earlier: String;
     Code: Integer;
@@ -133,6 +145,11 @@ begin
   if Result <> 0 then Exit;
   Log('Encrypted maintenance backup and isolated health checks passed.');
   if not Absent(DataLocation + '\Database\postmaster.pid') then begin Result := 32; Exit; end;
+  if Operation = 'modify' then begin
+    WizardForm.StatusLabel.Caption := 'Saving startup and network access settings...';
+    Result := PublishSettings(Stage);
+    Exit;
+  end;
   WizardForm.StatusLabel.Caption := 'Applying the verified application changes...';
   Result := 47;
   if (Operation = 'upgrade') and not Absent(Old) then begin
@@ -173,7 +190,8 @@ begin
     else Log('Post-switch startup failed with code ' + IntToStr(Code) + '. Rolling back.');
   end;
   if Code = 0 then begin
-    Code := UserOperation(Base,False,True);
+    if (Operation = 'uninstall') or Reconnecting then Code := PublishSettings(Base)
+    else Code := UserOperation(Base,False,True);
     if Code <> 0 then Log('Could not publish shortcuts. Code ' + IntToStr(Code) + '.');
   end;
   if Code <> 0 then begin
@@ -189,7 +207,7 @@ begin
     if Earlier <> '' then
       if not MoveSlot(Earlier,Old) then Exit;
     Log('Original application restored. Company data was never switched.');
-    if (Code = 54) or (Code = 55) then Result := Code else Result := 49;
+    if (Code = 54) or (Code = 55) or (Code = 58) or (Code = 59) then Result := Code else Result := 49;
     Exit;
   end;
   Result := 0;

@@ -7,7 +7,7 @@ from pathlib import Path
 
 WORK = Path(__file__).resolve().parents[1] / 'work'
 SCRIPT = WORK / 'payload/Launchers/maintenance_links.ps1'
-SHA = 'ead819d832ba8f40d9217a552e859b60d0fbe8eecfa74a3c3d92f231f58bec5f'
+SHA = '11cf9deb2a54b10a49852bf50204cdd0482db1fe1fa171b636325d2d848ba50a'
 PRODUCT = 'Ticket Support System'
 k = C.WinDLL('kernel32', use_last_error=True)
 k.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, C.c_void_p, W.DWORD, W.DWORD, W.HANDLE]
@@ -91,7 +91,7 @@ def exercise(root):
         PSModuleAnalysisCachePath=str(temp / 'ModuleAnalysisCache'),
     )
 
-    def invoke(apply=False, action='install'):
+    def invoke(apply=False, action='install', startup=False):
         assert digest(SCRIPT) == SHA and SCRIPT.resolve(strict=True) == SCRIPT
         cmd = [
             ps,
@@ -109,6 +109,8 @@ def exercise(root):
         ]
         if action == 'install':
             cmd += ['-Desktop', '-Startup']
+        if startup:
+            cmd += ['-Startup']
         if apply:
             cmd += ['-Apply']
             if action == 'install':
@@ -204,6 +206,11 @@ def exercise(root):
     assert all(p.is_file() and p.stat().st_size > 64 for p in links)
     assert set(shell.rglob('*.lnk')) == set(links + [unrelated]) and unrelated.read_bytes() == sentinel
     print('PASS same-location retry and unrelated link preservation', flush=True)
+    assert invoke(True, action='modify') == 0 and not links[2].exists()
+    assert invoke(True, action='modify', startup=True) == 0 and links[2].is_file()
+    assert invoke(True, action='repair') == 0 and links[2].is_file()
+    assert invoke(True, action='upgrade') == 0 and links[2].is_file()
+    print('PASS manual and sign-in changes, repair and upgrade preserve startup', flush=True)
     assert invoke(action='uninstall') == 0
     assert set(shell.rglob('*.lnk')) == set(links + [unrelated])
     assert invoke(True, action='uninstall') == 0

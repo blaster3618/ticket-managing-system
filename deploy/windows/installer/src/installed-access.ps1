@@ -1,0 +1,17 @@
+function Get-InstalledLanAddress([string]$InstallRoot) {
+    $standard = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Ticket Support System'
+    if ($InstallRoot -eq $standard) { $slot = 'Standard' }
+    elseif ($InstallRoot -eq "$standard - Imported") { $slot = 'Imported' }
+    else { return }
+    $key = "HKLM:\Software\Ticket Support System\Maintenance\$slot"
+    $settings = Get-ItemPropertyValue -LiteralPath $key -Name Preferences -ErrorAction SilentlyContinue
+    if ($settings -notmatch '^[012]\|([0-9.]{7,15})$') { return }
+    $candidate = $Matches[1]
+    # DHCP and the Windows network profile may still be starting at boot.
+    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    do {
+        if (Test-PortalLanAddress $candidate) { return $candidate }
+        Start-Sleep -Seconds 3
+    } while ([DateTime]::UtcNow -lt $deadline)
+    Write-Warning 'Trusted LAN address unavailable. Restart on the trusted network to enable LAN.'
+}

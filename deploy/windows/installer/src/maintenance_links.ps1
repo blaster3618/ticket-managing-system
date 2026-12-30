@@ -1,6 +1,6 @@
 # Run as the original user. Without -Apply, inspect all destinations without writing links.
 param(
-    [Parameter(Mandatory)][ValidateSet('install','upgrade','repair','uninstall','reconnect')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('install','upgrade','repair','uninstall','reconnect','modify')][string]$Action,
     [Parameter(Mandatory)][string]$InstallRoot,
     [switch]$Trial, [switch]$Apply, [switch]$Desktop, [switch]$Startup, [string]$StagedData
 )
@@ -59,7 +59,7 @@ try {
     }
     $installed = Test-ShortcutPath $InstallRoot
     $install = $Action -eq 'install'
-    if ($Startup -and (!$install -or $product -ne 'Ticket Support System')) { exit 11 }
+    if ($Startup -and $Action -ne 'modify' -and (!$install -or $product -ne 'Ticket Support System')) { exit 11 }
     if ($StagedData -and (!$install -or !$Apply)) { exit 11 }
     if ($Apply -and $install) {
         $parent = if ($Trial) { "$base\ProgramData" } else { [Environment]::GetFolderPath('CommonApplicationData') }
@@ -101,7 +101,8 @@ try {
             continue
         }
         if ($entry.State -eq 'missing' -and !$entry.Required) { continue }
-        if (!$remove -and $entry.State -eq 'valid') { continue }
+        $entry.Remove = $remove -or ($Action -eq 'modify' -and $entry.Folder -eq $login -and !$Startup)
+        if (!$entry.Remove -and $entry.State -eq 'valid') { continue }
         if ($entry.State -ne 'missing') {
             if ([IO.File]::GetAttributes($entry.Path) -band [IO.FileAttributes]::ReadOnly) { exit 22 }
             $entry.Backup = Join-Path $entry.Folder ('TSS-' + [guid]::NewGuid().ToString('N') + '.tmp')
@@ -116,7 +117,7 @@ try {
     try {
         foreach ($entry in $pending) {
             if ((Get-ShortcutState $entry) -ne $entry.State) { exit 15 }
-            if ($remove) {
+            if ($entry.Remove) {
                 [IO.File]::Move($entry.Path,$entry.Backup)
                 $changed.Push($entry)
                 continue
@@ -152,7 +153,7 @@ try {
             try {
                 if ($complete) {
                     if ($entry.Backup) { [IO.File]::Delete($entry.Backup) }
-                } elseif ($remove) {
+                } elseif ($entry.Remove) {
                     if (!(Test-ShortcutPath $entry.Path -File)) { [IO.File]::Move($entry.Backup,$entry.Path) }
                 } elseif ((Get-ShortcutState $entry) -eq 'valid' -and
                           (Get-FileHash -LiteralPath $entry.Path -Algorithm SHA256).Hash -eq $entry.CreatedHash) {

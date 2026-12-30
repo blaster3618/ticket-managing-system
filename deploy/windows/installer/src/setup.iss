@@ -1,9 +1,9 @@
 [Setup]
 AppId={{056A34B0-B9BE-481C-B40F-226B76ECF7A5}
 AppName=Ticket Support System
-AppVersion=0.7.0-preview
-AppVerName=Ticket Support System 0.7.0 Preview
-VersionInfoVersion=0.7.0.0
+AppVersion=0.7.1-preview
+AppVerName=Ticket Support System 0.7.1 Preview
+VersionInfoVersion=0.7.1.0
 VersionInfoDescription=Ticket Support System - Setup and maintenance
 VersionInfoProductName=Ticket Support System
 DefaultDirName={code:InstallLocation}
@@ -31,7 +31,7 @@ CloseApplications=no
 RestartApplications=no
 AllowCancelDuringInstall=no
 OutputDir=..\work\compiled
-OutputBaseFilename=TicketSupportSetup-0.7.0-preview-x64
+OutputBaseFilename=TicketSupportSetup-0.7.1-preview-x64
 Compression=lzma2/fast
 SolidCompression=yes
 DiskSpanning=no
@@ -40,17 +40,18 @@ ChangesEnvironment=no
 
 [Messages]
 WelcomeLabel1=Ticket Support System
-WelcomeLabel2=Install a new portal, migrate an existing portal, or maintain an installed copy.%n%nYou can stop the selected portal, its workers and PostgreSQL from Setup. Before making changes, Setup checks a private copy and verifies an encrypted backup.%n%nCompany data and recovery keys stay in place, including when you uninstall.
+WelcomeLabel2=Install a new portal, migrate an existing portal, or modify an installation.%n%nYou can stop the selected portal, its workers and PostgreSQL from Setup. Before making changes, Setup checks a private copy and verifies an encrypted backup.%n%nCompany data and recovery keys stay in place, including when you uninstall.
 FinishedHeadingLabel=Your portal is ready
 FinishedLabel=Open Ticket Support System to create your first administrator account. A private setup code will appear on this PC.%n%nKeep a separate secure copy of the backup key in the Recovery folder.
 
 [Tasks]
 Name: "desktop"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts"; Check: OfferDesktop
-Name: "startup"; Description: "Start the portal in the background when I sign in"; GroupDescription: "Startup"; Flags: unchecked; Check: Fresh
 
 [Files]
 Source: "..\work\payload\Launchers\maintenance_links.ps1"; Flags: dontcopy
 Source: "stop-portal.ps1"; Flags: dontcopy
+Source: "boot-task.ps1"; Flags: dontcopy
+Source: "..\work\payload\Application\scripts\lan-addresses.ps1"; Flags: dontcopy
 #include "..\work\files.iss"
 
 [Run]
@@ -58,7 +59,9 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 
 [Code]
 var
-  ModePage, TargetPage: TInputOptionWizardPage;
+  ModePage, InstallPage, ModifyPage, TargetPage, StartupPage, AccessPage: TInputOptionWizardPage;
+  AddressPage: TInputQueryWizardPage;
+  PreferencesTarget: String;
   SavedFiles: Boolean;
   SourcePage, DataPage: TInputDirWizardPage;
   StopButton: TNewButton;
@@ -93,14 +96,13 @@ begin
   Result := RemoveBackslashUnlessRoot(ExpandConstant('{src}'));
 end;
 
-function UninstallLauncher: Boolean;
+function DirectUninstall: Boolean;
 begin
-  Result := Lowercase(ExtractFileName(ExpandConstant('{srcexe}'))) = 'ticketsupportuninstall-0.7.0-preview-x64.exe';
+  Result := Lowercase(ExpandConstant('{param:MAINTAIN|}')) = 'uninstall';
 end;
 
 function Operation: String;
 begin
-  if UninstallLauncher then begin Result := 'uninstall'; Exit; end;
   if ModePage = nil then begin
     Result := Lowercase(ExpandConstant('{param:MAINTAIN|}'));
     if Result = '' then begin
@@ -109,17 +111,22 @@ begin
     end;
   end else case ModePage.SelectedValueIndex of
     1: Result := 'import';
-    2: Result := 'upgrade';
-    3: Result := 'repair';
-    4: Result := 'uninstall';
-    5: Result := 'reconnect';
-  else Result := 'new';
+    2: case ModifyPage.SelectedValueIndex of
+      1: Result := 'upgrade';
+      2: Result := 'repair';
+      3: Result := 'uninstall';
+    else Result := 'modify';
+    end;
+  else
+    if (InstallPage <> nil) and (InstallPage.SelectedValueIndex = 1) then Result := 'reconnect'
+    else Result := 'new';
   end;
 end;
 
 function Maintenance: Boolean;
 begin
-  Result := (Operation = 'upgrade') or (Operation = 'repair') or (Operation = 'uninstall') or (Operation = 'reconnect');
+  Result := (Operation = 'upgrade') or (Operation = 'repair') or (Operation = 'modify') or
+     (Operation = 'uninstall') or (Operation = 'reconnect');
 end;
 
 function Importing: Boolean;
@@ -134,7 +141,7 @@ end;
 
 function OfferDesktop: Boolean;
 begin
-  Result := Operation <> 'uninstall';
+  Result := (Operation <> 'uninstall') and (Operation <> 'modify');
 end;
 
 function ImportedTarget: Boolean;
@@ -151,6 +158,44 @@ begin
   if Trial then Result := TrialRoot + '\Program Files\Ticket Support System'
   else Result := ExpandConstant('{commonpf64}\Ticket Support System');
   if ImportedTarget then Result := Result + ' - Imported';
+end;
+
+function PreferencesKey: String;
+begin
+  Result := 'Software\Ticket Support System\Maintenance\';
+  if ImportedTarget then Result := Result + 'Imported' else Result := Result + 'Standard';
+end;
+
+function ConfigureAccess: Boolean;
+begin
+  Result := Fresh or (Operation = 'modify');
+end;
+
+function ReadPreferences: String;
+begin
+  Result := '0|';
+  if Trial then Exit;
+  if not RegQueryStringValue(HKLM64, PreferencesKey, 'Preferences', Result) then begin
+    Result := '0|';
+    if FileExists(ExpandConstant('{userstartup}\Start ') + ExtractFileName(ActivePath) + '.lnk') then Result := '1|';
+  end;
+end;
+
+function LanAddress: String;
+begin
+  Result := '';
+  if ConfigureAccess and (AccessPage.SelectedValueIndex = 1) then
+    Result := Trim(AddressPage.Values[0]);
+end;
+
+function AccessSummary(NewLine: String): String;
+begin
+  Result := '';
+  if not ConfigureAccess then Exit;
+  Result := StartupPage.CheckListBox.Items[StartupPage.SelectedValueIndex] + NewLine +
+    AccessPage.CheckListBox.Items[AccessPage.SelectedValueIndex];
+  if LanAddress <> '' then Result := Result + ' (' + LanAddress + ')';
+  Result := Result + NewLine + NewLine;
 end;
 
 function OpenLocation(Param: String): String;
@@ -311,7 +356,7 @@ begin
     if not Absent(TrialRoot + '\Shell') and ((GetAttrs(TrialRoot + '\Shell') and $400) <> 0) then Exit;
   end else if (ExpandConstant('{param:TRIAL|0}') <> '0') then Exit;
   if not (Fresh or Importing or Maintenance) then Exit;
-  if UninstallLauncher and WizardSilent and (LowerCase(ExpandConstant('{param:MAINTAIN|}')) <> 'uninstall') then Exit;
+  if WizardSilent and (Operation = 'modify') and not Trial then Exit;
   if Maintenance and (ExpandConstant('{param:IMPORT|}') <> '') then Exit;
   if Maintenance and (LowerCase(ExpandConstant('{param:PORTAL|standard}')) <> 'standard') and
      (LowerCase(ExpandConstant('{param:PORTAL|standard}')) <> 'imported') then Exit;
@@ -339,20 +384,28 @@ begin
   Initial := Operation;
   Standard := ExpandConstant('{commonpf64}\Ticket Support System');
   if Trial then Standard := TrialRoot + '\Program Files\Ticket Support System';
-  if UninstallLauncher then begin
+  if DirectUninstall then begin
     WizardForm.WelcomeLabel1.Caption := 'Uninstall and keep all data';
     WizardForm.WelcomeLabel2.Caption := 'Select the portal to remove. Setup will verify an encrypted backup and keep your database, attachments, settings, backups and recovery keys.';
   end;
-  ModePage := CreateInputOptionPage(wpWelcome, 'Setup and maintenance', 'Choose an operation',
-    'Setup has selected the recommended operation. Uninstall keeps your database, attachments, settings, backups and keys.',
-    True, False);
-  ModePage.Add('Install a new portal');
+  ModePage := CreateInputOptionPage(wpWelcome, 'Set up Ticket Support System', 'Choose what you want to do',
+    'Setup selects a recommended action based on the portals it finds on this PC.', True, False);
+  ModePage.Add('Install a portal - start fresh or reuse retained data');
   ModePage.Add('Migrate an existing portal (PostgreSQL 17)');
-  ModePage.Add('Upgrade an existing installation');
-  ModePage.Add('Repair the current installation');
-  ModePage.Add('Uninstall and keep all data');
-  ModePage.Add('Reinstall using existing data');
-  TargetPage := CreateInputOptionPage(ModePage.ID, 'Portal location', 'Select the original installation type',
+  ModePage.Add('Modify installation - startup, LAN, upgrade, repair or uninstall');
+  InstallPage := CreateInputOptionPage(ModePage.ID, 'Install a portal', 'Choose where to start',
+    'Use existing data if you previously uninstalled the software and kept the data folder.', True, False);
+  InstallPage.Add('Install a new portal');
+  InstallPage.Add('Reinstall using existing data');
+  InstallPage.SelectedValueIndex := 0;
+  ModifyPage := CreateInputOptionPage(InstallPage.ID, 'Modify installation', 'Choose a change',
+    'Choose Upgrade for an older version. Change settings or repair with the installer for your current version. Uninstall keeps company data and recovery keys.', True, False);
+  ModifyPage.Add('Change startup and network access');
+  ModifyPage.Add('Upgrade an existing installation');
+  ModifyPage.Add('Repair the current installation');
+  ModifyPage.Add('Uninstall and keep all data');
+  ModifyPage.SelectedValueIndex := 0;
+  TargetPage := CreateInputOptionPage(ModifyPage.ID, 'Portal location', 'Select the original installation type',
     'Choose the portal to maintain. The stop button closes its web server, email workers and PostgreSQL. Other installations keep running.', True, False);
   TargetPage.Add('Standard installation');
   TargetPage.Add('Imported installation');
@@ -371,18 +424,22 @@ begin
   StopButton.OnClick := @StopPortal;
   ModePage.SelectedValueIndex := 0;
   if Initial = 'import' then ModePage.SelectedValueIndex := 1
-  else if Initial = 'upgrade' then ModePage.SelectedValueIndex := 2
-  else if Initial = 'repair' then ModePage.SelectedValueIndex := 3
-  else if Initial = 'uninstall' then ModePage.SelectedValueIndex := 4
-  else if Initial = 'reconnect' then ModePage.SelectedValueIndex := 5
-  else if not WizardSilent then begin
+  else if Initial = 'reconnect' then InstallPage.SelectedValueIndex := 1
+  else if Initial <> 'new' then begin
+    ModePage.SelectedValueIndex := 2;
+    if Initial = 'upgrade' then ModifyPage.SelectedValueIndex := 1
+    else if Initial = 'repair' then ModifyPage.SelectedValueIndex := 2
+    else if Initial = 'uninstall' then ModifyPage.SelectedValueIndex := 3;
+  end else if not WizardSilent then begin
     if FileExists(Standard + '\Manifest.json') or FileExists(Standard + ' - Imported\Manifest.json') then begin
       ModePage.SelectedValueIndex := 2;
-      if LowerCase(GetSHA256OfFile(ActivePath + '\Manifest.json')) = '{#ApprovedManifest}' then ModePage.SelectedValueIndex := 3;
-    end else if Retained(DefaultDataLocation) then ModePage.SelectedValueIndex := 5
+      ModifyPage.SelectedValueIndex := 1;
+      if LowerCase(GetSHA256OfFile(ActivePath + '\Manifest.json')) = '{#ApprovedManifest}' then
+        ModifyPage.SelectedValueIndex := 2;
+    end else if Retained(DefaultDataLocation) then InstallPage.SelectedValueIndex := 1
     else if Retained(DefaultDataLocation + ' - Imported') then begin
       TargetPage.SelectedValueIndex := 1;
-      ModePage.SelectedValueIndex := 5;
+      InstallPage.SelectedValueIndex := 1;
     end else if ManualLocation <> '' then ModePage.SelectedValueIndex := 1;
   end;
   DataPage := CreateInputDirPage(TargetPage.ID, 'Browse for existing data', 'Select the retained data folder',
@@ -398,15 +455,34 @@ begin
   SourcePage.Values[0] := ExpandConstant('{param:IMPORT|}');
   if (not WizardSilent) and (SourcePage.Values[0] = '') then SourcePage.Values[0] := ManualLocation;
   PortPage := CreateInputQueryPage(SourcePage.ID, 'Portal address', 'Choose a port on this computer',
-    'Keep 8080 unless another program uses it. This preview keeps the portal and PostgreSQL private to this PC.');
+    'Keep 8080 unless another program uses it. PostgreSQL always stays on this PC.');
   PortPage.Add('Web port (1024 to 65535)', False);
   PortPage.Values[0] := ExpandConstant('{param:PORT|8080}');
   PortPage.Edits[0].MaxLength := 5;
+  StartupPage := CreateInputOptionPage(PortPage.ID, 'Startup', 'When should the portal start?',
+    'Before sign-in uses a restricted Windows task under your account. Use local storage and approve Setup with this same account. Automatic startup is optional.', True, False);
+  StartupPage.Add('Start manually');
+  StartupPage.Add('Start automatically after Windows sign-in');
+  StartupPage.Add('Start automatically when Windows boots, before sign-in');
+  StartupPage.SelectedValueIndex := 0;
+  AccessPage := CreateInputOptionPage(StartupPage.ID, 'Network access', 'Who can reach the portal?',
+    'LAN uses unencrypted HTTP for trusted test networks. Setup never changes your IP address, firewall or router. Public access requires a separate HTTPS deployment.', True, False);
+  AccessPage.Add('This computer only');
+  AccessPage.Add('This computer and a trusted local network (LAN)');
+  AccessPage.SelectedValueIndex := 0;
+  AddressPage := CreateInputQueryPage(AccessPage.ID, 'Trusted LAN address', 'Choose the address on this PC',
+    'Enter the private IPv4 address shown by ipconfig on your Private or Domain network. Reserve it on your router first. Allow the web port only from your trusted subnet in Windows Firewall.');
+  AddressPage.Add('Fixed or reserved IPv4 address', False);
+  AddressPage.Edits[0].MaxLength := 15;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := ((PageID = ModePage.ID) and UninstallLauncher) or
+  Result := ((PageID = ModePage.ID) and DirectUninstall) or
+    ((PageID = InstallPage.ID) and (ModePage.SelectedValueIndex <> 0)) or
+    ((PageID = ModifyPage.ID) and (DirectUninstall or (ModePage.SelectedValueIndex <> 2))) or
+    (((PageID = StartupPage.ID) or (PageID = AccessPage.ID)) and not ConfigureAccess) or
+    ((PageID = AddressPage.ID) and (not ConfigureAccess or (AccessPage.SelectedValueIndex <> 1))) or
     ((PageID = DataPage.ID) and (Operation <> 'reconnect')) or ((PageID = SourcePage.ID) and not Importing) or
     ((PageID = TargetPage.ID) and not Maintenance) or ((PageID = PortPage.ID) and Maintenance);
 end;
@@ -443,11 +519,14 @@ begin
     SelectedTarget := ActivePath;
     DataPage.Values[0] := DefaultDataLocation;
   end;
-  if ((CurPageID = ModePage.ID) and not Maintenance) or
+  if ((CurPageID = ModePage.ID) and Importing) or ((CurPageID = InstallPage.ID) and Fresh) or
      ((CurPageID = TargetPage.ID) and Maintenance and (Operation <> 'reconnect')) or
      ((CurPageID = DataPage.ID) and (Operation = 'reconnect')) then begin
     WizardForm.DirEdit.Text := InstallLocation('');
     Problem := Existing;
+    if (Problem = '') and (Operation = 'modify') and
+       (Lowercase(GetSHA256OfFile(ActivePath + '\Manifest.json')) <> '{#ApprovedManifest}') then
+      Problem := 'Use Upgrade for an older portal before changing startup or network access. Otherwise run Setup for the installed version.';
     if Problem <> '' then begin
       SuppressibleMsgBox(Problem, mbError, MB_OK, IDOK);
       Result := False; Exit;
@@ -466,7 +545,9 @@ end;
 function UpdateReadyMemo(Space, NewLine, InfoUser, InfoDir, InfoType, InfoComponents, InfoGroup, InfoTasks: String): String;
 begin
   if Maintenance then begin
-    Result := ModePage.CheckListBox.Items[ModePage.SelectedValueIndex] + NewLine + NewLine + 'Application' + NewLine + Space + ActivePath +
+    if Operation = 'reconnect' then Result := InstallPage.CheckListBox.Items[1]
+    else Result := ModifyPage.CheckListBox.Items[ModifyPage.SelectedValueIndex];
+    Result := Result + NewLine + AccessSummary(NewLine) + NewLine + 'Application' + NewLine + Space + ActivePath +
       NewLine + NewLine + 'Company data to keep' + NewLine + Space + DataLocation + NewLine + NewLine +
       'A verified encrypted backup will be saved in Backups\maintenance. No database migrations will run.' + NewLine + NewLine;
     if Operation = 'uninstall' then
@@ -482,7 +563,83 @@ begin
   Result := Result + 'Application' + NewLine + Space + InstallLocation('') + NewLine + NewLine +
     'Private data and encrypted backups' + NewLine + Space + DataLocation + NewLine + NewLine +
     'Portal address' + NewLine + Space + 'http://127.0.0.1:' + IntToStr(WebPort) + '/' + NewLine +
-    Space + 'This computer only' + NewLine + NewLine + InfoTasks;
+    NewLine + AccessSummary(NewLine) + InfoTasks;
+end;
+
+
+function BootArguments(Action: String): String;
+begin
+  if not FileExists(ExpandConstant('{tmp}\boot-task.ps1')) then ExtractTemporaryFile('boot-task.ps1');
+  Result := '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
+    ExpandConstant('{tmp}\boot-task.ps1') + '" -Action ' + Action + ' -Portal ';
+  if ImportedTarget then Result := Result + 'Imported' else Result := Result + 'Standard';
+end;
+
+function CheckPreferences: String;
+var P, Args, Sid, Address: String;
+    Code, I: Integer;
+    Output: TExecOutput;
+begin
+  Result := '';
+  if Trial or not (ConfigureAccess or (Operation = 'uninstall')) then Exit;
+  P := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  if ConfigureAccess and (AccessPage.SelectedValueIndex = 1) then begin
+    Result := 'Enter a private IPv4 address assigned to this PC on a Private or Domain network. Check ipconfig or select This computer only.';
+    Address := LanAddress;
+    if (Length(Address) < 7) or (Length(Address) > 15) then Exit;
+    for I := 1 to Length(Address) do
+      if Pos(Copy(Address,I,1),'0123456789.') = 0 then Exit;
+    if not FileExists(ExpandConstant('{tmp}\lan-addresses.ps1')) then ExtractTemporaryFile('lan-addresses.ps1');
+    Args := '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
+      ExpandConstant('{tmp}\lan-addresses.ps1') + '" -CheckAddress ' + Address;
+    if not ExecAsOriginalUser(P,Args,'',SW_HIDE,ewWaitUntilTerminated,Code) or (Code <> 0) then Exit;
+    Result := '';
+  end;
+  if not ((ConfigureAccess and (StartupPage.SelectedValueIndex = 2)) or
+      (Copy(ReadPreferences,1,2) = '2|')) then Exit;
+  Result := 'Cannot verify the Windows boot task. Use the same account to start and approve Setup. Check Task Scheduler or choose manual startup.';
+  if not ExecAndCaptureOutput(P,BootArguments('Check'),ExpandConstant('{sys}'),SW_HIDE,ewWaitUntilTerminated,Code,Output)
+    or (Code <> 0) or Output.Error or (GetArrayLength(Output.StdOut) <> 1) then Exit;
+  Sid := Trim(Output.StdOut[0]);
+  if Copy(Sid,1,4) <> 'S-1-' then Exit;
+  for I := 5 to Length(Sid) do
+    if Pos(Copy(Sid,I,1),'0123456789-') = 0 then Exit;
+  Args := '-NoProfile -NonInteractive -Command "if ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne ''' + Sid + ''') {exit 1}"';
+  if ExecAsOriginalUser(P,Args,'',SW_HIDE,ewWaitUntilTerminated,Code) and (Code = 0) then Result := '';
+end;
+
+function SetBootTask(Enable: Boolean): Boolean;
+var Code: Integer;
+    Action: String;
+begin
+  if Enable then Action := 'Enable' else Action := 'Disable';
+  Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),BootArguments(Action),
+    ExpandConstant('{sys}'),SW_HIDE,ewWaitUntilTerminated,Code) and (Code = 0);
+end;
+
+function SavePreferences(Value: String): Boolean;
+var Old: String;
+begin
+  Result := True;
+  if Trial then Exit;
+  Old := ReadPreferences;
+  if Value = '' then begin
+    if RegValueExists(HKLM64,PreferencesKey,'Preferences') then
+      Result := RegDeleteValue(HKLM64,PreferencesKey,'Preferences');
+  end else Result := RegWriteStringValue(HKLM64,PreferencesKey,'Preferences',Value);
+  if not Result then Exit;
+  if (Copy(Value,1,2) = '2|') or (Copy(Old,1,2) = '2|') then begin
+    Result := SetBootTask(Copy(Value,1,2) = '2|');
+    if not Result then
+      if not RegWriteStringValue(HKLM64,PreferencesKey,'Preferences',Old) then
+        Log('Failed to restore startup settings. Check the Windows boot task and LAN settings.');
+  end;
+end;
+
+function RequestedPreferences: String;
+begin
+  Result := '';
+  if ConfigureAccess then Result := IntToStr(StartupPage.SelectedValueIndex) + '|' + LanAddress;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -499,6 +656,8 @@ begin
     Result := 'The installation location cannot be overridden.'; Exit;
   end;
   if not Maintenance and (WebPort = 0) then begin Result := 'Invalid web port.'; Exit; end;
+  Result := CheckPreferences;
+  if Result <> '' then Exit;
   if not GetSpaceOnDisk64(ExtractFileDrive(InstallLocation('')) + '\',Free,Total) or (Free < 1073741824) then begin
     Result := 'Setup needs at least 1 GB of free disk space.'; Exit;
   end;
@@ -533,7 +692,7 @@ begin
     PsArgs := '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
       ExpandConstant('{tmp}\maintenance_links.ps1') + '" -Action install -InstallRoot "' + ActivePath + '"';
     if WizardIsTaskSelected('desktop') then PsArgs := PsArgs + ' -Desktop';
-    if Fresh and WizardIsTaskSelected('startup') then PsArgs := PsArgs + ' -Startup';
+    if Fresh and (StartupPage.SelectedValueIndex = 1) then PsArgs := PsArgs + ' -Startup';
     if Trial then PsArgs := PsArgs + ' -Trial';
     if not ExecAsOriginalUser(P,PsArgs,'',SW_HIDE,ewWaitUntilTerminated,Code) then
       Result := 'Windows could not check the shortcut locations.'
@@ -592,7 +751,7 @@ begin
     Args := Args + ' -SourceRoot "' + SourceFolder + '"';
   end;
   if WizardIsTaskSelected('desktop') then Args := Args + ' -Desktop';
-  if Fresh and WizardIsTaskSelected('startup') then Args := Args + ' -Startup';
+  if Fresh and (StartupPage.SelectedValueIndex = 1) then Args := Args + ' -Startup';
   if Trial then Args := Args + ' -Trial';
   if not ExecAsOriginalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
        Args,ExpandConstant('{app}'),SW_HIDE,ewWaitUntilTerminated,ExitCode) then
@@ -635,7 +794,19 @@ end;
 
 #include "maintenance.iss"
 procedure CurPageChanged(CurPageID: Integer);
+var Saved: String;
 begin
+  if (CurPageID = StartupPage.ID) and (PreferencesTarget <> Operation + ActivePath) then begin
+    PreferencesTarget := Operation + ActivePath;
+    Saved := '0|';
+    if Operation = 'modify' then Saved := ReadPreferences;
+    StartupPage.SelectedValueIndex := 0;
+    if Copy(Saved,1,2) = '1|' then StartupPage.SelectedValueIndex := 1
+    else if Copy(Saved,1,2) = '2|' then StartupPage.SelectedValueIndex := 2;
+    AddressPage.Values[0] := Copy(Saved,3,Length(Saved));
+    AccessPage.SelectedValueIndex := 0;
+    if AddressPage.Values[0] <> '' then AccessPage.SelectedValueIndex := 1;
+  end;
   if CurPageID = TargetPage.ID then begin
     StopButton.Visible := Operation <> 'reconnect';
     if Operation = 'reconnect' then
@@ -651,7 +822,7 @@ begin
     end;
     if Operation = 'uninstall' then begin
       WizardForm.FinishedHeadingLabel.Caption := 'Application removed';
-      WizardForm.FinishedLabel.Caption := 'The portal and its shortcuts were removed. Your database, attachments, configuration, encrypted backups and recovery keys remain in ' + DataLocation + '. Run Setup and choose Reinstall using existing data to use them again.';
+      WizardForm.FinishedLabel.Caption := 'The portal and its shortcuts were removed. Your database, attachments, configuration, encrypted backups and recovery keys remain in ' + DataLocation + '. Run Setup and choose Install a portal, then Reinstall using existing data to use them again.';
     end else begin
       WizardForm.FinishedHeadingLabel.Caption := 'Maintenance complete';
       WizardForm.FinishedLabel.Caption := 'The application is ready. Sign in with your existing account. The verified backup is in ' + DataLocation + '\Backups\maintenance.';
@@ -670,7 +841,14 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then begin
     if Maintenance then Maintain else InstallData;
-    if Completed and not Trial then UpdateUninstallSource;
+    if Completed and not Trial then begin
+      UpdateUninstallSource;
+      if (Fresh or Importing) and not SavePreferences(RequestedPreferences) then begin
+        Failed := True;
+        Completed := False;
+        RaiseException('The portal was installed. Startup or LAN settings could not be saved. Run Setup again and choose Modify installation to retry.');
+      end;
+    end;
   end;
 end;
 
