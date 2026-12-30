@@ -18,7 +18,7 @@ try {
     }
     Invoke-BuildPython -c 'import sys; assert sys.version_info[:2] == (3, 11) and sys.maxsize > 2**32 and __debug__'
     $version = (Get-Content -LiteralPath ../../../VERSION -Raw).Trim()
-    if ($version -cnotmatch '^\d+\.\d+\.\d+-preview$' -or
+    if ($version -cnotmatch '^\d+\.\d+\.\d+(-preview)?$' -or
         "AppVersion=$version" -cnotin (Get-Content -LiteralPath src/setup.iss)) { throw 'Preview version mismatch.' }
     New-Item -ItemType Directory -Path bundle/dist,dist | Out-Null
     Invoke-BuildPython bundle/application.py ../../..
@@ -26,10 +26,10 @@ try {
     Invoke-BuildPython bundle/postgres.py
     Invoke-BuildPython bundle/package.py ../../..
     # This runs only the unpacked application against temporary synthetic data.
-    Invoke-BuildPython bundle/smoke.py ba1dd3190b2db604c1830040df3cc8c8e0bea55caf2dfb48d0eb05ba803d7d24
+    Invoke-BuildPython bundle/smoke.py 3951248ada422c8020c100d7abc48d244bae0be94f6d5313cacdcb5c210284ff
     Invoke-BuildPython src/keybuild.py
     $compiler = & .\src\compiler.ps1
-    Invoke-BuildPython src/stage.py bundle/dist/TicketSupport-Phase3A-e045dd5-win-x64.zip
+    Invoke-BuildPython src/stage.py bundle/dist/TicketSupport-Phase3A-67136a9-win-x64.zip
     Invoke-BuildPython src/privacy.py --ci-inputs
     & $compiler /Q .\src\setup.iss
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }

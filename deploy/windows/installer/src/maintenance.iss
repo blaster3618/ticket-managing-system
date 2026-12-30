@@ -73,7 +73,7 @@ begin
     36: Result := 'The database schema or login page is incompatible with this release. No database migrations were attempted.';
     58: Result := 'Startup or LAN settings could not be saved. Check Task Scheduler, account permissions and network settings before retrying.';
     59: Result := 'The previous startup settings could not be restored. Check Task Scheduler and run Modify installation again.';
-    42: Result := 'This version does not match the selected operation. Upgrade supports reviewed previews 0.3.0 through 0.3.3, 0.5.0, 0.6.0, 0.7.0 and 0.7.1. Repair and settings changes need the matching 0.7.2 installer.';
+    42: Result := 'This version does not match the selected operation. Upgrade supports reviewed previews 0.3.0 through 0.3.3, 0.5.0, 0.6.0, 0.7.0, 0.7.1 and 0.7.2. Repair and settings changes need the matching 1.0.0 installer.';
     43: Result := 'This installation points to another data folder. No data will be moved.';
     44: Result := 'Application files differ from the approved release. Check the installer or use a matching repair package.';
     45: Result := 'An unfinished operation needs recovery. Preserve all files before trying again.';

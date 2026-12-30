@@ -10,8 +10,8 @@ from vendor_review import credential_view, host_view
 
 WORK = ROOT / 'work'
 DEST = WORK / 'payload'
-BASE_SHA = 'ba1dd3190b2db604c1830040df3cc8c8e0bea55caf2dfb48d0eb05ba803d7d24'
-SOURCE = 'e045dd57ec171ae9d6a0a38aedd23992d9c45191'
+BASE_SHA = '3951248ada422c8020c100d7abc48d244bae0be94f6d5313cacdcb5c210284ff'
+SOURCE = '67136a9a4040c064ea027316e213abb54fa7bdfe'
 KEY_SHA = '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c'
 LICENSE_SHA = '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b'
 EXTRA = {
@@ -207,8 +207,8 @@ def stage(zfile):
             need(sha(data) == LICENSE_SHA, 'Unexpected license file')
         add(name, data)
     meta.update(
-        stage='7 - Windows setup and access',
-        version='0.7.2-preview',
+        stage='9 - Windows release candidate',
+        version='1.0.0',
         input_archive_sha256=BASE_SHA,
         file_sha256=dict(sorted(expected.items())),
     )

@@ -61,6 +61,17 @@ class InstallerPreview(unittest.TestCase):
         for key in 'approved', 'installer_executed', 'signed':
             self.assertIs(manifest[key], False)
 
+    def test_numbered_draft_stays_unsigned_and_unapproved(self):
+        (self.root.parents[2] / 'VERSION').write_text('1.0.0\n', encoding='ascii')
+        name = 'TicketSupportSetup-1.0.0-x64.exe'
+        self.exe.with_name(name).write_bytes(self.exe.read_bytes())
+        export(self.root, self.commit)
+        manifest = json.loads((self.output / 'build-manifest.json').read_bytes())
+        self.assertEqual((manifest['version'], manifest['file']), ('1.0.0', name))
+        for key in 'approved', 'signed', 'installer_executed':
+            self.assertIs(manifest[key], False)
+        self.assertFalse((self.output / 'release-manifest.sig').exists())
+
     def test_rejects_modified_output_or_mismatched_audit(self):
         for change in (
             {'approved': True},

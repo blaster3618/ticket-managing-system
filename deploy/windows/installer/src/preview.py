@@ -16,8 +16,8 @@ def digest(path):
 
 def export(root, commit):
     version = (root.parents[2] / 'VERSION').read_text(encoding='ascii').strip()
-    if not re.fullmatch(r'\d+\.\d+\.\d+-preview', version) or not re.fullmatch('[0-9a-f]{40}', commit):
-        raise ValueError('Invalid preview version or commit')
+    if not re.fullmatch(r'\d+\.\d+\.\d+(?:-preview)?', version) or not re.fullmatch('[0-9a-f]{40}', commit):
+        raise ValueError('Invalid candidate version or commit')
     work = root / 'work'
     receipt = json.loads((work / 'ci-candidate.json').read_bytes())
     name = f'TicketSupportSetup-{version}-x64.exe'

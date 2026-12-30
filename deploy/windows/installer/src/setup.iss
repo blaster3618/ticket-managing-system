@@ -1,9 +1,9 @@
 [Setup]
 AppId={{056A34B0-B9BE-481C-B40F-226B76ECF7A5}
 AppName=Ticket Support System
-AppVersion=0.7.2-preview
-AppVerName=Ticket Support System 0.7.2 Preview
-VersionInfoVersion=0.7.2.0
+AppVersion=1.0.0
+AppVerName=Ticket Support System 1.0.0
+VersionInfoVersion=1.0.0.0
 VersionInfoDescription=Ticket Support System - Setup and maintenance
 VersionInfoProductName=Ticket Support System
 DefaultDirName={code:InstallLocation}
@@ -31,7 +31,7 @@ CloseApplications=no
 RestartApplications=no
 AllowCancelDuringInstall=no
 OutputDir=..\work\compiled
-OutputBaseFilename=TicketSupportSetup-0.7.2-preview-x64
+OutputBaseFilename=TicketSupportSetup-1.0.0-x64
 Compression=lzma2/fast
 SolidCompression=yes
 DiskSpanning=no

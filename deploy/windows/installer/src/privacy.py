@@ -11,14 +11,14 @@ from vendor_review import SSH_PARSER, credential_view, host_view
 
 W = HERE / 'work'
 PAYLOAD = W / 'payload'
-Z = HERE / 'bundle/dist/TicketSupport-Phase3A-e045dd5-win-x64.zip'
-EXE = W / 'compiled/TicketSupportSetup-0.7.2-preview-x64.exe'
+Z = HERE / 'bundle/dist/TicketSupport-Phase3A-67136a9-win-x64.zip'
+EXE = W / 'compiled/TicketSupportSetup-1.0.0-x64.exe'
 REPORT = HERE / 'work/privacy.json'
-ZIP_SHA = 'ba1dd3190b2db604c1830040df3cc8c8e0bea55caf2dfb48d0eb05ba803d7d24'
+ZIP_SHA = '3951248ada422c8020c100d7abc48d244bae0be94f6d5313cacdcb5c210284ff'
 EXE_SHA = None  # No separately approved executable for this preview.
 ISCC_SHA = '0a8757031b33777e4c9cbffee40f11a5062b36d25cbe144c1db73b6102b80ad7'
-MANIFEST_SHA = '24b8472140c49fdab310a0503d051b65ac07b743cff807b00af18282befe3a3f'
-COMMIT = 'e045dd57ec171ae9d6a0a38aedd23992d9c45191'
+MANIFEST_SHA = 'aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889'
+COMMIT = '67136a9a4040c064ea027316e213abb54fa7bdfe'
 # Reviewed edits to the ZIP: remove the used first-admin code and isolate launcher settings.
 CHANGES = {
     'Application/accounts/first_admin.py': 'f49ebafff14d20fe5246fe800cc5a8444cf44f5852831fe471bc7b6c6c301aa2',
@@ -31,7 +31,7 @@ ADDITIONS = {
     'Launchers/import_database.py': '4c2e57475d3ff4f71a89e1aefd9fb9dc4134ef06c502bb3246965928f4011648',
     'Launchers/import_portal.py': '253ce9c30d204ba3de8bd8e19647fb3c0fb2d7712160048faadcf0977e5b273e',
     'Launchers/maintenance_check.py': '4bb0735cc0afb69a041b5e4fff7df3fceb02d73e1d618a74cc8b3302197b929f',
-    'Launchers/maintenance_files.py': '32eda46bc9422f01a45fc21121133c7010e6ba60fbbb458d863406e94a9f5e41',
+    'Launchers/maintenance_files.py': '703d72ac3b855d2a3b3e9eb0af48c0e984a4a962bd0bea9f2dbe74955c01e52a',
     'Launchers/maintenance_links.ps1': '9afcedf2fcf46d1190056a0c79c08f723b910c8a8be0cd23c5f25c828c7c5ee0',
     'Launchers/open.ps1': '59d44fde2c2bfa8eefb7921550212e3d6545bbc95198c8f8d1a0b8782a99eb1c',
     'Launchers/provision.py': '28ca6ab71beebcfb42aa9ee93e5896f8110f5ed84675e9226de408b7bf9e6e28',
@@ -41,8 +41,8 @@ ADDITIONS = {
 INNO = {
     'boot-task.ps1': '90814794fa13e78a2369d456eefbf678bf4048ce09d8f44b755110e2dd778942',
     'stop-portal.ps1': '094059bab181a8757a16e6704d0fea0a5b8ef4998107b456d22035a82cf1ef82',
-    'setup.iss': '8fb64b3419522e1a40d00216830b2e9a19d8ca93b3a2d7207797453fec87c19c',
-    'maintenance.iss': '303b1aadc54558c0249378095b4cbbce9edce67b49a152e1091eb30575015506',
+    'setup.iss': 'eed356f26618681e16a59c5eb08c2d261cd2d16114481c19ba1f6c57140863b6',
+    'maintenance.iss': '1f636ed536c05bc21f8440abcf76e96df704c6e056c134741576a3f748d6e4e4',
 }
 BLOCK_PATH = re.compile(r'''(?ix)(?:^|/)(?:\.git|\.ssh|\.aws|\.local|\.portable|\.venv|__pycache__|\.env[^/]*|
     backups?|pgdata|database|attachments|private-attachments|configuration|recovery|logs|fixtures?|tests?|docker|
@@ -431,8 +431,8 @@ def audit(published=False, *, ci=None):
         require(sha(read(original_file)) == pin)
     reconstructed = {**original, **CHANGES, **ADDITIONS}
     base.update(
-        stage='7 - Windows setup and access',
-        version='0.7.2-preview',
+        stage='9 - Windows release candidate',
+        version='1.0.0',
         input_archive_sha256=ZIP_SHA,
         file_sha256=reconstructed,
     )
