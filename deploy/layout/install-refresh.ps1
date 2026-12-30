@@ -3,7 +3,7 @@
 <#
 Run this file from the private ops\StandardLayout-v1 directory. Use the same
 parameters for Install, Check and Remove. Sync is the task's entry point.
-The task only reconciles administration links. It never initiates a switch.
+The task reconciles links and optionally retires a superseded release. It never initiates a switch.
 #>
 [CmdletBinding()]
 param(
@@ -14,7 +14,8 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$PythonSha256,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$GuardSha256,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$PortalSha256,
-    [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$SyncSha256
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$SyncSha256,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$RetentionSha256
 )
 $ErrorActionPreference = 'Stop'
 
@@ -60,10 +61,16 @@ if ($Action -ne 'Remove') {
     Assert-Pin $sync $SyncSha256
     Assert-Pin $guard $GuardSha256
     Assert-Pin "$Admin\portal.py" $PortalSha256
+    if ($RetentionSha256 -and $Action -ne 'Sync') {
+        Assert-Private "$private\retention.py"
+        Assert-Pin "$private\retention.py" $RetentionSha256
+    }
 }
 if ($Action -eq 'Sync') {
-    & $python -I -B -S $sync --root $Root --admin $Admin --portal-sha256 $PortalSha256 --guard-sha256 $GuardSha256
-    if ($LASTEXITCODE -ne 0) { throw "Administration link refresh failed ($LASTEXITCODE)" }
+    $extra = @()
+    if ($RetentionSha256) { $extra = @('--retention-sha256', $RetentionSha256) }
+    & $python -I -B -S $sync --root $Root --admin $Admin --portal-sha256 $PortalSha256 --guard-sha256 $GuardSha256 @extra
+    if ($LASTEXITCODE -ne 0) { throw "Check administration links and release cleanup ($LASTEXITCODE)" }
     return
 }
 
@@ -74,6 +81,7 @@ $arguments = @(
     '-PythonSha256', $PythonSha256, '-GuardSha256', $GuardSha256,
     '-PortalSha256', $PortalSha256, '-SyncSha256', $SyncSha256
 ) -join ' '
+if ($RetentionSha256) { $arguments += " -RetentionSha256 $RetentionSha256" }
 $task = Get-ScheduledTask -TaskPath '\' | Where-Object TaskName -eq $TaskName
 if ($Action -eq 'Install') {
     if ($task) { throw 'Task already exists. Check it before replacing it.' }
