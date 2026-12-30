@@ -7,6 +7,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import sys
 import tempfile
 import zipfile
 
@@ -14,6 +15,9 @@ import application as app
 import postgres as pg
 import python_runtime as py
 from application import ROOT, PAYLOAD, REVISION, require
+
+sys.path.insert(0, str(ROOT.parent))
+from vendor_review import host_view
 
 NAME = f'TicketSupport-Phase3A-{REVISION[:7]}-win-x64.zip'
 CANDIDATE = ROOT / 'work' / NAME
@@ -80,7 +84,7 @@ def inspect(name, data, brand):
             'Unexpected compressed file',
         )
     combined = name.encode() + b'\n' + data
-    lower = combined.lower()
+    lower = host_view(name, data, combined.lower())
     require(
         not any(x.encode(enc) in lower for x in [brand, *HOST] for enc in ['utf-8', 'utf-16le']),
         'Personal or branding marker: ' + name,

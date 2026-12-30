@@ -75,3 +75,43 @@ jobs:
           .\scripts\tests\test-check-iis.ps1
           .\scripts\tests\test-native-state.ps1
           .\scripts\tests\test-start-portable.ps1
+
+  installer-preview:
+    name: Build unsigned Windows preview
+    needs: [test, windows]
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/ticket-portal/installer-preview/'))
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.11.7"
+          architecture: x64
+      - name: Verify the application, compile Setup and audit the unsigned output
+        id: preview
+        shell: pwsh
+        run: |
+          # Avoid Windows path limits during the isolated database and restore trials.
+          $clone = Join-Path $env:RUNNER_TEMP 'ts4'
+          git clone --no-hardlinks --no-tags -- $env:GITHUB_WORKSPACE $clone
+          if ($LASTEXITCODE) { throw 'Failed to create short-path build clone.' }
+          & "$clone/deploy/windows/installer/build-preview.ps1"
+          $version = (Get-Content -LiteralPath "$clone/VERSION" -Raw).Trim()
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Keep the unapproved build and checksums for seven days
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TicketSupport-${{ steps.preview.outputs.version }}-build-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/ts4/deploy/windows/installer/work/preview/TicketSupportSetup-${{ steps.preview.outputs.version }}-x64.exe
+            ${{ runner.temp }}/ts4/deploy/windows/installer/work/preview/SHA256SUMS.txt
+            ${{ runner.temp }}/ts4/deploy/windows/installer/work/preview/build-manifest.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

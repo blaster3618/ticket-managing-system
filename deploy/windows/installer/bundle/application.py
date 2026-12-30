@@ -51,6 +51,12 @@ def source(repo):
     def git(*args, data=None):
         return subprocess.check_output(['git', '-C', str(repo), '--no-optional-locks', *args], input=data)
 
+    # A rename out of the allowlist must still count as removing the old input.
+    changes = git('diff', '--name-only', '--no-renames', '-z', REVISION, 'HEAD', '--').decode().split('\0')
+    require(
+        not any(selected(path) for path in changes if path),
+        'Packaged application changed since the reviewed revision. Review and refresh the release pins.',
+    )
     entries = git('ls-tree', '-rz', REVISION).split(b'\x00')
     blobs = {}
     for entry in filter(None, entries):

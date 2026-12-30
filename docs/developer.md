@@ -147,7 +147,19 @@ Reversing `accounts.0018` discards the archive flags and reinstates the original
 
 The [installer sources](../deploy/windows/installer/) target Windows x64 and PostgreSQL 17. Version 0.3.3 is an unsigned preview. The isolated tests covered setup, import, upgrades from 0.3.0–0.3.2, repair, uninstall and reconnect. Administrator approval, system-wide permissions, real shortcuts and reboot behavior still need a clean Windows machine.
 
-Build in a **separate, short-path Windows clone** with full Git history, Python 3.11, Git and PowerShell. Run as an ordinary user. The bundle reads the pinned application tree at `735e2c7` directly from Git. It downloads and verifies the runtime dependencies. Keep all generated files local.
+### Automatic preview builds
+
+After both portal checks pass, pushes to `master` and branches under `ticket-portal/installer-preview/` build an unsigned Windows preview. Pull requests run the tests only. Find the preview under **Actions → Portal checks → Artifacts** for seven days. The artifact contains the EXE, `SHA256SUMS.txt` and `build-manifest.json`. Compare the EXE hash with the checksum before moving it to a disposable test PC. The manifest identifies the repository, workflow run, build commit and reviewed application commit.
+
+The workflow starts the unpacked application with disposable PostgreSQL data and tests backup and restore. It checks synthetic upgrade inputs, audits all staged files, compiles Setup and scans the result. It never runs Setup, signs code, creates tags or publishes releases. Keep production use blocked until a separate installer qualification and approval.
+
+For a local preview, use a fresh, short-path Windows clone with full Git history, Git, PowerShell and Python 3.11 x64 on PATH. Run `./deploy/windows/installer/build-preview.ps1` from the repository root. The three output files appear under `deploy/windows/installer/work/preview/`. Keep all generated files out of Git.
+
+The application inputs come from Git at `735e2c7`. If packaged code changes, the build stops to prevent a stale preview. Review the new input tree and update the bundle, staging, installer and independent privacy pins together. The root `VERSION` must match the Inno preview version and filename. Never copy an unapproved CI digest into a release pin.
+
+### Manual build and installer qualification
+
+Use a separate clean clone and an ordinary Windows account. The following steps require Python 3.11 and download verified runtime dependencies.
 
 From the repository root, run the following in PowerShell. Stop on any failed command.
 
