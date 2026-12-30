@@ -17,7 +17,7 @@ REPORT = HERE / 'work/privacy.json'
 ZIP_SHA = 'f37a7f9f40a9fdeac238c22e87bb383380d0b0838d09209e63ba4d4568c8a4ae'
 EXE_SHA = None  # No separately approved executable for this preview.
 ISCC_SHA = '0a8757031b33777e4c9cbffee40f11a5062b36d25cbe144c1db73b6102b80ad7'
-MANIFEST_SHA = 'e32fcc8c492305de83472e66eb08e3e1f213be866048fcbfe4a21e742309c9f3'
+MANIFEST_SHA = '46be3439ea11c3cfa7f735552e7925ea358c4369c8c61d23a615c9cc8ff87fe7'
 COMMIT = '59c6651a55d7785d3cb7b58b330198276dd55413'
 # Reviewed edits to the ZIP: remove the used first-admin code and isolate launcher settings.
 CHANGES = {
@@ -25,20 +25,20 @@ CHANGES = {
     'Launchers/start-local.ps1': '15739b3cca855225b07a15120dc348848a1943656cdaaedcb5ad45797ddb5015',
 }
 ADDITIONS = {
-    'Launchers/uninstall.ps1': '91d03dfab3c6f6d7753768d417036eee681afee68535c1364b07ccfc22866767',
-    'Launchers/configure.ps1': 'e6fbd13c613e8546b08b5e8da560a4e308f38b0279004f89dbb767ff2560e66f',
+    'Launchers/uninstall.ps1': 'd8134fda52d0924040d7a72f4c9289be759b5ad94f13044069445a18dd6dd3ca',
+    'Launchers/configure.ps1': 'd00a24f9ef2ce54c5c74b5000bd68ff88f977e9952852203a0e15dd167c878d5',
     'Launchers/import_database.py': '4c2e57475d3ff4f71a89e1aefd9fb9dc4134ef06c502bb3246965928f4011648',
     'Launchers/import_portal.py': '253ce9c30d204ba3de8bd8e19647fb3c0fb2d7712160048faadcf0977e5b273e',
     'Launchers/maintenance_check.py': '3c341c6a00c6afd180f3441ad0918a8409f1e8ce50b8baf03d629c53d8f79fa1',
     'Launchers/maintenance_files.py': '0ba850b87e0154f0791ff3f5d299166aa3c10ab55e01a37c7504d83f6dfa10c9',
-    'Launchers/maintenance_links.ps1': 'fbe27c85ba00694dd4504674bb393b39cbcf6f2b2625dda82546bedd0aa716f0',
-    'Launchers/open.ps1': 'baf5825cfbf13a82404944224128f90795de4be0ac0795e58aef9c889aac9bc2',
+    'Launchers/maintenance_links.ps1': 'ead819d832ba8f40d9217a552e859b60d0fbe8eecfa74a3c3d92f231f58bec5f',
+    'Launchers/open.ps1': '2ceec064bed3a3b966d1ad3f721ebcd3dbb91269dfb58d57de834576a2d1070a',
     'Launchers/provision.py': '28ca6ab71beebcfb42aa9ee93e5896f8110f5ed84675e9226de408b7bf9e6e28',
     'Runtime/Tools/age/keygen-licenses.txt': '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b',
     'Runtime/Tools/age/portal-keygen.exe': '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c',
 }
 INNO = {
-    'stop-portal.ps1': 'dfe82c370d7af7952f801d8f7cbf6e0440ad1e35536a85eb4b86548c37f67406',
+    'stop-portal.ps1': 'cf625b37d26f397dc2923475174c33f0edb2b380fdda227e09d61837c020a353',
     'setup.iss': '2a674143cee9b9b46ba337313574aed54be5833b0965568b1bdd9a9b89d9010c',
     'maintenance.iss': '35dcc6a74be32523149934a2805ffc7d41a768e25e38ac3596bfae1b340d59bf',
 }

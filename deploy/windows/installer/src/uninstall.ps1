@@ -1,4 +1,6 @@
 # The Start menu launches the same interactive, backup-first maintenance flow as Setup.
+# Setup can inherit an incompatible module path from PowerShell 7.
+$env:PSModulePath = "$PSHOME\Modules"
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 $title = 'Uninstall Ticket Support System'

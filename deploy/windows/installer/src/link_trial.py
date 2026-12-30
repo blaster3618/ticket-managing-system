@@ -7,7 +7,7 @@ from pathlib import Path
 
 WORK = Path(__file__).resolve().parents[1] / 'work'
 SCRIPT = WORK / 'payload/Launchers/maintenance_links.ps1'
-SHA = 'fbe27c85ba00694dd4504674bb393b39cbcf6f2b2625dda82546bedd0aa716f0'
+SHA = 'ead819d832ba8f40d9217a552e859b60d0fbe8eecfa74a3c3d92f231f58bec5f'
 PRODUCT = 'Ticket Support System'
 k = C.WinDLL('kernel32', use_last_error=True)
 k.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, C.c_void_p, W.DWORD, W.DWORD, W.HANDLE]
@@ -86,6 +86,8 @@ def exercise(root):
         USERPROFILE=str(temp),
         APPDATA=str(temp),
         LOCALAPPDATA=str(temp),
+        # An inherited module search path must not determine how Setup hashes shortcuts.
+        PSModulePath=str(temp / 'Modules'),
         PSModuleAnalysisCachePath=str(temp / 'ModuleAnalysisCache'),
     )
 

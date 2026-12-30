@@ -1,5 +1,7 @@
 # Setup runs this as the original, unprivileged user. Match the selected installation only.
 param([Parameter(Mandatory)][string]$InstallRoot)
+# Setup can inherit an incompatible module path from PowerShell 7.
+$env:PSModulePath = "$PSHOME\Modules"
 $ErrorActionPreference = 'Stop'
 
 function Assert-PortalPath([string]$Path) {

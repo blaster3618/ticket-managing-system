@@ -4,6 +4,8 @@ param(
     [Parameter(Mandatory)][string]$InstallRoot,
     [switch]$Trial, [switch]$Apply, [switch]$Desktop, [switch]$Startup, [string]$StagedData
 )
+# Setup can inherit an incompatible module path from PowerShell 7.
+$env:PSModulePath = "$PSHOME\Modules"
 $ErrorActionPreference = 'Stop'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 if (([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 20 }
