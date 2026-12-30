@@ -2,6 +2,8 @@
 
 [Project home](../README.md) · [All guides](README.md) · [Production handover](production.md)
 
+For a fresh hosted Linux installation with one release and `config/release.json`, see [cleanup without an administration directory](#hosted-linux-with-one-release).
+
 Use this optional administration directory on an **existing managed installation with two verified releases**. It gives Windows and hosted Linux operators the same directory names and commands. The boot task, web proxy, worker and recovery controls keep their original paths.
 
 For a new portal, start with [Windows Server and IIS](windows-production.md) or [Linux and Caddy](linux-production.md). Return here only when you have the host controls and inventories described below.
@@ -11,6 +13,7 @@ For a new portal, start with [Windows Server and IIS](windows-production.md) or 
 | Add a private administration directory | [Check prerequisites](#before-installation), then install on [hosted Linux](#hosted-linux) or [Windows](#windows) |
 | Maintain an existing layout | [Verify, refresh or remove links](#use-and-refresh) |
 | Adapt an existing deployment | [Group Linux launchers](#group-existing-hosted-linux-launchers) or [schedule Windows refresh](#automatic-refresh-on-managed-windows-hosts) |
+| Keep the live release and one rollback | [Enable automatic cleanup after successful updates](#keep-the-live-release-and-one-rollback) |
 | Move an older Windows release to a vault | [Check dependencies and plan retirement](#retire-a-historical-windows-release) |
 
 ## Directory map
@@ -227,4 +230,73 @@ if ($LASTEXITCODE) { throw 'Review classification and inventories' }
 
 Check the exit code each time. After an interruption, review both locations and the manifest before repeating the intended operation. Never overwrite a collision.
 
-The vault keeps `retirement.json`, source files and the original virtual environments. Verification checks source hashes, receipt hashes and environment metadata including file sizes and modification times. Moving these folders saves no disk space and supplies no off-host backup. Review retention explicitly after every release.
+The vault keeps `retirement.json`, source files and the original virtual environments. Verification checks source hashes, receipt hashes and environment metadata including file sizes and modification times. Moving these folders saves no disk space and supplies no off-host backup. Historical copies outside automatic cleanup still require review.
+
+## Keep the live release and one rollback
+
+[Automatic cleanup](../deploy/layout/retention.py) runs on the host after a verified update. Pushing to GitHub leaves running installations unchanged. Enable the procedure that matches your host. The standalone systemd and Windows production scripts do not generate the managed receipts described here.
+
+| Event | Live | Rollback | Removed |
+| --- | --- | --- | --- |
+| Fresh installation | A | None | Nothing |
+| First successful update | B | A | Nothing |
+| Next successful update | C | B | A |
+| Rollback | B | C | Nothing |
+
+Use a private deployment root and serialize updates. Finish each switch and its checks before the next change. Cleanup ignores unrelated staged folders, older archives and previous failed attempts. It never selects targets by date or directory order. Keep configuration, logs, attachments, databases, approvals, release receipts and independent backups outside disposable releases. Rebuild an older release from its reviewed source and runtime before using historical controls that name it.
+
+Run the disposable tests with Python 3.12 or later from the repository root. On Windows use a shell with symlink privileges.
+
+```sh
+python -B -m unittest discover -s scripts/tests
+```
+
+### Hosted Linux with one release
+
+Use [the receipt-based hook](../deploy/layout/receipt_retention.py) with grouped launchers that use `state/start-web.lock`, a single `config/release.json` and no administration directory. The receipt must contain a full lowercase `commit` and a `files` map of relative source paths to SHA-256 hashes. Keep the receipt, scripts and release trees under operator control. The trusted system Python at `/usr/bin/python3` needs version 3.12 or later and read access to process information. The launcher uses `/usr/bin/sha256sum` to verify both helper files.
+
+1. Start from one healthy release. Set `ROOT` to the canonical installation directory. From a reviewed checkout, stage the hook in a new private directory.
+
+   ```sh
+   umask 077
+   /usr/bin/python3 -I -B -S deploy/layout/receipt_retention.py stage \
+     --root "${ROOT:?}" --stage "$ROOT/ops/retention-review"
+   diff -u "$ROOT/ops/start-services.sh" "$ROOT/ops/retention-review/start-services.sh"
+   ```
+
+2. Review the diff and verify both digests. Hold the exclusive startup lock, confirm the active receipt is unchanged and save the current launcher outside the release tree. Move the new `retention-v1` directory into `ops` first and replace `ops/start-services.sh` atomically last. Keep the directory private and the launcher executable. Restore the saved launcher under the same lock to disable cleanup.
+3. During each deployment, preserve the hook when changing launcher paths. Use the normal backup and switch procedure to prepare the selected release, its trusted receipt and all launcher references. Pass the full outgoing and incoming commit IDs to the final startup step. The command starts the selected release and records the result. It does not download code or switch any paths.
+
+   ```sh
+   "$ROOT/start-services.sh" update "$OUTGOING" "$INCOMING"
+   ```
+
+   For a rollback use `"$ROOT/start-services.sh" rollback "$OUTGOING" "$INCOMING"`. Ordinary startup without arguments never prunes. A failed migration, web or mail check exits before the hook.
+
+4. Verify the pair in `ops/retention-v1/slots.json`. The helper checks the source inventories, launchers and running processes. It can remove only an exact displaced source directory under `releases`. Shared static files, external virtual environments and everything under `state` stay in place. Review missing or inconsistent evidence before the next update.
+
+### Grouped hosted Linux with an administration directory
+
+Start with two verified releases and working administration links.
+
+Use the reviewed private switch controller that holds `state/start-web.lock` across the update, health checks and recovery. From a trusted checkout set `ROOT` to the canonical host root and `PYTHON` to the trusted interpreter. Stage a new private pair, leaving the originals in place.
+
+```sh
+"$PYTHON" -I -B -S deploy/layout/prepare_retention.py --root "$ROOT" --stage "$ROOT/staging/retention-review"
+```
+
+Review the generated controller diff and the helper digest. Unknown controller formats or repeated installation require review. With the same exclusive lock held, save the original controller outside the releases, then atomically install the staged `retention.py` and `switch.py` in that order into `ops` with owner-only access. Release the lock and run `"$PYTHON" -I -B -S "$ROOT/ops/switch.py" preflight`. This validates the rollback target without switching. To disable cleanup, restore the saved controller under the lock before removing the unused helper.
+
+Only a verified `update <full-commit>` can retire the former rollback and its matching static directory. The cleanup checks the source receipt, static contents, launcher and process references and both retained links. The runtime is shared and stays in place. Read the controller output for a retirement message or review warning.
+
+### Managed Windows
+
+Start with two verified releases and working administration links. Use the existing one-minute refresh task with the approved controller. It must produce the private `ReleaseControls-v1` completion, approval and test records. Copy the reviewed `retention.py` beside the protected synchronizer, restrict it to SYSTEM and Administrators, and add `$options.RetentionSha256 = $retentionHash` to the task options before installation. Use verified hashes of the exact installed bytes for the new synchronizer and helper. Omitting the helper hash keeps link refresh alone.
+
+For an existing installation, check and save its task definition and private tools first. Between deployments, update the two scripts and helper and replace just the task action with the new `-SyncSha256` and `-RetentionSha256` arguments. Preserve the identity, triggers, working directory and settings. Run `Check` and `Sync` with the updated options and verify the next scheduled result. Restore the saved scripts and action together to undo the change. No shared services need restarting.
+
+The job requires an approved manifest, both maintenance locks, a verified refresh, a matching completed change and the prior approvals. The retired release includes its private `.venv`. Changed dependencies, unexpected runtime files, active references or missing evidence require review. Never store independent data in a release environment.
+
+### After each update
+
+Verify web and mail health and inspect controller output or task history. Where the administration directory is installed, run `portal.py check`. If cleanup fails, the successful deployment stays live. The helper moves only the selected paths to a private temporary directory and checks both retained slots again before deletion. It attempts to restore moved paths if the last check fails. Inspect any `retiring-*` remnant in private staging, `retention-v1` or `StandardLayout-v1` after an interruption. A partial deletion is not a usable backup. Idle runs do not retry deletion. Investigate warnings and reconcile any extra copy before another deployment.

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import stat
 import subprocess
 import sys
@@ -113,7 +114,7 @@ def run(root, tool, *args):
     )
 
 
-def sync(root, admin, portal_sha256, guard_sha256):
+def sync(root, admin, portal_sha256, guard_sha256, retention_sha256=None):
     local(root, True)
     local(admin, True)
     require(not root.is_relative_to(admin) and not admin.is_relative_to(root), 'Overlapping paths')
@@ -136,6 +137,7 @@ def sync(root, admin, portal_sha256, guard_sha256):
         before = local(manifest).read_bytes()
         if matches(root, admin, portal_sha256, before):
             return 'Already current'
+        former = parse(local(admin / 'layout.json').read_bytes())['commits']
         pinned(guard, guard_sha256)
         run(root, guard, 'saved', manifest)
         for action in ('refresh', 'check'):
@@ -143,6 +145,19 @@ def sync(root, admin, portal_sha256, guard_sha256):
             pinned(portal, portal_sha256)
             run(root, portal, action)
         require(local(manifest).read_bytes() == before and matches(root, admin, portal_sha256, before), 'Stale links')
+        if retention_sha256:
+
+            def verify():
+                require(local(manifest).read_bytes() == before and not blocked(root, controls), 'Deployment changed')
+                require(matches(root, admin, portal_sha256, before), 'Stale administration links')
+
+            try:
+                helper = local(ops / 'StandardLayout-v1', True) / 'retention.py'
+                pinned(helper, retention_sha256)
+                runpy.run_path(str(helper))['windows'](root, admin, former, before, verify)
+            except Exception as exc:
+                # The approved deployment and links remain valid even if retirement needs review.
+                raise SystemExit(f'Links refreshed. Review release cleanup ({type(exc).__name__}).') from None
         return 'Refreshed and verified'
 
 
@@ -152,6 +167,7 @@ if __name__ == '__main__':
     parser.add_argument('--admin', required=True, type=Path)
     parser.add_argument('--portal-sha256', required=True)
     parser.add_argument('--guard-sha256', required=True)
+    parser.add_argument('--retention-sha256')
     try:
         print(sync(**vars(parser.parse_args())))
     except OSError as exc:
