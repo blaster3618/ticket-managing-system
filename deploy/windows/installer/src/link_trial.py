@@ -7,7 +7,7 @@ from pathlib import Path
 
 WORK = Path(__file__).resolve().parents[1] / 'work'
 SCRIPT = WORK / 'payload/Launchers/maintenance_links.ps1'
-SHA = '11cf9deb2a54b10a49852bf50204cdd0482db1fe1fa171b636325d2d848ba50a'
+SHA = '9afcedf2fcf46d1190056a0c79c08f723b910c8a8be0cd23c5f25c828c7c5ee0'
 PRODUCT = 'Ticket Support System'
 k = C.WinDLL('kernel32', use_last_error=True)
 k.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, C.c_void_p, W.DWORD, W.DWORD, W.HANDLE]
@@ -128,7 +128,30 @@ def exercise(root):
         print('apply' if apply else 'preflight', out.returncode, flush=True)
         return out.returncode
 
+    desktop = shell / 'Desktop' / PRODUCT
+    review = desktop / '.local/settings-review/review.sqlite3'
+    review.parent.mkdir(parents=True)
+    review.write_bytes(b'synthetic')
     assert invoke() == 0 and not app.exists() and not state.exists()
+    for name in (
+        'state-dir.txt',
+        'dev-env.ps1',
+        'pgdata/PG_VERSION',
+        'user-runtime/.local/dev-env.ps1',
+        'user-runtime/.local/pgdata/PG_VERSION',
+    ):
+        marker = desktop / '.local' / name
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+        assert invoke() == 23
+        marker.unlink()
+    (desktop / '.portable').mkdir()
+    assert invoke() == 24
+    (desktop / '.portable').rmdir()
+    state.mkdir(parents=True)
+    assert invoke() == 12 and review.read_bytes() == b'synthetic'
+    state.rmdir()
+    print('PASS review workspace, native and portable markers, and existing data preflight', flush=True)
     app.mkdir(parents=True)
     stage.mkdir(parents=True)
     token = secrets.token_bytes(48)

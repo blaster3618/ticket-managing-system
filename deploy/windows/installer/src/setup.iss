@@ -1,9 +1,9 @@
 [Setup]
 AppId={{056A34B0-B9BE-481C-B40F-226B76ECF7A5}
 AppName=Ticket Support System
-AppVersion=0.7.1-preview
-AppVerName=Ticket Support System 0.7.1 Preview
-VersionInfoVersion=0.7.1.0
+AppVersion=0.7.2-preview
+AppVerName=Ticket Support System 0.7.2 Preview
+VersionInfoVersion=0.7.2.0
 VersionInfoDescription=Ticket Support System - Setup and maintenance
 VersionInfoProductName=Ticket Support System
 DefaultDirName={code:InstallLocation}
@@ -31,7 +31,7 @@ CloseApplications=no
 RestartApplications=no
 AllowCancelDuringInstall=no
 OutputDir=..\work\compiled
-OutputBaseFilename=TicketSupportSetup-0.7.1-preview-x64
+OutputBaseFilename=TicketSupportSetup-0.7.2-preview-x64
 Compression=lzma2/fast
 SolidCompression=yes
 DiskSpanning=no
@@ -216,13 +216,26 @@ begin
   if ImportedTarget then Result := Result + ' - Imported';
 end;
 
+function PlainDirectory(Path: String): Boolean;
+begin
+  Result := (GetAttrs(Path) and $410) = $10;
+end;
+
+function PlainFile(Path: String): Boolean;
+begin
+  Result := (GetAttrs(Path) and $410) = 0;
+end;
+
 function LinkedData(ApplicationPath: String): String;
 var Marker: String;
     Bytes: AnsiString;
+    Size: Int64;
 begin
   Result := '';
   Marker := ApplicationPath + '\Application\.local\state-dir.txt';
-  if ((GetAttrs(Marker) and $400) = 0) and LoadStringFromFile(Marker, Bytes) then begin
+  if PlainDirectory(ApplicationPath) and PlainDirectory(ApplicationPath + '\Application') and
+     PlainDirectory(ExtractFileDir(Marker)) and PlainFile(Marker) and FileSize64(Marker,Size) and
+     (Size < 4096) and LoadStringFromFile(Marker, Bytes) then begin
     Result := Trim(Utf8Decode(Bytes));
     if Copy(Result,1,1) = #$FEFF then Delete(Result,1,1);
   end;
@@ -250,6 +263,8 @@ begin
   for I := 4 to Length(Path) do
     if (Ord(Path[I]) < 32) or (Pos(Copy(Path,I,1), ':"<>|?*/') > 0) then Exit;
   if (DriveType(Copy(Path,1,3)) <> 3) or (CompareText(ExpandFileName(Path),Path) <> 0) then Exit;
+  if (Pos(UpperCase(AddBackslash(ExtractFileDir(ActivePath))),UpperCase(AddBackslash(Path))) = 1) or
+     (Pos(UpperCase(AddBackslash(Path)),UpperCase(AddBackslash(ActivePath))) = 1) then Exit;
   Cursor := Path;
   while Length(Cursor) > 3 do begin
     if ((GetAttrs(Cursor) and $400) <> 0) or not DirExists(Cursor) then Exit;
@@ -269,37 +284,96 @@ begin
   Result := Completed and not Trial and (Operation <> 'uninstall');
 end;
 
-function HasRemovalBackup(Path: String): Boolean;
-var Search: TFindRec;
+function RemovalArchive(Path, Name: String): Boolean;
+var I: Integer;
+    Stream: TFileStream;
+    Header: AnsiString;
 begin
-  Result := FindFirst(Path + '\Backups\maintenance\uninstall-*.age', Search);
-  if Result then FindClose(Search);
+  Result := False;
+  if (Length(Name) <> 47) or (Copy(Name,1,10) <> 'uninstall-') or (Name[19] <> 'T') or
+     (Copy(Name,26,2) <> 'Z-') or (Copy(Name,44,4) <> '.age') or not PlainFile(Path + Name) then Exit;
+  for I := 11 to 25 do
+    if (I <> 19) and (Pos(Copy(Name,I,1),'0123456789') = 0) then Exit;
+  for I := 28 to 43 do
+    if Pos(Copy(Name,I,1),'0123456789abcdef') = 0 then Exit;
+  try
+    Stream := TFileStream.Create(Path + Name, fmOpenRead or fmShareDenyNone);
+    try
+      SetLength(Header,22);
+      Result := (Stream.Read(Header,22) = 22) and (Header = 'age-encryption.org/v1' + #10);
+    finally
+      Stream.Free;
+    end;
+  except
+    Result := False;
+  end;
 end;
 
 function Retained(Path: String): Boolean;
+var Search: TFindRec;
+    Version: AnsiString;
+    Size: Int64;
+    Folder: String;
 begin
-  Result := DirExists(Path + '\Database') and FileExists(Path + '\Configuration\dev-env.ps1') and
-    FileExists(Path + '\Recovery\backup-identity.txt') and
-    HasRemovalBackup(Path);
+  Result := False;
+  Folder := Path + '\Backups\maintenance\';
+  if not (PlainDirectory(Path) and PlainDirectory(Path + '\Database') and
+    PlainFile(Path + '\Database\PG_VERSION') and FileSize64(Path + '\Database\PG_VERSION',Size) and
+    (Size <= 8) and LoadStringFromFile(Path + '\Database\PG_VERSION',Version) and (Trim(Version) = '17') and
+    PlainDirectory(Path + '\Database\global') and PlainFile(Path + '\Database\global\pg_control') and
+    PlainDirectory(Path + '\Attachments') and PlainDirectory(Path + '\Logs') and
+    PlainDirectory(Path + '\Configuration') and PlainFile(Path + '\Configuration\dev-env.ps1') and
+    PlainFile(Path + '\Configuration\web-port.txt') and PlainDirectory(Path + '\Recovery') and
+    PlainFile(Path + '\Recovery\backup-identity.txt') and PlainFile(Path + '\Recovery\backup-recipient.txt') and
+    PlainDirectory(Path + '\Backups') and PlainDirectory(Path + '\Backups\maintenance')) then Exit;
+  if FindFirst(Folder + 'uninstall-*.age', Search) then try
+    repeat
+      Result := RemovalArchive(Folder, Search.Name);
+    until Result or not FindNext(Search);
+  finally
+    FindClose(Search);
+  end;
+end;
+
+function PreviousProblem: String;
+var Previous, Manifest, Digest, Data: String;
+begin
+  Result := '';
+  Previous := ActivePath + ' - Previous';
+  if Absent(Previous) then Exit;
+  Result := 'Setup cannot verify the previous application. Preserve this folder and its original data for recovery.' + #13#10 + Previous;
+  Manifest := Previous + '\Manifest.json';
+  Data := LinkedData(Previous);
+  if (Data = '') or not PlainFile(Manifest) then Exit;
+  try
+    Digest := Lowercase(GetSHA256OfFile(Manifest));
+  except
+    Exit;
+  end;
+  if (Digest <> '{#ApprovedManifest}') and (Pos('|' + Digest + '|','|{#PreviousManifests}|') = 0) then Exit;
+  if (CompareText(Data,DataLocation) <> 0) and
+     ((CompareText(Data,DefaultDataLocation) <> 0) or not Absent(DefaultDataLocation)) then begin
+    Result := 'The previous application points to another data folder. Verify the original data before proceeding.' + #13#10 + Data;
+    Exit;
+  end;
+  Result := '';
 end;
 
 function CheckTarget: String;
 begin
   Result := '';
-  if not Absent(InstallLocation('')) or not Absent(ActivePath + ' - Replaced') then
-    Result := 'A previous maintenance operation may be incomplete. Preserve all folders for recovery. Setup will not overwrite them.'
-  else if Absent(ActivePath) and not Absent(ActivePath + ' - Previous') then
-    Result := 'An interrupted upgrade left the previous application folder in place. Preserve it and the original data for recovery.'
-  else if Operation = 'reconnect' then begin
+  if Operation = 'reconnect' then begin
     if not Absent(ActivePath) then
       Result := 'An application is already present. Choose Repair or Upgrade instead.'
     else if not ValidDataPath(DataLocation) then
       Result := 'Choose the private data folder for this installation on a local drive. Linked folders and data used by another portal cannot be selected.'
     else if not Retained(DataLocation) then
-      Result := 'No retained portal with an uninstall backup was found here. Choose the folder containing Database, Configuration, Recovery and Backups.'
+      Result := 'No complete retained portal was found here. Select the folder with the PostgreSQL 17 database, attachments, logs, configuration, recovery keys and encrypted uninstall backup.'
     else if not Absent(DataLocation + '\Database\postmaster.pid') then
       Result := 'Stop PostgreSQL before reconnecting. Keep the PID file in place.';
   end
+  else if Absent(ActivePath) and not Absent(ActivePath + ' - Previous') then
+    Result := 'Only a previous application copy remains. Choose Install a portal to reinstall using retained data or start a new portal. Keep the previous copy for recovery.'
   else if not FileExists(ActivePath + '\Manifest.json') then
     Result := 'No supported installation was found at ' + ActivePath + '. For a manual installation, choose Migrate instead.'
   else if not ValidDataPath(DataLocation) or
@@ -321,20 +395,21 @@ end;
 
 function Existing: String;
 begin
-  if Maintenance then begin Result := CheckTarget; Exit; end;
   Result := '';
-  if not Absent(DataLocation) then
-    Result := 'A data folder already exists or cannot be inspected.' + #13#10 + DataLocation
-  else if not Absent(InstallLocation('')) then
-    Result := 'An application folder already exists or cannot be inspected.' + #13#10 + InstallLocation('')
-  else if not Trial and Fresh then begin
-    if ManualLocation <> '' then
-      Result := 'A manual installation was detected.'
-    else if not Absent(ExpandConstant('{userdesktop}\Ticket Support System\.portable')) then
-      Result := 'A portable installation was detected on this desktop.';
-  end;
-  if Result <> '' then
-    Result := Result + #13#10#13#10 + 'Setup cannot replace existing files. For a manual installation, choose Migrate to make a separate verified copy.';
+  if not Absent(ActivePath + ' - Maintenance') or not Absent(ActivePath + ' - Replaced') then
+    Result := 'A previous maintenance operation may be incomplete. Preserve the application and data folders for recovery.' + #13#10 + ActivePath
+  else if Maintenance then Result := CheckTarget
+  else if not Absent(ActivePath) then
+    Result := 'An application folder already exists or cannot be inspected. Choose Modify installation for an installed portal or Migrate for a manual portal.' + #13#10 + ActivePath
+  else if not Absent(DataLocation) then begin
+    if Retained(DataLocation) then
+      Result := 'Retained portal data found. Choose Install a portal, then Reinstall using existing data.'
+    else
+      Result := 'The data folder exists or cannot be inspected. Verify the database, configuration, recovery keys and uninstall backup before proceeding. Setup will not replace it.';
+    Result := Result + #13#10 + DataLocation;
+  end else if not Trial and Fresh and (ManualLocation <> '') then
+    Result := 'A manual installation was detected. Choose Migrate to make a separate verified copy.';
+  if (Result = '') and (not Maintenance or (Operation = 'reconnect')) then Result := PreviousProblem;
 end;
 
 function InitializeSetup: Boolean;
@@ -542,6 +617,13 @@ begin
   end;
 end;
 
+function PreservationNotice(NewLine: String): String;
+begin
+  Result := '';
+  if (not Maintenance or (Operation = 'reconnect')) and not Absent(ActivePath + ' - Previous') then
+    Result := NewLine + NewLine + 'Setup will preserve this earlier application in a folder named ' + ActivePath + ' - Previous - Preserved followed by the date and time. Setup will not import data from this copy.';
+end;
+
 function UpdateReadyMemo(Space, NewLine, InfoUser, InfoDir, InfoType, InfoComponents, InfoGroup, InfoTasks: String): String;
 begin
   if Maintenance then begin
@@ -553,7 +635,7 @@ begin
     if Operation = 'uninstall' then
       Result := Result + 'Only the application, previous installer version and its own shortcuts will be removed. Choose Reinstall using existing data to use the retained data again.'
     else if Operation = 'reconnect' then
-      Result := Result + 'Setup will verify the retained data and ask you to confirm the database location, counts and backup date before reconnecting. Sign in with your existing account.' + NewLine + InfoTasks
+      Result := Result + 'Setup will verify the retained data and ask you to confirm the database location, counts and backup date before reconnecting. Sign in with your existing account.' + NewLine + InfoTasks + PreservationNotice(NewLine)
     else Result := Result + 'After setup, open the portal to resume service.' + NewLine + InfoTasks;
     Exit;
   end;
@@ -563,7 +645,7 @@ begin
   Result := Result + 'Application' + NewLine + Space + InstallLocation('') + NewLine + NewLine +
     'Private data and encrypted backups' + NewLine + Space + DataLocation + NewLine + NewLine +
     'Portal address' + NewLine + Space + 'http://127.0.0.1:' + IntToStr(WebPort) + '/' + NewLine +
-    NewLine + AccessSummary(NewLine) + InfoTasks;
+    NewLine + AccessSummary(NewLine) + InfoTasks + PreservationNotice(NewLine);
 end;
 
 
@@ -642,6 +724,28 @@ begin
   if ConfigureAccess then Result := IntToStr(StartupPage.SelectedValueIndex) + '|' + LanAddress;
 end;
 
+function MoveSlot(Source, Dest: String): Boolean; forward;
+
+function PreservePrevious: String;
+var Previous, Saved: String;
+begin
+  Result := Existing;
+  Previous := ActivePath + ' - Previous';
+  if (Result <> '') or Absent(Previous) then Exit;
+  Saved := Previous + ' - Preserved ' + GetDateTimeString('yyyymmdd-hhnnss','-','-');
+  if MoveSlot(Previous,Saved) then Log('Previous application preserved in ' + Saved)
+  else Result := 'Could not preserve the previous application. Close any programs using this folder and try again.' + #13#10 + Previous;
+end;
+
+function ConflictMessage(Code: Integer): String;
+begin
+  case Code of
+    12: Result := 'The data location is already in use. Check for a retained installation before retrying.' + #13#10 + DataLocation;
+    23: Result := 'Native portal files were found in Ticket Support System on your desktop. Verify the original data and choose Migrate for a supported PostgreSQL 17 portal.';
+    24: Result := 'A portable installation was detected in Ticket Support System on your desktop. Keep its data separate. Docker migration is unsupported.';
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var P, PsArgs: String;
     Code: Integer;
@@ -664,24 +768,18 @@ begin
   if Maintenance then begin
     { Retain the exact reviewed path even while the original application is moved aside. }
     LockedData := DataLocation;
+    if Operation = 'reconnect' then Result := PreservePrevious;
     Exit;
   end;
   P := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
   PsArgs := '-NoProfile -NonInteractive -Command "try { ' +
     'if (([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {exit 20}; ';
-  if not Trial and Fresh then
-    PsArgs := PsArgs +
-      '$d=[Environment]::GetFolderPath(''DesktopDirectory''); $m=[Environment]::GetFolderPath(''Programs''); ' +
-      'if (!$d -or !$m) {exit 14}; ' +
-      'if ((Test-Path -LiteralPath ($d+''\Ticket Support System\.local\state-dir.txt'')) -or (Test-Path -LiteralPath ($d+''\Ticket Support System\.portable''))) {exit 15}; ';
   PsArgs := PsArgs + '$s=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, ' +
     IntToStr(WebPort) + '); $s.Server.ExclusiveAddressUse=$true; $s.Start(); $s.Stop(); exit 0 } catch { exit 1 }"';
   if not ExecAsOriginalUser(P,PsArgs,'',SW_HIDE,ewWaitUntilTerminated,Code) then
     Result := 'Windows could not start the setup checks.'
   else case Code of
     0: Result := '';
-    14: Result := 'Windows shortcut folders are unavailable.';
-    15: Result := 'An existing installation or shortcut was detected. No files have been replaced.';
     20: Result := 'Start Setup normally from your Windows account and allow the Windows approval prompt. Do not use Run as administrator.';
   else
     Result := 'The web port is unavailable. Go back and choose a different port.';
@@ -696,11 +794,13 @@ begin
     if Trial then PsArgs := PsArgs + ' -Trial';
     if not ExecAsOriginalUser(P,PsArgs,'',SW_HIDE,ewWaitUntilTerminated,Code) then
       Result := 'Windows could not check the shortcut locations.'
+    else if (Code = 12) or (Code = 23) or (Code = 24) then Result := ConflictMessage(Code)
     else if Code = 15 then
       Result := 'A requested shortcut already exists. Keep the existing shortcut and deselect that option, or move the shortcut before retrying.'
     else if Code <> 0 then
       Result := 'A shortcut folder is unavailable. Check permissions before trying again.';
   end;
+  if Result = '' then Result := PreservePrevious;
   if Result <> '' then Log(Result);
 end;
 
@@ -758,7 +858,7 @@ begin
     ExitCode := 22;
   if ExitCode <> 0 then begin
     case ExitCode of
-      12: Msg := 'A data folder already exists. Setup will not replace it.';
+      12,23,24: Msg := ConflictMessage(ExitCode);
       14: Msg := 'A Windows shortcut folder is unavailable.';
       15: Msg := 'A shortcut with the same name already exists. It was not replaced.';
       16: Msg := 'The web port became unavailable.';
@@ -779,7 +879,7 @@ begin
         Log('Unconfigured application set aside for a safe retry.');
     end;
     if WizardSilent then Exit;
-    SuppressibleMsgBox(Msg + #13#10 + 'No existing installation was replaced. The original remains available.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox(Msg + #13#10 + 'Setup stopped without replacing any existing installation.', mbError, MB_OK, IDOK);
     Abort;
   end;
   Marker := ExpandConstant('{app}\Application\.local\state-dir.txt');

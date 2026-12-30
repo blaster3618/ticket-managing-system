@@ -75,7 +75,7 @@ If a log cannot be written or rotated, the supervisor keeps reading worker outpu
 
 | Host | Trusted LAN access | Other port |
 | --- | --- | --- |
-| Windows Setup 0.7.1 preview | **Modify installation → Change startup and network access**. Choose a [reserved private address](../README.md#use-a-fixed-ip-on-a-trusted-lan). | Setup saves the port chosen during installation. |
+| Windows Setup 0.7.2 preview | **Modify installation → Change startup and network access**. Choose a [reserved private address](../README.md#use-a-fixed-ip-on-a-trusted-lan). | Setup saves the port chosen during installation. |
 | Native Windows | `launchers\start-local.bat` enables the LAN. Run `.\launchers\start-local.ps1` for host-only access. | `powershell -File .\launchers\start-local.ps1 -Lan -Port 18080` |
 | Native macOS or Linux | Replace the example with the host address in `PORTAL_LAN_HOST=192.168.1.20 sh ./launchers/start-local.sh`. | The launcher uses port 8080. |
 | Docker on Windows | Run `.\launchers\start-portable.bat -Lan` with the Linux engine running. | Set `$env:PORTAL_PORT = '18080'` in PowerShell before running the launcher. |
@@ -381,6 +381,10 @@ Setup recommends an operation based on what it finds. Verify the selected portal
 | Older installer-managed version | Modify installation > Upgrade an existing installation |
 | Same installer-managed version | Modify installation > Repair the current installation |
 | Uninstalled portal with its data still in place | Install a portal > Reinstall using existing data |
+
+If a failed installation left only a recognized `- Previous` application copy, Setup checks its data pointer before you install. It keeps that copy under `- Previous - Preserved` with a timestamp. If you expect tickets and Setup offers a new portal, stop and locate the original data or a verified backup first. A new portal starts empty. Never delete a data folder to dismiss a warning.
+
+A desktop project with only development files in `.local` can stay in place. Setup checks for native database and configuration markers, portable installations and existing data destinations before copying application files. If it cannot identify a previous copy or finds incomplete data, preserve the folders and check the original installation path.
 
 For maintenance, save work and select **Stop portal and workers** on the portal location page. It checks process ownership, stops the selected portal and its workers, then requests a controlled PostgreSQL shutdown. Let any backup or restore finish first. If Setup cannot identify the processes, stop that installation manually and retry. Never delete the PostgreSQL PID file.
 

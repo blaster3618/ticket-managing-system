@@ -206,7 +206,7 @@ If verification fails, keep writes stopped. Restore the matching pre-upgrade bac
 
 ## Windows installer preview
 
-The [installer](../deploy/windows/installer/) targets Windows x64 and PostgreSQL 17. Version `0.7.1-preview` recognizes the reviewed `0.3.0`–`0.3.3`, `0.5.0`, `0.6.0` and `0.7.0` manifests. The 0.6.0 sidebar hotfix is accepted only for the pinned file and exact reviewed bytes. Use the [clean PC checklist](windows-preview.md) to test real elevation, system-wide permissions, shortcuts and reboot behaviour on a disposable Windows machine. The preview has no release approval.
+The [installer](../deploy/windows/installer/) targets Windows x64 and PostgreSQL 17. Version `0.7.2-preview` recognizes the reviewed `0.3.0`–`0.3.3`, `0.5.0`, `0.6.0`, `0.7.0` and `0.7.1` manifests. The 0.6.0 sidebar hotfix is accepted only for the pinned file and exact reviewed bytes. Use the [clean PC checklist](windows-preview.md) to test real elevation, system-wide permissions, shortcuts and reboot behaviour on a disposable Windows machine. The preview has no release approval.
 
 ### Automatic preview builds
 
@@ -224,7 +224,7 @@ Use a fresh Windows clone with a short path and full Git history. Put Git, Power
 
 From the repository root, run [`./deploy/windows/installer/build-preview.ps1`](../deploy/windows/installer/build-preview.ps1). The three files appear under `deploy/windows/installer/work/preview/`. Keep all generated files out of Git.
 
-Application inputs come from Git at `2dec4d6`. If packaged code changes, the build stops to prevent a stale preview. Review the new input tree and update the bundle, staging, installer and independent privacy pins together. The root [VERSION](../VERSION) must match the Inno preview version and filename. Never copy an unapproved CI digest into a release pin.
+Application inputs come from Git at `e045dd5`. If packaged code changes, the build stops to prevent a stale preview. Review the new input tree and update the bundle, staging, installer and independent privacy pins together. The root [VERSION](../VERSION) must match the Inno preview version and filename. Never copy an unapproved CI digest into a release pin.
 
 ### Installer qualification
 

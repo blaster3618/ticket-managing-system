@@ -22,7 +22,8 @@ OLD = {'ccd69450c0226c069710d7b517107f7dfa4968e2af793d98bfb9010b3d9cffef': '0.3.
        'f162bce2381281f4d11c13ecb9e82170912fc503dbfc7c7263272d22b3afd8cc': '0.3.3-preview',
        '2d776f65dce0cff9c72abb1b17fab2a704a90c7b244ce0d268a11bd79cb078fe': '0.5.0-preview',
        PREVIEW_060: '0.6.0-preview',
-       '46be3439ea11c3cfa7f735552e7925ea358c4369c8c61d23a615c9cc8ff87fe7': '0.7.0-preview'}
+       '46be3439ea11c3cfa7f735552e7925ea358c4369c8c61d23a615c9cc8ff87fe7': '0.7.0-preview',
+       '96fec93f5d7d9f93a460f75c7f398576b5747259c4f027e226d4a167a18cbba2': '0.7.1-preview'}
 
 
 def require(test, code=41):
@@ -185,7 +186,7 @@ def main():
     previous = app.with_name(app.name + ' - Previous')
     replaced = app.with_name(app.name + ' - Replaced')
     require(re.fullmatch('[a-f0-9]{64}', args.manifest))
-    this = {args.manifest: '0.7.1-preview'}
+    this = {args.manifest: '0.7.2-preview'}
     approved = {**OLD, **this}
     if args.phase == 'clear':
         require(ROOT == stage)

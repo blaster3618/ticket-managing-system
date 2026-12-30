@@ -61,13 +61,24 @@ try {
     $install = $Action -eq 'install'
     if ($Startup -and $Action -ne 'modify' -and (!$install -or $product -ne 'Ticket Support System')) { exit 11 }
     if ($StagedData -and (!$install -or !$Apply)) { exit 11 }
-    if ($Apply -and $install) {
+    if ($install) {
         $parent = if ($Trial) { "$base\ProgramData" } else { [Environment]::GetFolderPath('CommonApplicationData') }
-        if (!$installed -or !$StagedData -or !$parent -or [IO.Path]::GetDirectoryName($StagedData) -ne $parent -or
-            [IO.Path]::GetFileName($StagedData) -cnotmatch '^TSS-New-[a-f0-9]{32}$' -or
-            !(Test-ShortcutPath $StagedData)) { exit 11 }
+        if (!$parent) { exit 14 }
         $state = Join-Path $parent $product
         if (Test-ShortcutPath $state) { exit 12 }
+        # The same original-user check runs before extraction, provisioning and publication.
+        if ($product -eq 'Ticket Support System') {
+            if (!$desk) { exit 14 }
+            $source = Join-Path $desk $product
+            foreach ($marker in @('state-dir.txt','dev-env.ps1','pgdata\PG_VERSION',
+                                   'user-runtime\.local\dev-env.ps1','user-runtime\.local\pgdata\PG_VERSION')) {
+                if (Test-Path -LiteralPath "$source\.local\$marker") { exit 23 }
+            }
+            if (Test-Path -LiteralPath "$source\.portable") { exit 24 }
+        }
+        if ($Apply -and (!$installed -or !$StagedData -or [IO.Path]::GetDirectoryName($StagedData) -ne $parent -or
+            [IO.Path]::GetFileName($StagedData) -cnotmatch '^TSS-New-[a-f0-9]{32}$' -or
+            !(Test-ShortcutPath $StagedData))) { exit 11 }
     }
     $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $description = 'Open Ticket Support System on this computer'

@@ -73,6 +73,11 @@ begin
     Observe('welcome');
     Observe('default=' + Operation);
     Observe('default-target=' + IntToStr(TargetPage.SelectedValueIndex));
+    if Pos('refuse-',Scenario) = 1 then begin
+      Observe('refused=' + Existing);
+      PostClick(WizardForm.CancelButton.Handle, 245, 0, 0);
+      Exit;
+    end;
   end else if CurPageID = ModePage.ID then begin
     Observe('mode');
     Choice := StrToIntDef(ExpandConstant('{param:MODE|0}'),0);
@@ -174,7 +179,9 @@ def compiler(folder):
     source = source[: source.index('[Files]')] + (
         '[Files]\nSource: "dummy.txt"; Flags: dontcopy\n#define ApprovedManifest "'
         + expected
-        + '"\n\n'
+        + '"\n'
+        + (ROOT / 'work/files.iss').read_text(encoding='utf-8-sig').splitlines()[1]
+        + '\n\n'
         + source[source.index('[Code]') :]
     )
     source = re.sub(r'^AppId=.*$', 'AppId=TSS-Testing-' + secrets.token_hex(8), source, flags=re.M)
@@ -384,7 +391,9 @@ def run_private(exe, args):
         need(close(h), 'Private desktop did not close')
 
 
-def scenario(exe, mode, target=0, invalid=False, shortcut=False, relocated=False, signin=False):
+def scenario(
+    exe, mode, target=0, invalid=False, shortcut=False, relocated=False, signin=False, previous=False, refuse=''
+):
     op = ('new', 'import', 'upgrade', 'repair', 'uninstall', 'reconnect', 'modify')[mode]
     root = WORK / ('TSS-Trial-' + secrets.token_hex(6))
     need(root.resolve() == root and root.parent == WORK, 'Redirected path')
@@ -406,16 +415,29 @@ def scenario(exe, mode, target=0, invalid=False, shortcut=False, relocated=False
         (desktop / '.local').mkdir(parents=True)
         (desktop / 'manage.py').touch()
         (desktop / '.local/state-dir.txt').write_text(str(root / 'NativeState'))
+    if previous:
+        old = app.with_name(selected + ' - Previous')
+        (old / 'Application/.local').mkdir(parents=True)
+        (old / 'Application/.local/state-dir.txt').write_text(str(data))
+        shutil.copyfile(ROOT / 'work/payload/Manifest.json', old / 'Manifest.json')
+        review = root / 'Shell/Desktop' / product / '.local/settings-review'
+        review.mkdir(parents=True)
+        (review / 'review.sqlite3').touch()
     if mode == 5:
-        (data / 'Database').mkdir(parents=True)
+        (data / 'Attachments').mkdir(parents=True)
+        (data / 'Logs').mkdir()
         for name in (
+            'Database/PG_VERSION',
+            'Database/global/pg_control',
             'Configuration/dev-env.ps1',
+            'Configuration/web-port.txt',
             'Recovery/backup-identity.txt',
-            'Backups/maintenance/uninstall-synthetic.age',
+            'Recovery/backup-recipient.txt',
+            'Backups/maintenance/uninstall-20261201T130000Z-0123456789abcdef.age',
         ):
             path = data / name
-            path.parent.mkdir(parents=True)
-            path.write_text('TEST ONLY')
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'17\n' if name.endswith('PG_VERSION') else b'age-encryption.org/v1\nTEST ONLY')
     elif mode >= 2:
         (app / 'Application/.local').mkdir(parents=True)
         (data / 'Database').mkdir(parents=True)
@@ -424,6 +446,13 @@ def scenario(exe, mode, target=0, invalid=False, shortcut=False, relocated=False
             shutil.copyfile(ROOT / 'work/payload/Manifest.json', app / 'Manifest.json')
         else:
             (app / 'Manifest.json').write_text('{}')
+
+    if refuse == 'unknown':
+        (old / 'Manifest.json').write_text('{}')
+    elif refuse == 'mismatch':
+        (old / 'Application/.local/state-dir.txt').write_text(str(root / 'ProgramData/Other'))
+    elif refuse == 'invalid-backup':
+        next((data / 'Backups/maintenance').glob('uninstall-*.age')).write_bytes(b'not an archive')
 
     def snapshot():
         return {
@@ -435,6 +464,8 @@ def scenario(exe, mode, target=0, invalid=False, shortcut=False, relocated=False
 
     before = snapshot()
     case = 'relocated' if relocated else 'invalid' if invalid else 'signin' if signin else op
+    if refuse:
+        case = 'refuse-' + refuse
     args = ['/MODE=' + str(mode), '/TARGET=' + str(target), '/SCENARIO=' + case]
     if shortcut:
         args.extend(['/MAINTAIN=uninstall', '/PORTAL=imported'])
@@ -454,6 +485,14 @@ def scenario(exe, mode, target=0, invalid=False, shortcut=False, relocated=False
     )
     need(rc == 2 and trace[-1] == 'cancel', 'Setup did not cancel safely')
     need(snapshot() == before, 'Synthetic source or destination was modified')
+    if refuse:
+        message = {
+            'unknown': 'Setup cannot verify the previous application',
+            'mismatch': 'The previous application points to another data folder',
+            'invalid-backup': 'The data folder exists or cannot be inspected',
+        }[refuse]
+        need('default=new' in info and any(s.startswith('refused=' + message) for s in info), 'Unsafe recommendation')
+        return case
     need('welcome' in info and ('mode' in info) != shortcut, 'Wrong mode page')
     need(shortcut or 'selected=' + op in trace, 'Wrong selection')
     need(
@@ -491,6 +530,9 @@ def scenario(exe, mode, target=0, invalid=False, shortcut=False, relocated=False
     need(('Create a desktop shortcut' in memo) == (mode not in (4, 6)), 'Incorrect shortcut summary')
     need(('startup=0' in info) == (mode in (0, 6)), 'Wrong startup defaults')
     need(('access=0' in info) == (mode in (0, 6)) and ('lan' in info) == (mode == 6), 'Wrong LAN options')
+    if previous:
+        need(' - Previous' in memo and 'preserve' in memo, 'Missing preservation notice')
+        kind += ' with previous application'
     if mode == 6:
         need('before sign-in' in memo and '192.168.1.50' in memo, 'Missing boot or LAN setting')
     if mode == 0:
@@ -538,7 +580,12 @@ def main():
     passed.append(scenario(exe, 4, 1, shortcut=True))
     passed.append(scenario(exe, 5, relocated=True))
     passed.append(scenario(exe, 3, relocated=True))
-    need(len(set(passed)) == 17, 'Incomplete wizard coverage')
+    passed.append(scenario(exe, 0, previous=True))
+    passed.append(scenario(exe, 5, previous=True))
+    passed.append(scenario(exe, 0, previous=True, refuse='unknown'))
+    passed.append(scenario(exe, 0, previous=True, refuse='mismatch'))
+    passed.append(scenario(exe, 5, refuse='invalid-backup'))
+    need(len(set(passed)) == 22, 'Incomplete wizard coverage')
     result = {
         'version': version,
         'manifest_sha256': digest(ROOT / 'work/payload/Manifest.json'),

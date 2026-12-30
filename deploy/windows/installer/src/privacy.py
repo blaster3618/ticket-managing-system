@@ -11,14 +11,14 @@ from vendor_review import SSH_PARSER, credential_view, host_view
 
 W = HERE / 'work'
 PAYLOAD = W / 'payload'
-Z = HERE / 'bundle/dist/TicketSupport-Phase3A-2dec4d6-win-x64.zip'
-EXE = W / 'compiled/TicketSupportSetup-0.7.1-preview-x64.exe'
+Z = HERE / 'bundle/dist/TicketSupport-Phase3A-e045dd5-win-x64.zip'
+EXE = W / 'compiled/TicketSupportSetup-0.7.2-preview-x64.exe'
 REPORT = HERE / 'work/privacy.json'
-ZIP_SHA = 'aa7b077d8870ab0f41755a06e603376418eee0c2b400b4fd65c7f65e44a36fec'
+ZIP_SHA = 'ba1dd3190b2db604c1830040df3cc8c8e0bea55caf2dfb48d0eb05ba803d7d24'
 EXE_SHA = None  # No separately approved executable for this preview.
 ISCC_SHA = '0a8757031b33777e4c9cbffee40f11a5062b36d25cbe144c1db73b6102b80ad7'
-MANIFEST_SHA = '96fec93f5d7d9f93a460f75c7f398576b5747259c4f027e226d4a167a18cbba2'
-COMMIT = '2dec4d6bf08c0c2540b3cfd4b41d41d7f89e5a0b'
+MANIFEST_SHA = '24b8472140c49fdab310a0503d051b65ac07b743cff807b00af18282befe3a3f'
+COMMIT = 'e045dd57ec171ae9d6a0a38aedd23992d9c45191'
 # Reviewed edits to the ZIP: remove the used first-admin code and isolate launcher settings.
 CHANGES = {
     'Application/accounts/first_admin.py': 'f49ebafff14d20fe5246fe800cc5a8444cf44f5852831fe471bc7b6c6c301aa2',
@@ -27,12 +27,12 @@ CHANGES = {
 ADDITIONS = {
     'Launchers/installed-access.ps1': '94c6b49979cb08980a5439a56d2a295763f70a83a196716feed8e4ddb3008ea8',
     'Launchers/uninstall.ps1': 'd8f15e405d915ae2760584111fa8246cc73f95d25833fba3345e9f573c526e25',
-    'Launchers/configure.ps1': 'd00a24f9ef2ce54c5c74b5000bd68ff88f977e9952852203a0e15dd167c878d5',
+    'Launchers/configure.ps1': '9e0df19746c8db1833da39059b21daaa179a389eb329afae28756740e450a6c9',
     'Launchers/import_database.py': '4c2e57475d3ff4f71a89e1aefd9fb9dc4134ef06c502bb3246965928f4011648',
     'Launchers/import_portal.py': '253ce9c30d204ba3de8bd8e19647fb3c0fb2d7712160048faadcf0977e5b273e',
     'Launchers/maintenance_check.py': '4bb0735cc0afb69a041b5e4fff7df3fceb02d73e1d618a74cc8b3302197b929f',
-    'Launchers/maintenance_files.py': '4e630e54c407193fc8f26bb7a3d6913b2467147515043c317259dea88737914c',
-    'Launchers/maintenance_links.ps1': '11cf9deb2a54b10a49852bf50204cdd0482db1fe1fa171b636325d2d848ba50a',
+    'Launchers/maintenance_files.py': '32eda46bc9422f01a45fc21121133c7010e6ba60fbbb458d863406e94a9f5e41',
+    'Launchers/maintenance_links.ps1': '9afcedf2fcf46d1190056a0c79c08f723b910c8a8be0cd23c5f25c828c7c5ee0',
     'Launchers/open.ps1': '59d44fde2c2bfa8eefb7921550212e3d6545bbc95198c8f8d1a0b8782a99eb1c',
     'Launchers/provision.py': '28ca6ab71beebcfb42aa9ee93e5896f8110f5ed84675e9226de408b7bf9e6e28',
     'Runtime/Tools/age/keygen-licenses.txt': '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b',
@@ -41,8 +41,8 @@ ADDITIONS = {
 INNO = {
     'boot-task.ps1': '90814794fa13e78a2369d456eefbf678bf4048ce09d8f44b755110e2dd778942',
     'stop-portal.ps1': '094059bab181a8757a16e6704d0fea0a5b8ef4998107b456d22035a82cf1ef82',
-    'setup.iss': '45b2e15db9fa1a77c987c7b85f4e026206d357c9f07b949131155f5d7b3b98ab',
-    'maintenance.iss': '8a142ad86f31bf02408849c817dfc38ff632a497a0e887596f014097b236fa07',
+    'setup.iss': '8fb64b3419522e1a40d00216830b2e9a19d8ca93b3a2d7207797453fec87c19c',
+    'maintenance.iss': '303b1aadc54558c0249378095b4cbbce9edce67b49a152e1091eb30575015506',
 }
 BLOCK_PATH = re.compile(r'''(?ix)(?:^|/)(?:\.git|\.ssh|\.aws|\.local|\.portable|\.venv|__pycache__|\.env[^/]*|
     backups?|pgdata|database|attachments|private-attachments|configuration|recovery|logs|fixtures?|tests?|docker|
@@ -432,7 +432,7 @@ def audit(published=False, *, ci=None):
     reconstructed = {**original, **CHANGES, **ADDITIONS}
     base.update(
         stage='7 - Windows setup and access',
-        version='0.7.1-preview',
+        version='0.7.2-preview',
         input_archive_sha256=ZIP_SHA,
         file_sha256=reconstructed,
     )
@@ -444,8 +444,11 @@ def audit(published=False, *, ci=None):
         and parse(read(W / 'approved.json')) == expected
     )
     entries = read(W / 'files.iss').decode('utf-8-sig').splitlines()
-    require(len(entries) == len(expected) + 1 and entries[0] == '#define ApprovedManifest "' + MANIFEST_SHA + '"')
-    for name, line in zip(sorted(expected), entries[1:], strict=True):
+    from maintenance_files import OLD
+
+    require(len(entries) == len(expected) + 2 and entries[0] == '#define ApprovedManifest "' + MANIFEST_SHA + '"')
+    require(entries[1] == '#define PreviousManifests "' + '|'.join(sorted(OLD)) + '"')
+    for name, line in zip(sorted(expected), entries[2:], strict=True):
         if not name_ok(name):
             print('Rejected path category, member', sorted(expected).index(name))
             require(False)
@@ -485,7 +488,7 @@ def audit(published=False, *, ci=None):
         reviewed_transformations=len(CHANGES),
         reviewed_additions=len(ADDITIONS),
         generated_manifest=1,
-        exact_compiler_entries=len(entries) - 1,
+        exact_compiler_entries=len(entries) - 2,
         staged_files_verified=len(expected),
         staged_bytes=count,
         staged_counts=dict(sections),

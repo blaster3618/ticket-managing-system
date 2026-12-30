@@ -10,8 +10,8 @@ from vendor_review import credential_view, host_view
 
 WORK = ROOT / 'work'
 DEST = WORK / 'payload'
-BASE_SHA = 'aa7b077d8870ab0f41755a06e603376418eee0c2b400b4fd65c7f65e44a36fec'
-SOURCE = '2dec4d6bf08c0c2540b3cfd4b41d41d7f89e5a0b'
+BASE_SHA = 'ba1dd3190b2db604c1830040df3cc8c8e0bea55caf2dfb48d0eb05ba803d7d24'
+SOURCE = 'e045dd57ec171ae9d6a0a38aedd23992d9c45191'
 KEY_SHA = '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c'
 LICENSE_SHA = '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b'
 EXTRA = {
@@ -208,7 +208,7 @@ def stage(zfile):
         add(name, data)
     meta.update(
         stage='7 - Windows setup and access',
-        version='0.7.1-preview',
+        version='0.7.2-preview',
         input_archive_sha256=BASE_SHA,
         file_sha256=dict(sorted(expected.items())),
     )
@@ -216,7 +216,10 @@ def stage(zfile):
     actual = {p.relative_to(DEST).as_posix() for p in DEST.rglob('*') if p.is_file()}
     need(actual == set(expected) and len(actual) == len({n.lower() for n in actual}), 'Unexpected staging artifacts')
     # Content is closed over approved member names. No wildcard can pick up new files.
+    from maintenance_files import OLD
+
     lines = ['#define ApprovedManifest "' + expected['Manifest.json'] + '"']
+    lines.append('#define PreviousManifests "' + '|'.join(sorted(OLD)) + '"')
     for name in sorted(expected):
         rel = Path(name)
         target = '{app}' if str(rel.parent) == '.' else '{app}\\' + str(rel.parent)

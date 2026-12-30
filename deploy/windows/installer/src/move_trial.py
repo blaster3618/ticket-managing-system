@@ -9,15 +9,15 @@ import wizard
 from link_trial import directory, k
 
 WORK = SRC.parent / 'work'
-MAINT = 'de208d1bfdd8fd6a342e9fe0291a0525bbd4f2f44bdc45a304dd1205f2ef4149'
-SETUP = '9791fa4726f54baa3fc60201d667f4ecfc12320242fe12c41157a1e1b196779b'
+MAINT = '303b1aadc54558c0249378095b4cbbce9edce67b49a152e1091eb30575015506'
+SETUP = '8fb64b3419522e1a40d00216830b2e9a19d8ca93b3a2d7207797453fec87c19c'
 EXE = 'MoveSlot-TEST-NO-INSTALL.exe'
 
 
 def compile_test(folder):
     assert wizard.digest(SRC / 'maintenance.iss') == MAINT and wizard.digest(SRC / 'setup.iss') == SETUP
     src = (SRC / 'maintenance.iss').read_bytes().decode('utf8')
-    helper = src[src.index('function MoveSlot(') : src.index('function ChangeInstallation:')]
+    helper = src[src.index('function MoveSlot(') : src.index('function PublishSettings(')]
     setup = (SRC / 'setup.iss').read_bytes().decode('utf8')
     attrs = setup[setup.index('function GetAttrs(') : setup.index('function Trial:')]
     test = (

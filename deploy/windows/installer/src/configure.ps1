@@ -24,10 +24,6 @@ if ($Trial) {
     [void][IO.Directory]::CreateDirectory($parent)
 } else {
     $parent = [Environment]::GetFolderPath('CommonApplicationData')
-    $desk = [Environment]::GetFolderPath('DesktopDirectory')
-    foreach ($item in @('.local','.portable')) {
-        if (!$SourceRoot -and (Test-Path -LiteralPath (Join-Path $desk "Ticket Support System\$item"))) { exit 12 }
-    }
 }
 $state = Join-Path $parent $product
 if ((Test-Path -LiteralPath $state) -or (Test-Path -LiteralPath "$app\.local\state-dir.txt")) { exit 12 }
