@@ -128,14 +128,6 @@ def send(row):
         ),
         subtype='html',
     )
-    mail.get_payload()[-1].add_related(
-        (settings.BASE_DIR / 'static' / 'logo-aureus.png').read_bytes(),
-        maintype='image',
-        subtype='png',
-        cid='<aureus-logo>',
-        disposition='inline',
-        filename='aureus-logo.png',
-    )
     raw = mail.as_bytes()
     # Save eligible DATA bytes before SMTP so a worker crash cannot lose the Sent copy.
     prepare_sent_copy(row, raw)

@@ -1,18 +1,23 @@
+import os
 from datetime import timedelta
 from io import StringIO
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import connection
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import Company, User
-from ..attachments import upload_attachment
+from ..attachments import private_path, upload_attachment
+from ..management.commands.cleanup_attachments import Command as CleanupAttachments
 from ..models import CasePolicy, Category, Component, Ticket
 from ..workflow import add_message, close_duplicate, create_ticket, delete_choice, save_component
 
@@ -55,6 +60,69 @@ class CaseRegressionTests(TestCase):
     def set_upload_policy(self, **values):
         self.ticket.upload_policy_override = values
         self.ticket.save(update_fields=['upload_policy_override'])
+
+    def test_cleanup_only_removes_old_unreferenced_private_files(self):
+        approved, pending, failed = self.upload(), self.upload(), self.upload()
+        old = timezone.now() - timedelta(days=2)
+        for item, status in [(pending, 'pending'), (failed, 'storage_failed')]:
+            item.created_at = old
+            item.scan_status = status
+            item.save()
+        root = private_path(approved.storage_key).parent.resolve()
+        orphan = root / ('a' * 32)
+        recent = root / ('b' * 32)
+        other = root / 'unrelated'
+        for path in (orphan, other, recent):
+            path.write_bytes(b'sample')
+        for path in root.iterdir():
+            if path != recent:
+                os.utime(path, (old.timestamp(), old.timestamp()))
+        expected = set(root.iterdir()) - {orphan}
+        with self.settings(PRIVATE_ATTACHMENT_ROOT=root):
+            CleanupAttachments(stdout=StringIO()).cleanup()
+        self.assertEqual(set(root.iterdir()), expected)
+        pending.refresh_from_db()
+        self.assertEqual(pending.scan_status, 'scan_failed')
+
+    def test_cleanup_skips_hard_linked_attachment_files(self):
+        root = private_path('a' * 32).parent.resolve()
+        other = root / 'unrelated'
+        other.write_bytes(b'sample')
+        linked = root / ('c' * 32)
+        try:
+            os.link(other, linked)
+        except PermissionError:
+            self.skipTest('Creating hard links requires additional permissions on this host.')
+        os.utime(other, (1, 1))
+        with self.settings(PRIVATE_ATTACHMENT_ROOT=root):
+            CleanupAttachments(stdout=StringIO()).cleanup()
+        self.assertTrue(linked.exists())
+
+    def test_cleanup_refuses_to_scan_unsafe_storage(self):
+        for root in [Path('relative'), Path.cwd().anchor, settings.BASE_DIR]:
+            with self.subTest(root=root), self.settings(PRIVATE_ATTACHMENT_ROOT=root), self.assertRaises(CommandError):
+                CleanupAttachments(stdout=StringIO()).cleanup()
+
+    def test_cleanup_skips_linked_attachment_files_and_roots(self):
+        base = private_path('a' * 32).parent.resolve()
+        files = base / 'files'
+        files.mkdir()
+        external = base / 'outside'
+        external.write_bytes(b'sample')
+        linked = files / ('a' * 32)
+        alias = base / 'alias'
+        try:
+            linked.symlink_to(external)
+            alias.symlink_to(files, target_is_directory=True)
+        except OSError:
+            self.skipTest('Creating symlinks requires additional permissions on this host.')
+        os.utime(external, (1, 1))
+        with self.settings(PRIVATE_ATTACHMENT_ROOT=files):
+            CleanupAttachments(stdout=StringIO()).cleanup()
+        self.assertTrue(linked.is_symlink())
+        with self.settings(PRIVATE_ATTACHMENT_ROOT=alias), self.assertRaises(CommandError):
+            CleanupAttachments(stdout=StringIO()).cleanup()
+        self.assertTrue(external.exists())
 
     def test_separate_case_upload_batches_do_not_share_a_file_count(self):
         self.set_upload_policy(max_files=1)

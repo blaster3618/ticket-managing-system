@@ -1,70 +1,87 @@
 {% extends 'base.html' %}
+{% load static %}
+{% block title %}Settings{% endblock %}
 {% block content %}
-<header class="page-header"><div><h1>Settings</h1></div></header>
-<div class="settings-groups">
-  <section class="settings-group" aria-labelledby="personal-settings-heading">
-    <h2 id="personal-settings-heading">Personal</h2>
-    <div class="settings-options">
-      <a class="settings-option" href="{% url 'profile_settings' %}"><div><h3>Profile</h3><p>Personal details, time zone, font and text size.</p></div><span aria-hidden="true">›</span></a>
-      <a class="settings-option" href="{% url 'password_change' %}"><div><h3>Change password</h3><p>Update your sign-in password.</p></div><span aria-hidden="true">›</span></a>
+<div class="settings-home">
+  <header class="page-header">
+    <h1>Settings</h1>
+    {% if support %}
+    <div class="settings-search" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <input type="search" id="settings-search" aria-label="Search all settings" placeholder="Search settings" autocomplete="off">
     </div>
-  </section>
-  {% if support or user.is_superuser %}
-  <section class="settings-group" aria-labelledby="system-settings-heading">
-    <h2 id="system-settings-heading">System configuration</h2>
-    <div class="settings-options">
-      {% if support %}
-      <a class="settings-option" href="{% url 'category_settings' %}"><div><h3>Categories</h3><p>Organise cases by issue type.</p></div><span aria-hidden="true">›</span></a>
-      <a class="settings-option" href="{% url 'component_settings' %}"><div><h3>Functional modules</h3><p>Manage SAP Business One functional module options.</p></div><span aria-hidden="true">›</span></a>
-      {% endif %}
-      {% if user.is_superuser %}
-      <a class="settings-option" href="{% url 'session_policy_settings' %}"><div><h3>Session timeout</h3><p>Configure automatic logout after inactivity.</p></div><span aria-hidden="true">›</span></a>
-      <a class="settings-option" href="{% url 'case_policy_settings' %}"><div><h3>Case lifecycle</h3><p>Configure automatic closure after a proposed solution.</p></div><span aria-hidden="true">›</span></a>
-      <a class="settings-option" href="{% url 'upload_policy_settings' %}"><div><h3>Upload and storage policies</h3><p>Set file types, upload limits and case storage quotas.</p></div><span aria-hidden="true">›</span></a>
-      {% endif %}
-    </div>
-  </section>
-  {% endif %}
+    {% endif %}
+  </header>
   {% if support %}
-  <section class="settings-group" aria-labelledby="communications-settings-heading">
-    <h2 id="communications-settings-heading">Communications</h2>
-    <div class="settings-options">
-      <a class="settings-option" href="{% url 'email_settings' %}"><div><h3>Email</h3><p>Review incoming messages and delivery status.</p></div><span aria-hidden="true">›</span></a>
-    </div>
-  </section>
+  <nav class="settings-sections" aria-label="Settings sections" hidden><a href="#all">All settings</a></nav>
+  <select class="settings-picker" aria-label="Settings section" hidden></select>
+  <p class="settings-result" role="status"></p>
   {% endif %}
-  {% if user.is_superuser or can_report %}
-  <section class="settings-group" aria-labelledby="audit-settings-heading">
-    <h2 id="audit-settings-heading">Audit &amp; reports</h2>
-    <div class="settings-options">
-      {% if user.is_superuser %}
-      <a class="settings-option" href="{% url 'activity_log' %}"><div><h3>Activity log</h3><p>Review user activity across the portal.</p></div><span aria-hidden="true">›</span></a>
-      {% endif %}
-      {% if support and can_report %}
-      <a class="settings-option" href="{% url 'reports' %}"><div><h3>Data exports</h3><p>Download structured case and activity data.</p></div><span aria-hidden="true">›</span></a>
-      {% endif %}
-    </div>
-  </section>
-  {% endif %}
-  {% if user.is_superuser %}
-  <section class="settings-group" aria-labelledby="administration-settings-heading">
-    <h2 id="administration-settings-heading">Administration</h2>
-    <div class="settings-options">
-      <a class="settings-option" href="{% url 'portal_logo_settings' %}"><div><h3>Default portal logo</h3><p>Choose the sidebar logo for groups without their own image.</p></div><span aria-hidden="true">›</span></a>
-      <a class="settings-option" href="{% url 'customer_group_settings' %}"><div><h3>Customer groups</h3><p>Assign customers to a group or change their current assignment.</p></div><span aria-hidden="true">›</span></a>
-      <a class="settings-option" href="{% url 'admin:index' %}"><div><h3>Accounts, roles and groups</h3><p>Manage users, group assignments and companies.</p></div><span aria-hidden="true">›</span></a>
-      <a class="settings-option" href="{% url 'database_settings' %}"><div><h3>Database and backups</h3><p>Check the database, download encrypted backups and restore cases.</p></div><span aria-hidden="true">›</span></a>
-      {% if user.is_active %}
-      <a class="settings-option" href="{% url 'software_updates' %}">
-        <div>
-          <h3>Software updates</h3>
-          <p>{% if software_update_available %}<strong>Version {{ software_update_available }} is available.</strong> Review the release notes and upgrade steps.{% else %}Check for new versions and review release notes.{% endif %}</p>
-        </div>
-        <span aria-hidden="true">›</span>
-      </a>
-      {% endif %}
-    </div>
-  </section>
-  {% endif %}
+  <div class="settings-groups">
+    {% if user.is_superuser %}
+    <section class="settings-group" aria-labelledby="people-heading">
+      <h2 id="people-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1m0-15a3.5 3.5 0 0 1 0 6.5M18 14a6 6 0 0 1 4 6"/></svg>People &amp; access</h2>
+      <div class="settings-options">
+        <a class="settings-option" href="{% url 'admin:index' %}"><div><h3>Accounts, roles and groups</h3><p>Create users, assign roles and manage companies.</p></div></a>
+        <a class="settings-option" href="{% url 'customer_group_settings' %}"><div><h3>Customer groups</h3><p>Assign a customer to a group or move them to another.</p></div></a>
+        <a class="settings-option" href="{% url 'session_policy_settings' %}"><div><h3>Session timeout</h3><p>Set when inactive users are signed out.</p></div></a>
+      </div>
+    </section>
+    {% endif %}
+    {% if support %}
+    <section class="settings-group" aria-labelledby="cases-heading">
+      <h2 id="cases-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="2"/><path d="M8 6V3h8v3M3 12h18m-11 0v3h4v-3"/></svg>Cases</h2>
+      <div class="settings-options">
+        <a class="settings-option" href="{% url 'category_settings' %}"><div><h3>Categories</h3><p>Manage the issue types customers can select.</p></div></a>
+        <a class="settings-option" href="{% url 'component_settings' %}"><div><h3>Functional modules</h3><p>Manage SAP Business One modules for cases.</p></div></a>
+        {% if user.is_superuser %}
+        <a class="settings-option" href="{% url 'case_policy_settings' %}"><div><h3>Case lifecycle</h3><p>Set reminders and automatic closure after a solution.</p></div></a>
+        <a class="settings-option" href="{% url 'upload_policy_settings' %}"><div><h3>Upload and storage policies</h3><p>Choose attachment types, size limits and case quotas.</p></div></a>
+        {% endif %}
+      </div>
+    </section>
+    <section class="settings-group" aria-labelledby="workspace-heading">
+      <h2 id="workspace-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>Workspace</h2>
+      <div class="settings-options">
+        {% if user.is_superuser %}
+        <a class="settings-option" href="{% url 'portal_logo_settings' %}"><div><h3>Default portal logo</h3><p>Set the sidebar logo for groups without their own image.</p></div></a>
+        {% endif %}
+        <a class="settings-option" href="{% url 'email_settings' %}"><div><h3>Email</h3><p>{% if user.is_superuser %}Configure the mailbox and review delivery and incoming mail.{% else %}Review incoming messages and delivery status.{% endif %}</p></div></a>
+      </div>
+    </section>
+    {% endif %}
+    {% if user.is_superuser %}
+    <section class="settings-group" aria-labelledby="system-heading">
+      <h2 id="system-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h1M7 17.5h1"/></svg>System</h2>
+      <div class="settings-options">
+        <a class="settings-option" href="{% url 'database_settings' %}"><div><h3>Database and backups</h3><p>Check database health, back up data and restore cases.</p></div></a>
+        {% if user.is_active %}
+        <a class="settings-option" href="{% url 'software_updates' %}"><div><h3>Software updates</h3><p>{% if software_update_available %}<strong>Version {{ software_update_available }} is available.</strong> Review the release notes and upgrade steps.{% else %}Check for new versions and review release notes.{% endif %}</p></div></a>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+    {% if user.is_superuser or can_report %}
+    <section class="settings-group" aria-labelledby="audit-heading">
+      <h2 id="audit-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17M9 15v-5m5 5V5m5 10v-3"/></svg>Audit &amp; reports</h2>
+      <div class="settings-options">
+        {% if user.is_superuser %}
+        <a class="settings-option" href="{% url 'activity_log' %}"><div><h3>Activity log</h3><p>Review sign-ins, case changes and administrator actions.</p></div></a>
+        {% endif %}
+        {% if support and can_report %}
+        <a class="settings-option" href="{% url 'reports' %}"><div><h3>Data exports</h3><p>Download case and activity reports.</p></div></a>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+    <section class="settings-group" aria-labelledby="personal-heading">
+      <h2 id="personal-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-1a8 7 0 0 1 16 0v1"/></svg>Personal</h2>
+      <div class="settings-options">
+        <a class="settings-option" href="{% url 'profile_settings' %}"><div><h3>Profile</h3><p>Edit contact details, time zone, font and text size.</p></div></a>
+        <a class="settings-option" href="{% url 'password_change' %}"><div><h3>Change password</h3><p>Update your sign-in password.</p></div></a>
+      </div>
+    </section>
+  </div>
 </div>
 {% endblock %}
+{% block scripts %}{% if support %}<script src="{% static 'settings.js' %}" defer></script>{% endif %}{% endblock %}

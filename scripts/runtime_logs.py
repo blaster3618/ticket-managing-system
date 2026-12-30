@@ -1,13 +1,85 @@
 """Bounded binary logs for the supervisor and its subprocesses."""
 
+from datetime import datetime, timedelta, timezone
 import logging
 import os
+import re
+import stat
 import sys
 
 # Each run has its own directory. Keep the active file and three older segments.
 MAX_BYTES = 1024 * 1024
 BACKUPS = 3
 BLOCK_SIZE = 64 * 1024
+LOG_RETENTION = timedelta(days=30)
+RUN_NAME = re.compile(r'([0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}Z)-([1-9][0-9]{0,9})')
+LOG_NAME = re.compile(rf'(supervisor|web|mail|backup|preflight)\.log(?:\.[1-{BACKUPS}])?')
+
+
+def _supervisor_alive(pid):
+    if pid == os.getpid():
+        # A reused PID (especially PID 1 in a container). Our actual directory is excluded separately.
+        return False
+    if os.name == 'nt':
+        from scripts.windows_processes import close_handle, is_running, process_handle
+
+        try:
+            handle = process_handle(pid)
+        except OSError as error:
+            return error.winerror != 87  # ERROR_INVALID_PARAMETER means no such process.
+        try:
+            return is_running(handle)
+        finally:
+            close_handle(handle)
+    try:
+        os.kill(pid, 0)  # POSIX existence check only. Never use this on Windows.
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def _prune_run(folder, cutoff):
+    match = RUN_NAME.fullmatch(folder.name)
+    if not match:
+        return
+    try:
+        started = datetime.strptime(match[1], '%Y-%m-%d_%H%M%SZ').replace(tzinfo=timezone.utc)
+    except ValueError:
+        return
+    if started >= cutoff or folder.resolve(strict=True) != folder:
+        return
+    info = folder.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_mtime >= cutoff.timestamp() or _supervisor_alive(int(match[2])):
+        return
+    # Only remove entire known, inactive runs. Never recursively delete arbitrary contents.
+    files = []
+    for path in folder.iterdir():
+        info = path.lstat()
+        if (
+            not LOG_NAME.fullmatch(path.name)
+            or not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or info.st_mtime >= cutoff.timestamp()
+        ):
+            return
+        files.append(path)
+    for path in files:
+        path.unlink()
+    folder.rmdir()
+
+
+def prune_old_logs(current):
+    root = current.parent
+    if root.name.lower() != 'logs' or not root.is_absolute() or root.resolve(strict=True) != root:
+        return
+    cutoff = datetime.now(timezone.utc) - LOG_RETENTION
+    for folder in root.iterdir():
+        if folder != current:
+            try:
+                _prune_run(folder, cutoff)
+            except (OSError, OverflowError, RuntimeError) as error:
+                logging.getLogger('local-runtime').warning('Log folder cleanup skipped (%s).', type(error).__name__)
 
 
 class RuntimeLog:

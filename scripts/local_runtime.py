@@ -16,7 +16,7 @@ sys.path.insert(0, str(PROJECT))
 from config.runtime_guard import single_instance, AlreadyRunning
 from config.production_paths import native_pilot, storage_layout
 from scripts import weekly_backup
-from scripts.runtime_logs import RuntimeLog, SupervisorLogHandler, drain_output
+from scripts.runtime_logs import RuntimeLog, SupervisorLogHandler, drain_output, prune_old_logs
 
 log = logging.getLogger('local-runtime')
 
@@ -213,6 +213,7 @@ def supervise(args, logs):
         logs,
     )
     next_backup = next_backup_due() if not args.mail_worker else None
+    next_log_cleanup = 0
     if next_backup:
         log.info('Next backup due: %s (runs now if overdue)', next_backup.isoformat())
     try:
@@ -223,6 +224,12 @@ def supervise(args, logs):
             now = time.monotonic()
             for worker in workers:
                 worker.tick(now)
+            if now >= next_log_cleanup:
+                next_log_cleanup = now + 86400
+                try:
+                    prune_old_logs(logs)
+                except (OSError, RuntimeError) as error:
+                    log.warning('Log cleanup unavailable (%s). Will retry tomorrow.', type(error).__name__)
             if backup.process is not None:
                 code = backup.process.poll()
                 if code is not None or now - backup.started_at > 1800:

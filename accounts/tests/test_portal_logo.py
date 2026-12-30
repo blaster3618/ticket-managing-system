@@ -47,7 +47,9 @@ class PortalLogoTests(TestCase):
         self.assertRedirects(self.client.post(self.edit, {'action': 'remove'}), self.edit)
         self.assertFalse(self.logo.exists())
         self.assertEqual(self.client.get(self.image).status_code, 404)
-        self.assertContains(self.client.get(self.sidebar), 'class="brand-logo"')
+        sidebar = self.client.get(self.sidebar)
+        self.assertContains(sidebar, '<span class="brand-logo">Ticket Support</span>')
+        self.assertNotContains(sidebar, 'logo-aureus.png')
         changes = ActivityLog.objects.filter(
             actor=self.admin, action='configuration_changed', target_type='portal_logo'
         )

@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block content %}
-<header class="page-header"><div><h1>Activity log</h1><p class="muted">Recorded activity across all users.</p></div><div class="actions">{% if can_report %}<a href="{% url 'reports' %}">Data exports</a>{% endif %}<a href="{% url 'portal_settings' %}">Back to settings</a></div></header>
+<header class="page-header"><div><h1>Activity log</h1><p class="muted">Recorded activity across all users.</p></div><div class="actions">{% if can_report %}<a href="{% url 'reports' %}">Data exports</a>{% endif %}<a href="{% url 'portal_settings' %}#audit">Back to settings</a></div></header>
 <section class="card">
   <form method="get">
     {{ form.non_field_errors }}
