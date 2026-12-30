@@ -145,7 +145,7 @@ Reversing `accounts.0018` discards the archive flags and reinstates the original
 
 ## Windows installer preview
 
-The [installer sources](../deploy/windows/installer/) target Windows x64 and PostgreSQL 17. Version 0.5.0-preview adds software updates and recognizes the reviewed 0.3.0–0.3.3 preview manifests. It has no release approval. The earlier 0.3.3 isolated installation trials apply only to that build. Full installer execution, administrator approval, system-wide permissions, shortcuts and reboot behavior still need a disposable Windows machine.
+The [installer sources](../deploy/windows/installer/) target Windows x64 and PostgreSQL 17. Version 0.5.0-preview adds software updates and recognizes the reviewed 0.3.0–0.3.3 preview manifests. It has no release approval. Administrator elevation, system-wide permissions, real shortcuts and reboot behavior still need a disposable Windows machine.
 
 ### Automatic preview builds
 
@@ -175,6 +175,12 @@ The signature file contains the base64 Ed25519 signature over the exact manifest
 
 ### Installer qualification
 
-The [0.3.3 trial procedures and scripts](https://github.com/blaster3618/ticket-managing-system/blob/07c57d94076efb0aa71a225b769e5b5aaa887930/docs/developer.md#manual-build-and-installer-qualification) remain in Git history. They depend on that build’s exact executable and manifest. The current build keeps the navigation, shortcut, folder switch and disposable portal tests for separate Windows qualification. Test a new installation, import, upgrade, rollback, repair, reconnect and uninstall on a disposable machine before approving a new version.
+Use only synthetic data and disposable keys. Keep the installer hash and payload manifest hash with each test result. Different builds can share the same preview version. Use the matching installer for repair and uninstall.
 
-For an installer-managed portal, stop the portal, workers and database before maintenance. Uninstall keeps the data and recovery keys. Choose **Reconnect** under the original Windows account and select the original installation type to reuse them. Upgrade checks the installed web server against a private database copy before committing the switch. A failed startup check restores the previous application. This protection ends when the upgrade finishes.
+1. Test a clean install without configuring public access or an update source. Claim the first administrator once. Follow the [handover rehearsal](maintenance.md#rehearse-and-switch) and restore a backup to an unused destination.
+2. Import a stopped native portal on another port. Compare source files, table contents, sequences, attachments and recovery history. Check that mail stays paused and that a generated local link uses the new port. Preserve custom addresses.
+3. Exercise both switch and startup failures in trial mode. Check the original application, data, shortcuts and sign-in after rollback. Then upgrade successfully, repair a damaged file and missing shortcut, uninstall and reconnect. Verify the new encrypted backup after each operation. Keep the original installation offline during checks.
+
+For an isolated Windows trial, use a non-administrator account. Copy the audited binary into a new private `work/TSS-Trial-<12 lowercase hex digits>` folder under the installer project. Redirect temporary files there. Run one copy at a time with `/CURRENTUSER /TRIAL=1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` and `/PORT=<unused loopback port>`. Keep the trial's Program Files, ProgramData and Shell folders inside that directory. Run `src/exercise.py` with the absolute trial path before claiming the first administrator. The [earlier trial scripts](https://github.com/blaster3618/ticket-managing-system/blob/07c57d94076efb0aa71a225b769e5b5aaa887930/docs/developer.md#manual-build-and-installer-qualification) depend on the 0.3.3 binary and manifest.
+
+Stop the portal, workers and database before maintenance. To test an upgrade failure in a disposable trial, add `/MAINTAIN=upgrade /PORTAL=standard` and either `/TESTROLLBACK=1` (switch) or `/TESTSTARTUPFAIL=1` (startup). Verify the original installation after each failure. A successful upgrade ends automatic rollback protection. Uninstall retains data and recovery keys. Choose **Reconnect** under the original Windows account and select the original installation type.

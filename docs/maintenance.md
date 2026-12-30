@@ -12,19 +12,33 @@ Use this guide for an **existing native or Docker installation**. Run commands f
 | Start or connect | [Network access](#network-access) · [Windows maintenance terminal](#windows-maintenance-terminal) · [Account access](#account-access) |
 | Manage data in the browser | [Check and back up](#check-and-save-through-the-portal) · [Restore](#restore-through-the-portal) |
 | Maintain or move a host | [Command-line backup](#take-a-manual-backup) · [Updates](#updates) · [Windows restore](#windows-restore) · [Docker transfer](#docker-transfer) |
-| Investigate a problem | [Email](#email) · [Delivery timing and retries](#delivery-timing-and-retries) · [Troubleshooting](#troubleshooting) |
+| Investigate a problem | [Failed move or upgrade](#if-a-move-or-upgrade-fails) · [Email](#email) · [Delivery timing and retries](#delivery-timing-and-retries) · [Troubleshooting](#troubleshooting) |
 
 ## Handover
 
-Record these details privately with the release. Have the incoming operator demonstrate the checks before retiring the old installation.
+Keep a private handover record. List where to retrieve secrets through the organisation's credential store. Leave the values out of the record.
 
-- **Ownership.** Record the service owner, account administrator, technical maintainer and backup key custodian, with contact details.
-- **Installation.** Record the host, operating system, project folder, release revision, native or Docker setup, portal address, firewall rules, startup procedure and locations of the database and uploads. For Docker, retain the Compose project and volume names.
-- **Configuration.** Transfer the appropriate `.local/dev-env.ps1` or `.local/dev-env.sh`, `.local/django-secret.txt`, `.local/mail-env.ps1`, `.local/backup-env.ps1` or `.portable/portal.env` securely. Preserve `.local/mail-settings.json` when present. Keep the Django secret, database credentials, backup recipient and matching private key.
-- **Mailbox.** Record the mailbox owner, sending address, SMTP and IMAP servers, ports and security modes, inbox and Sent folder names, support address, portal URL and any OAuth renewal responsibility. Transfer credentials through a private credential store. Only one installation should process the mailbox.
-- **Recovery.** Hand over the latest successful encrypted backup and matching application code. Transfer its private key separately. Record the most recent backup and restore test, unresolved issues and rollback location.
+- **People.** Name the service owner who approves the switch or rollback, the account administrator, the operator who restores service, the mailbox owner and the recovery key custodian. Confirm the successor can use their own account and retrieve the required keys.
+- **Installation.** Record the host, operating system, release revision, application and data paths, URL, ports, firewall rules and startup tasks. For native Windows, check the [data pointer](#separate-windows-data). For Docker, record the Compose project, volumes and environment directory. Keep each installation's database, attachments, settings and keys together as a set.
+- **Configuration.** Securely transfer the native environment files and saved mail settings or Docker's `portal.env`. Preserve the Django secret, database credentials, mail credentials and OAuth renewal details. Record the SMTP and IMAP endpoints, security modes, sender, support address and mailbox folders. Confirm the [approved update source and public key](#check-for-a-release) after an import.
+- **Recovery.** Record the last good revision, backup time, restore test result, rollback location and unresolved issues. Keep the [encrypted archive and checksum record](#check-and-save-through-the-portal) off the host. Retain the public recipient and transfer the matching private key separately.
 
-**Acceptance check.** Demonstrate startup and shutdown. Verify administrator, support and customer sign-in, expected record counts, an existing attachment, and restrictions on another customer's conversation. With test accounts, verify a case, reply, file upload, internal note privacy and email if enabled. Rehearse an isolated restore. Test accelerated closure deadlines on a separate copy.
+### Rehearse and switch
+
+1. Have the successor restore into a [fresh native database and upload directory](#windows-restore) or a [separate Docker project and volumes](#docker-transfer). Keep the rehearsal isolated from users, outgoing mail and the real mailbox. Use test accounts and a test mailbox for delivery checks.
+2. For a real move, record the case and user counts, block new requests and disable scheduled restarts. Stop writers and take a final backup with PostgreSQL running. Use the [native commands](#take-a-manual-backup) or steps 1 and 2 for [Docker](#docker-installations). Record the backup time. Repeat the transfer with this archive and keep the original installation intact and offline.
+3. Demonstrate stop and start. Before opening access, check the target data paths, counts, a recent case and an existing attachment. Test fresh administrator, support and customer sign-ins. Verify a test case, reply and upload, confirm internal notes stay private and check that a customer cannot open another customer's conversation or download its files.
+4. Obtain the owner's approval, direct users to the verified installation and enable startup only there. Check the portal URL in **Settings → Email** and review queued mail before [lifting the pause](#pause-email). Confirm only one installation processes mail and take a new backup. Record acceptance before retiring the source and revoking the outgoing operator's access.
+
+### If a move or upgrade fails
+
+Stop writes and [pause mail](#pause-email). Preserve both copies, their keys, backup records and [diagnostic logs](#logs-and-diagnostics). Record the failed step and time. Share only redacted errors with the maintainer.
+
+| Situation | Recovery action |
+| --- | --- |
+| Windows import failed or counts differ | Keep the imported copy offline. Compare the original with `import-check.json` in the new data folder if available. If the original is intact and no new work was accepted, restart only the original. Never point the imported application at the original data folder. |
+| Upgrade failed or was interrupted | Check which revision and data path are active. Setup may restore the previous application files after a failed startup check. This does not roll back database writes. If the result is unclear, keep the portal stopped and preserve any ` - Previous`, ` - Replaced` and ` - Maintenance` folders for inspection. |
+| The new portal accepted work, or the schema changed | Capture a separate backup of the newer state if possible. Restore the last good code and matching backup in isolation. Have the owner reconcile later cases, replies, attachments, account changes and sent mail before switching back. There is no automatic merge. |
 
 ## Routine checks
 
@@ -87,11 +101,17 @@ If a pointer or data folder goes missing, stop and recover the original path and
 
 ## Windows maintenance terminal
 
-In PowerShell, load the native configuration in the project folder. These settings apply to this terminal.
+Open a new, non-administrator PowerShell window in the trusted folder containing `Launchers`. For the installer preview, choose the correct standard or imported folder under `Program Files`. For a manual installation, start in the project folder. Load only your own installation's settings and close this window when finished.
 
 ```powershell
-. ./launchers/native-state.ps1
+$ErrorActionPreference = 'Stop'
+$root = (Get-Location).Path
+$launcher = Join-Path $root 'Launchers/start-local.ps1'
+. (Join-Path $root 'Launchers/native-state.ps1')
+$packaged = Test-Path -LiteralPath (Join-Path $root 'Application/manage.py') -PathType Leaf
+if ($packaged) { Set-Location -LiteralPath (Join-Path $root 'Application') }
 $state = Get-NativeStateDirectory -ProjectRoot (Get-Location).Path
+if ($packaged -and !$state) { throw 'Restore the original data pointer before continuing.' }
 $config = if ($state) { Join-Path $state 'Configuration' } else { '.local' }
 . (Join-Path $config 'dev-env.ps1')
 foreach ($name in 'mail-env.ps1','backup-env.ps1') {
@@ -105,12 +125,27 @@ if ($state) {
 } else {
     $env:PRIVATE_ATTACHMENT_ROOT = Join-Path (Get-Location).Path 'private-attachments'
 }
+if ($packaged) {
+    $runtime = Join-Path $root 'Runtime'
+    $python = Join-Path $runtime 'Python/python.exe'
+    $env:PORTAL_PG_BIN = Join-Path $runtime 'PostgreSQL/bin'
+    $env:PORTAL_BACKUP_AGE = Join-Path $runtime 'Tools/age/age.exe'
+    $env:PORTAL_BACKUP_RECIPIENTS = Join-Path $state 'Recovery/backup-recipient.txt'
+    $env:PYTHONDONTWRITEBYTECODE = '1'
+} else {
+    $runtime = $root
+    $python = Join-Path $root '.venv/Scripts/python.exe'
+}
+$pgBin = if ($env:PORTAL_PG_BIN) { $env:PORTAL_PG_BIN } else { '.local/pgsql/bin' }
+$age = if ($env:PORTAL_BACKUP_AGE) { $env:PORTAL_BACKUP_AGE } else { '.local/tools/age/age/age.exe' }
 ```
 
-If `PORTAL_PG_BIN` is configured, start the separate PostgreSQL service. The original bundled runtime can start its own database. Run `powershell -File .\launchers\start-local.ps1 -CheckOnly` to check dependencies without starting the portal workers. Confirm the database and upload directory without printing passwords.
+If you use a separate PostgreSQL service, start it first. The bundled launcher can start its own database. Check dependencies without starting portal workers and confirm the database and upload directory without printing passwords.
 
 ```powershell
-& ./.venv/Scripts/python.exe manage.py shell -c "from django.conf import settings; d=settings.DATABASES['default']; print(d['HOST'], d['PORT'], d['NAME']); print(settings.PRIVATE_ATTACHMENT_ROOT)"
+powershell -NoProfile -File $launcher -CheckOnly
+if ($LASTEXITCODE) { throw 'Resolve the launcher check before continuing.' }
+& $python manage.py shell -c "from django.conf import settings; d=settings.DATABASES['default']; print(d['HOST'], d['PORT'], d['NAME']); print(settings.PRIVATE_ATTACHMENT_ROOT)"
 ```
 
 On macOS and Linux, use `. ./.local/dev-env.sh` in the project directory and call `.venv/bin/python`.
@@ -123,7 +158,7 @@ Use **Forgot password** when mail is available. The portal has no universal admi
 
 | Installation | Reset command |
 | --- | --- |
-| Windows, after loading the maintenance environment | `& ./.venv/Scripts/python.exe manage.py changepassword YOUR_ADMIN_USERNAME` |
+| Windows, after loading the maintenance environment | `& $python manage.py changepassword YOUR_ADMIN_USERNAME` |
 | macOS or Linux, after loading the native environment | `.venv/bin/python manage.py changepassword YOUR_ADMIN_USERNAME` |
 | Docker | `docker compose exec app python manage.py changepassword YOUR_ADMIN_USERNAME` |
 
@@ -175,8 +210,9 @@ Stop manual SQL changes, migrations and reset scripts. The backup coordinates wi
 **Windows** — prepare the [maintenance terminal](#windows-maintenance-terminal) first.
 
 ```powershell
-& ./.venv/Scripts/python.exe scripts/weekly_backup.py --runtime . --check-config
-& ./.venv/Scripts/python.exe scripts/weekly_backup.py --runtime .
+& $python scripts/weekly_backup.py --runtime $runtime --check-config
+if ($LASTEXITCODE) { throw 'Resolve the backup configuration error before continuing.' }
+& $python scripts/weekly_backup.py --runtime $runtime
 ```
 
 **macOS and Linux**
@@ -213,10 +249,18 @@ Only the configured public repository and its release assets are requested. The 
 
 ### Installer-managed Windows portal
 
+The [Windows setup preview](../README.md#test-the-windows-setup-preview) is for a disposable test PC with synthetic data only. **Import an existing native portal** requires a stopped, compatible PostgreSQL 17 installation with `.local/state-dir.txt`. Stop PostgreSQL after the final backup. Import leaves email and startup paused. Use [Docker transfer](#docker-transfer) for Docker. Setup cannot import an external database or apply schema migrations during an upgrade.
+
+Compare `import-check.json` in the imported data folder with the source counts. Check the administrator login in a private browser window. Native import copies existing sessions, so a browser that is already signed in can mask a login problem. Review active accounts before opening access. The generated local URL follows the new port. Custom addresses and saved email settings are preserved.
+
+After uninstalling, **Reconnect** uses the retained database and files under the original Windows account. It creates a new backup of that data. It does not restore or validate the contents of the earlier uninstall archive. If the data folder is lost or damaged, follow [Windows restore](#windows-restore) with a known good archive and its matching key.
+
+For an approved upgrade, follow these steps.
+
 1. Review the notes and verify a current encrypted backup and a separate copy of the recovery key. Use HTTPS or open the portal on the server at `127.0.0.1`.
 2. Choose **Download installer**. The portal checks the signed release manifest again and verifies the file size and SHA-256 before returning the file. For an offline transfer, download the named file on a connected computer. On the server run `Get-FileHash -Algorithm SHA256 -LiteralPath 'path-to-installer.exe'` and compare it with the verified checksum under **Offline download and verification**. If no trusted checksum is cached, get the approved digest independently from the release owner. Stop on any mismatch or failed signature.
 3. Schedule downtime. Stop the portal, workers and its PostgreSQL instance. Run the approved installer on the server, choose **Upgrade** and select the existing installation. Leave the data directory in place. Setup checks a private copy and verifies a backup before switching application files.
-4. Start the portal and complete the checks below. If the startup check fails, Setup attempts to restore the previous application. Keep the old revision and matching backup available for recovery.
+4. Start the portal and complete the [post-update checks](#after-the-update). If startup fails, follow the [recovery steps](#if-a-move-or-upgrade-fails).
 
 Manual source installations and Docker deployments should follow their existing procedures below. Unsigned CI previews are ineligible for portal downloads.
 
@@ -259,19 +303,19 @@ Start the normal launcher only after all checks pass. Native launchers check for
 
 ### After the update
 
-Check sign-in for all roles, an existing case, an authorised attachment download, customer access restrictions and mail health. Take a new backup. Record the release and checks performed. If rollback is required after an incompatible migration, restore the matching backup and code together. Reconcile any work recorded since the backup before switching back.
+Repeat the [acceptance checks](#rehearse-and-switch) in steps 3 and 4. Record the installed revision, checks and new backup time. If a check fails, follow the [recovery steps](#if-a-move-or-upgrade-fails) before reopening access.
 
 ## Windows restore
 
 Use a **new database and new upload directory**. Never copy a running PostgreSQL data directory between computers. For a rehearsal, keep the restored workers stopped. For a real switch, stop the source writers, leave PostgreSQL running and take a final backup.
 
-Prepare the [destination maintenance terminal](#windows-maintenance-terminal). The example uses bundled Windows tools. With a separate PostgreSQL service, substitute the configured `PORTAL_BACKUP_AGE` and `PORTAL_PG_BIN` paths. Use a database account authorised to create the new database.
+Prepare the [destination maintenance terminal](#windows-maintenance-terminal). Confirm that `$age` and `$pgBin` point to the destination's tools. Use a database account authorised to create the new database.
 
 Use the correct backup and identity paths. The target directory must not exist and the database name must start with `support_restore_` or `support_pilot_`.
 
 ```powershell
 $restored = if ($state) { Join-Path $state 'Recovery/restored-files-01' } else { '.local/restored-files-01' }
-& ./.venv/Scripts/python.exe scripts/recovery.py --age '.local/tools/age/age/age.exe' --pg-bin '.local/pgsql/bin' restore --backup 'D:\SecureTransfer\backup.age' --identity 'D:\SecureKeys\backup-identity.txt' --database support_restore_recovery_01 --files $restored
+& $python scripts/recovery.py --age $age --pg-bin $pgBin restore --backup 'D:\SecureTransfer\backup.age' --identity 'D:\SecureKeys\backup-identity.txt' --database support_restore_recovery_01 --files $restored
 ```
 
 Require **Verified isolated restore**. Preserve failed attempts for investigation and use new target names when retrying. Recovered mail settings, when present, are written beside the restored directory as `DATABASE-mail-settings.json` and remain inactive.
@@ -282,7 +326,7 @@ Require **Verified isolated restore**. Preserve failed attempts for investigatio
 2. Put the complete verified file set in the directory specified by `$env:PRIVATE_ATTACHMENT_ROOT`. Keep it separate from the old uploads.
 3. In the maintenance terminal's `$config` folder, point `PGDATABASE` in `dev-env.ps1` at the new database. Retain the appropriate destination credentials. Changing the Django secret can invalidate sessions and links.
 4. Set `$env:PORTAL_MAIL_PAUSED = '1'` in `mail-env.ps1` in that folder. If restoring the mail configuration, preserve the current file privately and copy the recovered settings to `mail-settings.json` in the same folder.
-5. Reload the maintenance environment. Run `.\launchers\start-local.ps1 -CheckOnly`, start the portal, verify the accounts, roles, cases and attachment permissions, then take a fresh backup.
+5. Reload the maintenance environment and repeat its launcher check. Start the portal, verify the accounts, roles, cases and attachment permissions, then take a fresh backup.
 6. Keep the old system offline. Review pending messages for deliveries that may already have occurred. Remove the pause from the environment file and terminal, then restart when safe. Keep the previous data until acceptance and reconcile later work before any rollback.
 
 ## Docker transfer
@@ -332,6 +376,7 @@ A host pause overrides the portal setting. Restart the native launcher or recrea
 | Host | Private file | Setting |
 | --- | --- | --- |
 | Native Windows | `.local/mail-env.ps1` | `$env:PORTAL_MAIL_PAUSED = '1'` |
+| Imported Windows copy | `Configuration/dev-env.ps1` under the new data folder | Setup sets `PORTAL_MAIL_PAUSED` to `1`. Check for overrides in `mail-env.ps1` before resuming. |
 | Native macOS or Linux | `.local/dev-env.sh` | `export PORTAL_MAIL_PAUSED=1` |
 | Docker | `.portable/portal.env` | `PORTAL_MAIL_PAUSED=1` |
 
@@ -358,6 +403,6 @@ If a log cannot be written or rotated, the supervisor keeps reading worker outpu
 
 - With [separate Windows data](#separate-windows-data), look in `Logs` for `launcher-*.log`, `postgres.log` and dated runtime folders. Other native installations use `.local/logs` and the PostgreSQL service log or `.local/postgres.log`. Read the latest runtime's `supervisor.log`, `web.log`, `mail.log` and `backup.log`.
 - For Docker, run `docker compose ps` and `docker compose logs --tail 100 app db`. List runtime logs with `docker compose exec app ls -lt /app/.local/logs`. Copy a selected folder to an unused destination with `docker compose cp app:/app/.local/logs/LOG_FOLDER ./diagnostic-logs`.
-- For authorised database inspection, load the maintenance environment and make `psql` available on PATH. On Windows run `& ./.venv/Scripts/python.exe manage.py dbshell`. Begin with `BEGIN READ ONLY;` and finish with `ROLLBACK;` and `\q`. Direct database access bypasses portal permissions.
+- For authorised database inspection, load the maintenance environment and make `psql` available on PATH. On Windows run `& $python manage.py dbshell`. Begin with `BEGIN READ ONLY;` and finish with `ROLLBACK;` and `\q`. Direct database access bypasses portal permissions.
 - After a verified backup, an operator may use `manage.py cleanup_attachments` or `manage.py clearsessions` through the configured Python environment. These can delete records. Never manually remove approved uploads.
 - Keep [tests and migrations](developer.md) with the source. Preserve recovery material under `.local/migrations`, operational logs needed for investigation and all active configuration. Older launch directories remain until an operator archives or removes them. Keep completed diagnostic exports private.

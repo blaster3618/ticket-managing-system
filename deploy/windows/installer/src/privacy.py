@@ -17,7 +17,7 @@ REPORT = HERE / 'work/privacy.json'
 ZIP_SHA = 'bd05cb346736688f2e34815fd66b7c2b51156b745e9eb9e9b9f67b3b9d607190'
 EXE_SHA = None  # No separately approved executable for this preview.
 ISCC_SHA = '0a8757031b33777e4c9cbffee40f11a5062b36d25cbe144c1db73b6102b80ad7'
-MANIFEST_SHA = '5f6444053f058b7e1f2e25ec1f084867ab577a4634e33618e4d92cb4addae321'
+MANIFEST_SHA = '2d776f65dce0cff9c72abb1b17fab2a704a90c7b244ce0d268a11bd79cb078fe'
 COMMIT = 'f138cd522371fc952d161f8402ab66874d047b64'
 # Reviewed edits to the ZIP: remove the used first-admin code and isolate launcher settings.
 CHANGES = {
@@ -27,7 +27,7 @@ CHANGES = {
 ADDITIONS = {
     'Launchers/configure.ps1': 'e6fbd13c613e8546b08b5e8da560a4e308f38b0279004f89dbb767ff2560e66f',
     'Launchers/import_database.py': '4c2e57475d3ff4f71a89e1aefd9fb9dc4134ef06c502bb3246965928f4011648',
-    'Launchers/import_portal.py': '1e1102b16c66ddab0728551dff80d60036b839f25361df3fcbf4256b182c81f3',
+    'Launchers/import_portal.py': '2f7f3c4849c9615189fd28a6efb71814293bd9e8d9d6a0176db61775690acba2',
     'Launchers/maintenance_check.py': '1523c4c538507ad08e3f9045a3eae3c003c78215396366e21e6e38f9fda4ec2a',
     'Launchers/maintenance_files.py': 'e8de6b1bbd5bd5e9200c1f8e96149fc412c99c05e02741cd0b7ca75ff564eb8b',
     'Launchers/maintenance_links.ps1': '1ca779739c73aa4d9e7330988f7c0a33609b4070d95102dd85958aede9f6d4b9',

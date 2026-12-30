@@ -166,7 +166,12 @@ def settings(source, original=None, marker=None, extra=None):
     for key in ('PGDATABASE', 'PGUSER'):
         check(re.fullmatch('[A-Za-z_][A-Za-z_0-9-]{0,62}', result[key]))
     result['PGHOST'] = result['PGHOSTADDR'] = '127.0.0.1'
-    return result, {k:v for k,v in result.items() if k in MAIL_KEYS}
+    mail = {k:v for k,v in result.items() if k in MAIL_KEYS}
+    # The generated loopback URL belongs to the old launcher, not to the mailbox.
+    web = config / 'web-port.txt'
+    if marker is not None and web.is_file() and mail.get('PORTAL_BASE_URL') == f'http://{p.HOST}:{read(web).strip()}':
+        del mail['PORTAL_BASE_URL']
+    return result, mail
 
 
 def write_env(path, values):
