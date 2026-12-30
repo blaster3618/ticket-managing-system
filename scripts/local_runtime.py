@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import datetime, timedelta, timezone
+from ipaddress import IPv4Address, IPv4Network
 import logging
 import os
 from pathlib import Path
@@ -128,6 +129,13 @@ class Child:
         self.process = None
 
 
+def private_address(value):
+    address = IPv4Address(value)
+    if not any(address in IPv4Network(block) for block in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')):
+        raise ValueError('Select a private LAN IPv4 address.')
+    return address
+
+
 def web_command(port, production=False, lan=False):
     command = [sys.executable, '-u', '-m', 'waitress']
     if production:
@@ -138,7 +146,9 @@ def web_command(port, production=False, lan=False):
             '--trusted-proxy-headers=x-forwarded-proto x-forwarded-for x-forwarded-host',
             'config.wsgi:application',
         ]
-    address = '0.0.0.0' if lan else '127.0.0.1'
+    if isinstance(lan, IPv4Address):
+        command.append(f'--listen={lan}:{port}')
+    address = '0.0.0.0' if lan is True else '127.0.0.1'
     return command + [f'--listen={address}:{port}', 'config.pilot_wsgi:application']
 
 
@@ -292,7 +302,7 @@ def parse_options(argv=None):
     parser.add_argument('--parent-pid', type=int, required=True)
     parser.add_argument('--mail-worker', action='store_true')
     parser.add_argument('--with-mail', action='store_true', help=argparse.SUPPRESS)
-    parser.add_argument('--lan', action='store_true')
+    parser.add_argument('--lan', nargs='?', const=True, default=False, type=private_address, metavar='PRIVATE_IPV4')
     parser.add_argument('--production', action='store_true', help='Run behind a trusted local HTTPS proxy.')
     args = parser.parse_args(argv)
     args.logs = PROJECT / '.local/logs'

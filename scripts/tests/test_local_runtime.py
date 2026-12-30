@@ -14,6 +14,18 @@ from scripts.local_runtime import Child, restart_delay, supervise, next_backup_d
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_installed_lan_keeps_loopback_and_binds_only_the_selected_address(self):
+        from scripts.local_runtime import private_address, web_command
+
+        self.assertEqual(web_command(8080)[-2], '--listen=127.0.0.1:8080')
+        self.assertEqual(web_command(8080, lan=True)[-2], '--listen=0.0.0.0:8080')
+        for ip in ('192.168.1.50', '172.31.0.5', '10.1.2.3'):
+            command = web_command(8080, lan=private_address(ip))
+            self.assertEqual(command[4:-1], [f'--listen={ip}:8080', '--listen=127.0.0.1:8080'])
+        for ip in ('0.0.0.0', '127.0.0.1', '172.32.0.1', '8.8.8.8', '192.168.1.50:80', '::1'):
+            with self.subTest(ip=ip), self.assertRaises(ValueError):
+                private_address(ip)
+
     def test_windows_proxy_adapter_contract(self):
         from deploy import production
         from deploy.windows import production as windows
