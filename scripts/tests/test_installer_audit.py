@@ -18,17 +18,25 @@ class InstallerAudit(unittest.TestCase):
         marker = SimpleNamespace(source_brand=lambda revision: 'fixture-brand')
         with patch.dict('sys.modules', source_brand=marker):
             self.audit = runpy.run_path(str(SRC / 'privacy.py'))
+            self.stage = runpy.run_path(str(SRC / 'stage.py'))
+
+    def test_private_logo_is_never_an_installer_input(self):
+        for path in ('Application/portal-logo.png', 'Application/static/Portal-Logo.PNG'):
+            with self.subTest(path=path):
+                self.assertFalse(self.audit['name_ok'](path))
+                with self.assertRaises(ValueError):
+                    self.stage['scan'](path, b'synthetic picture')
 
     def test_new_binary_is_unapproved(self):
         verify = self.audit['executable_sha']
         header = b'MZ' + bytes(58) + (64).to_bytes(4, 'little') + b'PE\x00\x00'
         description = 'Ticket Support System - Setup and maintenance'.ljust(60)
-        version = '0.5.0-preview'.ljust(50)
+        version = '0.6.0-preview'.ljust(50)
         binary = header + f'FileDescription\x00\x00{description}\x00ProductVersion\x00{version}\x00'.encode('utf-16le')
         self.assertEqual(verify(binary, candidate=True), hashlib.sha256(binary).hexdigest())
         with self.assertRaises(ValueError):
             verify(binary)
-        wrong_version = binary.replace('0.5.0'.encode('utf-16le'), '0.3.3'.encode('utf-16le'))
+        wrong_version = binary.replace('0.6.0'.encode('utf-16le'), '0.5.0'.encode('utf-16le'))
         wrong_name = binary.replace('Ticket'.encode('utf-16le'), 'Sample'.encode('utf-16le'))
         for invalid in (b'MZ', header, binary.replace(b'PE', b'XX'), wrong_version, wrong_name):
             with self.assertRaises(ValueError):

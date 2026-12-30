@@ -86,6 +86,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 # Never mount this directory under MEDIA_URL or the web server's static routes.
 PRIVATE_ATTACHMENT_ROOT = Path(os.environ.get("PRIVATE_ATTACHMENT_ROOT", BASE_DIR / "private-attachments"))
+PORTAL_LOGO_FILE = BASE_DIR / ".local" / "portal-logo.png"
 DATA_UPLOAD_MAX_NUMBER_FILES = 20  # Absolute parser ceiling; policy limits are enforced per case.
 
 # One database-backed limiter covers portal and administrator sign-in.

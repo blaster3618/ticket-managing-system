@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Default portal logo{% endblock %}
+{% block content %}
+<header class="page-header"><h1>Default portal logo</h1></header>
+<section class="card narrow" aria-labelledby="sidebar-logo">
+  <h2 id="sidebar-logo">Sidebar logo</h2>
+  <p>This image appears for users whose group has no logo and for users without a group. Each group’s own logo takes priority.</p>
+  {% if has_portal_logo %}
+    <img class="company-photo-preview" src="{% url 'portal_logo' %}" alt="Current default portal logo">
+  {% else %}
+    <p class="muted">No custom default is set. The portal uses its built-in branding.</p>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">{% if has_portal_logo %}Replace logo{% else %}Save logo{% endif %}</button>
+  </form>
+  {% if has_portal_logo %}
+    <form method="post">
+      {% csrf_token %}
+      <p class="helptext" id="remove-help">Removing the default restores the built-in branding and keeps all group logos.</p>
+      <button type="submit" name="action" value="remove" class="secondary" aria-describedby="remove-help">Remove default logo</button>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

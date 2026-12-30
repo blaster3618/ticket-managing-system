@@ -10,6 +10,7 @@ from django.views.generic import TemplateView
 from mail_integration import views as mail_views
 from tickets.case_policy import case_policy_settings
 from accounts.company_photos import company_photo
+from accounts.portal_logo import portal_logo, portal_logo_settings
 from accounts.session_policy import session_policy_settings
 from accounts.database import database_settings
 from accounts.activity_views import activity_log, activity_export
@@ -24,6 +25,8 @@ urlpatterns = [
     path('settings/activity/export/', activity_export, name='activity_export'),
     path('settings/session-timeout/', session_policy_settings, name='session_policy_settings'),
     path("accounts/companies/<int:company_id>/photo/", company_photo, name="company_photo"),
+    path('accounts/portal-logo/', portal_logo, name='portal_logo'),
+    path('settings/portal-logo/', portal_logo_settings, name='portal_logo_settings'),
     path('settings/case-policy/', case_policy_settings, name='case_policy_settings'),
     path('settings/email/', mail_views.email_settings, name='email_settings'),
     path('settings/email/<int:mail_id>/', mail_views.review_email, name='review_email'),

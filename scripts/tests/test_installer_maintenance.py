@@ -16,7 +16,7 @@ MARKER = 'Application/.local/state-dir.txt'
 VERIFY = """
 import runpy, sys
 helper = runpy.run_path(sys.argv.pop(1))
-previous = 'f162bce2381281f4d11c13ecb9e82170912fc503dbfc7c7263272d22b3afd8cc'
+previous = sys.argv.pop(1)
 helper['OLD'][sys.argv.pop(1)] = helper['OLD'][previous]
 helper['main']()
 """
@@ -26,7 +26,7 @@ def slot(folder, version):
     files = {'Application/manage.py': version.encode(), 'Launchers/maintenance_files.py': HELPER.read_bytes()}
     for name, contents in files.items():
         path = folder / name
-        path.parent.mkdir(parents=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(contents)
     manifest = {
         'product': PRODUCT,
@@ -48,19 +48,26 @@ class InstallerMaintenanceTests(unittest.TestCase):
         self.previous = self.app.with_name(PRODUCT + ' - Previous')
         self.replaced = self.app.with_name(PRODUCT + ' - Replaced')
         self.state = root / 'ProgramData' / PRODUCT
-        self.data = {'database/record': b'row', 'uploads/file': b'original', 'backups/copy': b'snapshot'}
+        self.data = {
+            'database/record': b'row',
+            'uploads/file': b'original',
+            'backups/copy': b'snapshot',
+            'Configuration/portal-logo.png': b'test picture',
+        }
         for name, contents in self.data.items():
             path = self.state / name
             path.parent.mkdir(parents=True)
             path.write_bytes(contents)
+        self.previous_pin = 'f162bce2381281f4d11c13ecb9e82170912fc503dbfc7c7263272d22b3afd8cc'
         self.old = slot(self.app, '0.3.3-preview')
-        self.new = slot(self.stage, '0.5.0-preview')
+        self.new = slot(self.stage, '0.6.0-preview')
         (self.app / MARKER).parent.mkdir()
         (self.app / MARKER).write_text(str(self.state), encoding='utf-8')
 
     def verify(self, expected, action='upgrade', phase='verify'):
         root = self.app if phase == 'finish' and action == 'repair' else self.stage
-        command = [sys.executable, '-I', '-B', '-c', VERIFY, root / 'Launchers' / HELPER.name, self.old]
+        command = [sys.executable, '-I', '-B', '-c', VERIFY, root / 'Launchers' / HELPER.name]
+        command.extend((self.previous_pin, self.old))
         result = subprocess.run(command + [phase, action, self.app, self.state, self.new], timeout=20)
         self.assertEqual(result.returncode, expected)
         actual = {p.relative_to(self.state).as_posix(): p.read_bytes() for p in self.state.rglob('*') if p.is_file()}
@@ -83,9 +90,14 @@ class InstallerMaintenanceTests(unittest.TestCase):
         self.verify(0)
         self.move(self.app, self.previous)
         self.move(self.stage, self.app)
-        self.assertEqual(slot(self.stage, '0.5.0-preview'), self.new)
+        self.assertEqual(slot(self.stage, '0.6.0-preview'), self.new)
 
     def test_upgrade_preserves_company_directory(self):
+        self.verify(0)
+
+    def test_upgrade_accepts_the_reviewed_build_30_manifest(self):
+        self.previous_pin = '2d776f65dce0cff9c72abb1b17fab2a704a90c7b244ce0d268a11bd79cb078fe'
+        self.old = slot(self.app, '0.5.0-preview')
         self.verify(0)
 
     def test_rejects_unrecognized_previous_manifest(self):
@@ -141,7 +153,7 @@ class InstallerMaintenanceTests(unittest.TestCase):
         self.verify(46, 'repair', 'finish')
         (saved,) = self.app.parent.glob(PRODUCT + ' - Replaced - Saved *')
         self.assertEqual((saved / code).read_bytes(), b'changed')
-        self.assertEqual((self.app / code).read_bytes(), b'0.5.0-preview')
+        self.assertEqual((self.app / code).read_bytes(), b'0.6.0-preview')
         self.assertEqual((self.previous / code).read_bytes(), b'0.3.3-preview')
 
     def test_uninstall_retains_unknown_files_from_both_versions(self):

@@ -57,6 +57,8 @@ Paste the path into File Explorer if `ProgramData` is hidden. Keep the private f
 
 Use separate browser profiles or sign out between roles. Leave mail delivery off.
 
+For builds with **Settings → Administration → Default portal logo**, use a synthetic image. Check that a group without a photo inherits it and a group with a photo keeps its own. Replace and remove the default, then confirm the original group photo and both colour themes are unchanged.
+
 | Step | Expected result |
 | --- | --- |
 | [Create a test group, company, support account and two unrelated customers](administrator.md) using fictional addresses such as `alex@example.invalid`. | Each account signs in with the intended role. The second customer has no access to the first customer’s cases. |
@@ -108,6 +110,7 @@ Administrator prompt, runtime prerequisite and installation —
 Port, Start menu, desktop shortcut and first sign-in —
 Empty database and separate program/data folders —
 Customer, support, private note and unrelated customer checks —
+Default logo, group override and removal if available —
 Offline use and automatic start after sign-in —
 Backup, restore and attachment (counts before and after) —
 Repair / uninstall with data kept / reconnect —

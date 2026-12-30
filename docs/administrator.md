@@ -17,6 +17,14 @@ A group controls which organisation summaries a customer can see. Each case also
 3. Under **Companies**, find the active row marked **Is parent**. The portal creates this company automatically. You can rename it **Northstar Holdings** and keep the group name **Northstar Group**. The parent must stay active and cannot be moved or deleted separately.
 4. Choose **Add another Company** for each subsidiary, such as **Northstar Trading**. Leave **Active** checked and save. Company names must be unique within the group, including inactive entries. Capitalisation and spaces at either end do not distinguish names.
 
+### Set the default portal logo
+
+1. As an administrator, open **Settings → Administration → Default portal logo**.
+2. Choose a PNG, JPEG or WebP file up to 5 MB and 16 million pixels. Select **Save logo**. The page shows the saved image.
+3. Check the sidebar with two accounts. A group with its own photo keeps that photo. All other groups and users without a group see the default on their next page load.
+
+Use **Replace logo** to change it or **Remove default logo** to restore the built-in branding. Both actions leave group photos, email templates and the light and dark themes unchanged. Keep the original image for [host recovery](maintenance.md#backups).
+
 ### Check membership and retire a subsidiary
 
 In **Accounts → Groups**, select either total column heading to sort the list.

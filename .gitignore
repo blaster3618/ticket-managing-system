@@ -21,6 +21,7 @@ backup-identity.txt
 first-admin.txt
 backup-recipient.txt
 mail-settings.json
+portal-logo.png
 *-mail-settings.json
 *-verified.json
 deployment.json

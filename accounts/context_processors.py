@@ -1,4 +1,5 @@
 from .permissions import is_support
+from .portal_logo import has_portal_logo
 from .software_updates import available_version
 from mail_integration.configuration import settings
 
@@ -45,6 +46,7 @@ def portal_role(request):
             ]
     route = request.resolver_match.url_name if request.resolver_match else ""
     settings_routes = {
+        "portal_logo_settings",
         "software_updates",
         "database_settings",
         "customer_group_settings",
@@ -68,6 +70,7 @@ def portal_role(request):
         "password_change",
     }
     labels = {
+        "portal_logo_settings": "Default portal logo",
         "software_updates": "Software updates",
         "database_settings": "Database and backups",
         "customer_group_settings": "Customer groups",
@@ -99,6 +102,7 @@ def portal_role(request):
     admin = request.user.is_active and request.user.is_superuser
     return {
         "software_update_available": available_version() if admin else "",
+        "has_portal_logo": has_portal_logo,
         "verification_pending": verification_pending,
         "session_idle_seconds": getattr(request, "session_idle_seconds", settings.SESSION_COOKIE_AGE),
         "breadcrumb_current": current,
