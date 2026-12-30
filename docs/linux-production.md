@@ -125,7 +125,7 @@ sudo systemctl reload caddy
 portal check
 ```
 
-**Acceptance check.** Confirm the certificate, sign in and test a private upload. Review **Settings → Communications → Email**, the saved HTTPS address, sender and recipients. Complete the [handover checks](production.md#rebuild-and-release-checks) before routing live traffic. Only after acceptance, set `PORTAL_MAIL_PAUSED` to `0` in the external file and restart the portal. Test delivery only with approved recipients.
+**Acceptance check.** Confirm the certificate, sign in and test a private upload. Review **Settings → Workspace → Email**, the saved HTTPS address, sender and recipients. Complete the [handover checks](production.md#rebuild-and-release-checks) before routing live traffic. Only after acceptance, set `PORTAL_MAIL_PAUSED` to `0` in the external file and restart the portal. Test delivery only with approved recipients.
 
 ## Operation and recovery
 

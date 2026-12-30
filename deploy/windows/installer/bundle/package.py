@@ -112,8 +112,7 @@ def sha(data):
 
 def expected(repo):
     files = app.source(repo)
-    brand = re.search(r'logo-([a-z0-9-]+)\.png', files['templates/base.html']).group(1)
-    app.neutralize(files)
+    brand = app.neutralize(files)
     app.adapt_launcher(files)
     result = {}
     for path, text in files.items():

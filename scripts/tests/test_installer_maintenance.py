@@ -11,13 +11,19 @@ import unittest
 HELPER = Path(__file__).resolve().parents[2] / 'deploy/windows/installer/src/maintenance_files.py'
 PRODUCT = 'Ticket Support System'
 MARKER = 'Application/.local/state-dir.txt'
+PREVIEW_060 = 'f11d560ccfefe2a725f4a6e861bcef4653ad51ea18536c8b3a104631b1f3a8ad'
+SIDEBAR_CSS = 'Application/static/company-photos.css'
+ORIGINAL_CSS = 'bd5ef69615ade9e133483b1bbbf29185e00a944a49688f8fb32ea338d03dff6e'
 
 # Trust only the fixture in this isolated interpreter. The packaged verifier stays byte-for-byte intact.
 VERIFY = """
 import runpy, sys
 helper = runpy.run_path(sys.argv.pop(1))
 previous = sys.argv.pop(1)
-helper['OLD'][sys.argv.pop(1)] = helper['OLD'][previous]
+fixture = sys.argv.pop(1)
+helper['OLD'][fixture] = helper['OLD'][previous]
+if previous == helper['PREVIEW_060']:
+    helper['inventory'].__globals__['PREVIEW_060'] = fixture
 helper['main']()
 """
 
@@ -60,12 +66,12 @@ class InstallerMaintenanceTests(unittest.TestCase):
             path.write_bytes(contents)
         self.previous_pin = 'f162bce2381281f4d11c13ecb9e82170912fc503dbfc7c7263272d22b3afd8cc'
         self.old = slot(self.app, '0.3.3-preview')
-        self.new = slot(self.stage, '0.6.0-preview')
+        self.new = slot(self.stage, '0.7.0-preview')
         (self.app / MARKER).parent.mkdir()
         (self.app / MARKER).write_text(str(self.state), encoding='utf-8')
 
     def verify(self, expected, action='upgrade', phase='verify'):
-        root = self.app if phase == 'finish' and action == 'repair' else self.stage
+        root = self.app if phase == 'finish' and action != 'uninstall' else self.stage
         command = [sys.executable, '-I', '-B', '-c', VERIFY, root / 'Launchers' / HELPER.name]
         command.extend((self.previous_pin, self.old))
         result = subprocess.run(command + [phase, action, self.app, self.state, self.new], timeout=20)
@@ -90,7 +96,15 @@ class InstallerMaintenanceTests(unittest.TestCase):
         self.verify(0)
         self.move(self.app, self.previous)
         self.move(self.stage, self.app)
-        self.assertEqual(slot(self.stage, '0.6.0-preview'), self.new)
+        self.assertEqual(slot(self.stage, '0.7.0-preview'), self.new)
+
+    def saved_rollback(self, stamp):
+        folder = self.previous.with_name(self.previous.name + ' - Saved ' + stamp)
+        self.assertEqual(slot(folder, '0.3.3-preview'), self.old)
+        marker = folder / MARKER
+        marker.parent.mkdir()
+        marker.write_text(str(self.state), encoding='utf-8')
+        return folder
 
     def test_upgrade_preserves_company_directory(self):
         self.verify(0)
@@ -99,6 +113,102 @@ class InstallerMaintenanceTests(unittest.TestCase):
         self.previous_pin = '2d776f65dce0cff9c72abb1b17fab2a704a90c7b244ce0d268a11bd79cb078fe'
         self.old = slot(self.app, '0.5.0-preview')
         self.verify(0)
+
+    def test_upgrade_accepts_only_unmodified_060_application_files(self):
+        self.previous_pin = PREVIEW_060
+        self.old = slot(self.app, '0.6.0-preview')
+        (self.app / 'Application/manage.py').write_bytes(b'changed')
+        self.verify(44)
+        (self.app / 'Application/manage.py').write_bytes(b'0.6.0-preview')
+        self.verify(0)
+
+    def install_sidebar_fixture(self, expected=ORIGINAL_CSS):
+        slot(self.app, '0.6.0-preview' if self.previous_pin == PREVIEW_060 else '0.3.3-preview')
+        manifest = self.app / 'Manifest.json'
+        meta = json.loads(manifest.read_bytes())
+        meta['file_sha256'][SIDEBAR_CSS] = expected
+        manifest.write_bytes(json.dumps(meta).encode())
+        self.old = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        sidebar = self.app / SIDEBAR_CSS
+        sidebar.parent.mkdir()
+        source = Path(__file__).resolve().parents[2] / 'static/company-photos.css'
+        reviewed = source.read_bytes().replace(b'\r\n', b'\n')
+        self.assertEqual(
+            hashlib.sha256(reviewed).hexdigest(), 'f0eb28d5057cbd39e29ec0d4899cad7dac9e6fd9b926e7e5e5c83d66c3d7719a'
+        )
+        sidebar.write_bytes(reviewed)
+        return sidebar
+
+    def test_only_the_exact_reviewed_060_sidebar_hotfix_is_accepted(self):
+        self.previous_pin = PREVIEW_060
+        sidebar = self.install_sidebar_fixture()
+        approved = sidebar.read_bytes()
+        sidebar.write_bytes(approved + b' ')
+        self.verify(44)
+        sidebar.write_bytes(approved)
+        self.verify(0)
+
+    def test_sidebar_hotfix_requires_the_original_manifest_entry(self):
+        self.previous_pin = PREVIEW_060
+        self.install_sidebar_fixture(expected='0' * 64)
+        self.verify(44)
+
+    def test_sidebar_hotfix_is_not_an_exception_for_other_releases(self):
+        self.install_sidebar_fixture()
+        self.verify(44)
+
+    def test_sidebar_hotfix_must_be_a_plain_unlinked_file(self):
+        self.previous_pin = PREVIEW_060
+        sidebar = self.install_sidebar_fixture()
+        (self.app.parent / 'linked.css').hardlink_to(sidebar)
+        self.verify(41)
+
+    def test_upgrade_prunes_only_older_timestamped_rollbacks_after_success(self):
+        recent = self.saved_rollback('20261230-150000')
+        earlier = self.saved_rollback('20261201-010101')
+        manual = self.saved_rollback('manual')
+        self.activate_current()
+        self.assertTrue(recent.exists() and earlier.exists())
+        self.verify(0, 'upgrade', 'finish')
+        self.assertFalse(recent.exists() or earlier.exists())
+        for folder in (self.previous, manual):
+            self.assertEqual((folder / 'Application/manage.py').read_bytes(), b'0.3.3-preview')
+        self.assertEqual((self.app / 'Application/manage.py').read_bytes(), b'0.7.0-preview')
+
+    def test_upgrade_defers_changed_unknown_and_linked_rollbacks(self):
+        changed = self.saved_rollback('20261230-150000')
+        (changed / 'Application/manage.py').write_bytes(b'changed')
+        extra = self.saved_rollback('20261230-160000')
+        (extra / 'custom.txt').write_bytes(b'custom')
+        linked = self.saved_rollback('20261230-170000')
+        (linked / 'linked').hardlink_to(self.state / 'uploads/file')
+        unknown = self.saved_rollback('20261230-180000')
+        (unknown / 'Manifest.json').write_bytes(b'unknown')
+        foreign = self.saved_rollback('20261230-190000')
+        (foreign / MARKER).write_text(str(self.stage), encoding='utf-8')
+        clean = self.saved_rollback('20261230-200000')
+        self.activate_current()
+        self.verify(46, 'upgrade', 'finish')
+        self.assertFalse(clean.exists())
+        for folder in (changed, extra, linked, unknown, foreign):
+            self.assertTrue((folder / 'Manifest.json').is_file())
+            self.assertTrue((folder / 'Launchers' / HELPER.name).is_file())
+        self.assertEqual((changed / 'Application/manage.py').read_bytes(), b'changed')
+        self.assertEqual((extra / 'custom.txt').read_bytes(), b'custom')
+        self.assertEqual((linked / 'linked').read_bytes(), b'original')
+        self.assertEqual((unknown / 'Manifest.json').read_bytes(), b'unknown')
+
+    def test_pruning_requires_intact_active_and_rollback_versions(self):
+        older = self.saved_rollback('20261230-150000')
+        self.activate_current()
+        for folder in (self.app, self.previous):
+            with self.subTest(folder=folder.name):
+                code = folder / 'Application/manage.py'
+                old = code.read_bytes()
+                code.write_bytes(b'changed')
+                self.verify(44, 'upgrade', 'finish')
+                self.assertTrue((older / 'Manifest.json').is_file())
+                code.write_bytes(old)
 
     def test_rejects_unrecognized_previous_manifest(self):
         self.old = '0' * 64
@@ -153,7 +263,7 @@ class InstallerMaintenanceTests(unittest.TestCase):
         self.verify(46, 'repair', 'finish')
         (saved,) = self.app.parent.glob(PRODUCT + ' - Replaced - Saved *')
         self.assertEqual((saved / code).read_bytes(), b'changed')
-        self.assertEqual((self.app / code).read_bytes(), b'0.6.0-preview')
+        self.assertEqual((self.app / code).read_bytes(), b'0.7.0-preview')
         self.assertEqual((self.previous / code).read_bytes(), b'0.3.3-preview')
 
     def test_uninstall_retains_unknown_files_from_both_versions(self):
@@ -176,10 +286,35 @@ class InstallerMaintenanceTests(unittest.TestCase):
         self.assertEqual(list(self.app.parent.iterdir()), [self.stage])
         self.verify(0, 'reconnect')
 
+    def test_direct_uninstall_prunes_verified_historical_copies_and_keeps_changed_ones(self):
+        clean = self.saved_rollback('20261201-010101')
+        changed = self.saved_rollback('20261202-020202')
+        manual = self.saved_rollback('manual')
+        (changed / 'Application/manage.py').write_bytes(b'custom')
+        self.verify(0, 'uninstall')
+        self.assertTrue(clean.exists())
+        self.move(self.app, self.replaced)
+        self.verify(46, 'uninstall', 'finish')
+        self.assertFalse(clean.exists())
+        self.assertEqual((changed / 'Application/manage.py').read_bytes(), b'custom')
+        self.assertTrue((changed / 'Manifest.json').is_file())
+        self.assertTrue((manual / 'Manifest.json').is_file())
+
     def test_reconnect_refuses_active_or_rollback_folder(self):
         self.verify(45, 'reconnect')
         self.move(self.app, self.previous)
         self.verify(45, 'reconnect')
+
+    def test_reconnect_can_bind_a_renamed_data_folder(self):
+        self.move(self.app, self.app.with_name('Offline copy'))
+        renamed = self.state.with_name('Relocated portal')
+        self.assertEqual(renamed.resolve().parent, self.state.resolve().parent)
+        self.state = self.state.rename(renamed)
+        self.verify(0, 'reconnect')
+
+    def test_reconnect_refuses_another_active_portals_data(self):
+        self.move(self.app, self.app.with_name(PRODUCT + ' - Imported'))
+        self.verify(43, 'reconnect')
 
     def test_uninstall_rejects_hard_link_to_company_file(self):
         (self.app / 'linked').hardlink_to(self.state / 'uploads/file')

@@ -52,6 +52,12 @@ Check the site with the [local read-only diagnostic](windows-production.md#5-ins
 
 ## Rebuild and release checks
 
+### Check the HTTPS boundary
+
+Use the production configuration for the intended hostname. The proxy must replace forwarded headers and keep the application listener private. Check that a signed-out visit to `/settings/` asks for sign-in, the login page loads its styles, and an unexpected hostname cannot reach the portal. Verify the HTTPS address again from a device outside the host network before inviting customers.
+
+The [production settings](../config/production.py) set a one-hour HSTS policy for the portal host. Django's deployment check can report `security.W005` and `security.W021` because subdomain coverage and preload are off. Review those choices with the domain owner before changing them. See [Django's HSTS guidance](https://docs.djangoproject.com/en/5.2/ref/middleware/#http-strict-transport-security).
+
 ### Rehearse in isolation
 
 - [ ] Stage a reviewed commit on an isolated host using the matching platform guide. Keep outbound mail paused and block access to production inboxes. Never connect a rehearsal to the live database.

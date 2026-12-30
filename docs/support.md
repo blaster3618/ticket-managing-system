@@ -69,7 +69,7 @@ The current owner or an administrator can reassign an active, owned case. For an
 
 ### Review incoming email
 
-When inbox review is configured, open **Settings → Communications → Email → Needs review**. Incoming messages wait for a staff decision.
+When inbox review is configured, open **Settings → Workspace → Email → Needs review**. Incoming messages wait for a staff decision.
 
 1. Verify the sender and their right to access the case independently. Select the correct **Customer**. Investigate uncertain matches before accepting anything.
 2. Choose the matching **Existing case** for a reply. To create a new case, leave this field blank and check **Group** and **Company requiring support**.

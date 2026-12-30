@@ -1,9 +1,9 @@
 [Setup]
 AppId={{056A34B0-B9BE-481C-B40F-226B76ECF7A5}
 AppName=Ticket Support System
-AppVersion=0.6.0-preview
-AppVerName=Ticket Support System 0.6.0 Preview
-VersionInfoVersion=0.6.0.0
+AppVersion=0.7.0-preview
+AppVerName=Ticket Support System 0.7.0 Preview
+VersionInfoVersion=0.7.0.0
 VersionInfoDescription=Ticket Support System - Setup and maintenance
 VersionInfoProductName=Ticket Support System
 DefaultDirName={code:InstallLocation}
@@ -31,7 +31,7 @@ CloseApplications=no
 RestartApplications=no
 AllowCancelDuringInstall=no
 OutputDir=..\work\compiled
-OutputBaseFilename=TicketSupportSetup-0.6.0-preview-x64
+OutputBaseFilename=TicketSupportSetup-0.7.0-preview-x64
 Compression=lzma2/fast
 SolidCompression=yes
 DiskSpanning=no
@@ -40,7 +40,7 @@ ChangesEnvironment=no
 
 [Messages]
 WelcomeLabel1=Ticket Support System
-WelcomeLabel2=Install a new portal, import a native installation, or maintain an installed copy.%n%nFor maintenance, stop the selected portal, workers and PostgreSQL first. Setup will check a private copy and verify an encrypted backup before changing any application files.%n%nCompany data and recovery keys stay in place, including when you uninstall.
+WelcomeLabel2=Install a new portal, migrate an existing portal, or maintain an installed copy.%n%nYou can stop the selected portal, its workers and PostgreSQL from Setup. Before making changes, Setup checks a private copy and verifies an encrypted backup.%n%nCompany data and recovery keys stay in place, including when you uninstall.
 FinishedHeadingLabel=Your portal is ready
 FinishedLabel=Open Ticket Support System to create your first administrator account. A private setup code will appear on this PC.%n%nKeep a separate secure copy of the backup key in the Recovery folder.
 
@@ -50,6 +50,7 @@ Name: "startup"; Description: "Start the portal in the background when I sign in
 
 [Files]
 Source: "..\work\payload\Launchers\maintenance_links.ps1"; Flags: dontcopy
+Source: "stop-portal.ps1"; Flags: dontcopy
 #include "..\work\files.iss"
 
 [Run]
@@ -59,13 +60,18 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 var
   ModePage, TargetPage: TInputOptionWizardPage;
   SavedFiles: Boolean;
-  SourcePage: TInputDirWizardPage;
+  SourcePage, DataPage: TInputDirWizardPage;
+  StopButton: TNewButton;
+  SelectedTarget, LockedData: String;
   PortPage: TInputQueryWizardPage;
   Completed: Boolean;
   Failed: Boolean;
 
 function GetAttrs(Path: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function DriveType(Root: String): Cardinal;
+  external 'GetDriveTypeW@kernel32.dll stdcall';
 
 function Absent(Path: String): Boolean;
 var Err: Integer;
@@ -87,8 +93,14 @@ begin
   Result := RemoveBackslashUnlessRoot(ExpandConstant('{src}'));
 end;
 
+function UninstallLauncher: Boolean;
+begin
+  Result := Lowercase(ExtractFileName(ExpandConstant('{srcexe}'))) = 'ticketsupportuninstall-0.7.0-preview-x64.exe';
+end;
+
 function Operation: String;
 begin
+  if UninstallLauncher then begin Result := 'uninstall'; Exit; end;
   if ModePage = nil then begin
     Result := Lowercase(ExpandConstant('{param:MAINTAIN|}'));
     if Result = '' then begin
@@ -152,11 +164,59 @@ begin
   if Maintenance then Result := Result + ' - Maintenance';
 end;
 
-function DataLocation: String;
+function DefaultDataLocation: String;
 begin
   if Trial then Result := TrialRoot + '\ProgramData\Ticket Support System'
   else Result := ExpandConstant('{commonappdata}\Ticket Support System');
   if ImportedTarget then Result := Result + ' - Imported';
+end;
+
+function LinkedData(ApplicationPath: String): String;
+var Marker: String;
+    Bytes: AnsiString;
+begin
+  Result := '';
+  Marker := ApplicationPath + '\Application\.local\state-dir.txt';
+  if ((GetAttrs(Marker) and $400) = 0) and LoadStringFromFile(Marker, Bytes) then begin
+    Result := Trim(Utf8Decode(Bytes));
+    if Copy(Result,1,1) = #$FEFF then Delete(Result,1,1);
+  end;
+end;
+
+function DataLocation: String;
+begin
+  if LockedData <> '' then begin Result := LockedData; Exit; end;
+  Result := DefaultDataLocation;
+  if Maintenance then begin
+    if Operation = 'reconnect' then begin
+      if DataPage <> nil then Result := RemoveBackslashUnlessRoot(Trim(DataPage.Values[0]));
+    end else Result := LinkedData(ActivePath);
+  end;
+end;
+
+function ValidDataPath(Path: String): Boolean;
+var Cursor, Parent, Other: String;
+    I: Integer;
+begin
+  Result := False;
+  if Trial and (CompareText(Path, DefaultDataLocation) <> 0) then Exit;
+  if (Length(Path) < 4) or (Length(Path) > 4095) or (Copy(Path,2,2) <> ':\') or
+      (Pos(UpperCase(Copy(Path,1,1)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') = 0) then Exit;
+  for I := 4 to Length(Path) do
+    if (Ord(Path[I]) < 32) or (Pos(Copy(Path,I,1), ':"<>|?*/') > 0) then Exit;
+  if (DriveType(Copy(Path,1,3)) <> 3) or (CompareText(ExpandFileName(Path),Path) <> 0) then Exit;
+  Cursor := Path;
+  while Length(Cursor) > 3 do begin
+    if ((GetAttrs(Cursor) and $400) <> 0) or not DirExists(Cursor) then Exit;
+    Parent := ExtractFileDir(Cursor);
+    if Length(Parent) >= Length(Cursor) then Exit;
+    Cursor := Parent;
+  end;
+  if ImportedTarget then Other := 'Ticket Support System'
+  else Other := 'Ticket Support System - Imported';
+  if CompareText(ExtractFileName(Path),Other) = 0 then Exit;
+  if CompareText(LinkedData(ExtractFileDir(ActivePath) + '\' + Other),Path) = 0 then Exit;
+  Result := True;
 end;
 
 function ReadyToOpen: Boolean;
@@ -188,18 +248,30 @@ begin
   else if Operation = 'reconnect' then begin
     if not Absent(ActivePath) then
       Result := 'An application is already present. Choose Repair or Upgrade instead.'
+    else if not ValidDataPath(DataLocation) then
+      Result := 'Choose the private data folder for this installation on a local drive. Linked folders and data used by another portal cannot be selected.'
     else if not Retained(DataLocation) then
-      Result := 'No retained portal with an uninstall backup was found at ' + DataLocation + '. Choose the original installation type.'
+      Result := 'No retained portal with an uninstall backup was found here. Choose the folder containing Database, Configuration, Recovery and Backups.'
     else if not Absent(DataLocation + '\Database\postmaster.pid') then
       Result := 'Stop PostgreSQL before reconnecting. Keep the PID file in place.';
   end
   else if not FileExists(ActivePath + '\Manifest.json') then
-    Result := 'No supported installation was found at ' + ActivePath + '. For a manual installation, choose Import instead.'
-  else if not FileExists(ActivePath + '\Application\.local\state-dir.txt') or
+    Result := 'No supported installation was found at ' + ActivePath + '. For a manual installation, choose Migrate instead.'
+  else if not ValidDataPath(DataLocation) or
           not DirExists(DataLocation + '\Database') then
     Result := 'The application and data folders could not be matched. Restore the missing marker or data before proceeding.'
   else if not Absent(DataLocation + '\Database\postmaster.pid') then
-    Result := 'Stop the selected portal, its workers and PostgreSQL before maintenance. Do not delete the PID file.';
+    Result := 'Use Stop portal and workers to stop this installation and PostgreSQL. Do not delete the PID file.';
+end;
+
+function ManualLocation: String;
+begin
+  Result := ExpandConstant('{userdesktop}\Ticket Support System');
+  if FileExists(Result + '\.local\state-dir.txt') and FileExists(Result + '\manage.py') then Exit;
+  Result := ExpandConstant('{commonpf64}\Ticket Support System');
+  if not FileExists(Result + '\Manifest.json') and FileExists(Result + '\Application\.local\state-dir.txt') and
+     FileExists(Result + '\Application\manage.py') then Exit;
+  Result := '';
 end;
 
 function Existing: String;
@@ -211,13 +283,13 @@ begin
   else if not Absent(InstallLocation('')) then
     Result := 'An application folder already exists or cannot be inspected.' + #13#10 + InstallLocation('')
   else if not Trial and Fresh then begin
-    if not Absent(ExpandConstant('{userdesktop}\Ticket Support System\.local')) then
-      Result := 'A manual installation was detected on this desktop.'
+    if ManualLocation <> '' then
+      Result := 'A manual installation was detected.'
     else if not Absent(ExpandConstant('{userdesktop}\Ticket Support System\.portable')) then
       Result := 'A portable installation was detected on this desktop.';
   end;
   if Result <> '' then
-    Result := Result + #13#10#13#10 + 'Setup cannot replace existing files. For a manual installation, choose Import to make a separate verified copy.';
+    Result := Result + #13#10#13#10 + 'Setup cannot replace existing files. For a manual installation, choose Migrate to make a separate verified copy.';
 end;
 
 function InitializeSetup: Boolean;
@@ -239,6 +311,7 @@ begin
     if not Absent(TrialRoot + '\Shell') and ((GetAttrs(TrialRoot + '\Shell') and $400) <> 0) then Exit;
   end else if (ExpandConstant('{param:TRIAL|0}') <> '0') then Exit;
   if not (Fresh or Importing or Maintenance) then Exit;
+  if UninstallLauncher and WizardSilent and (LowerCase(ExpandConstant('{param:MAINTAIN|}')) <> 'uninstall') then Exit;
   if Maintenance and (ExpandConstant('{param:IMPORT|}') <> '') then Exit;
   if Maintenance and (LowerCase(ExpandConstant('{param:PORTAL|standard}')) <> 'standard') and
      (LowerCase(ExpandConstant('{param:PORTAL|standard}')) <> 'imported') then Exit;
@@ -258,25 +331,44 @@ begin
   Result := True;
 end;
 
+procedure StopPortal(Sender: TObject); forward;
+
 procedure InitializeWizard;
-var Initial: String;
+var Initial, Standard: String;
 begin
   Initial := Operation;
+  Standard := ExpandConstant('{commonpf64}\Ticket Support System');
+  if Trial then Standard := TrialRoot + '\Program Files\Ticket Support System';
+  if UninstallLauncher then begin
+    WizardForm.WelcomeLabel1.Caption := 'Uninstall and keep all data';
+    WizardForm.WelcomeLabel2.Caption := 'Select the portal to remove. Setup will verify an encrypted backup and keep your database, attachments, settings, backups and recovery keys.';
+  end;
   ModePage := CreateInputOptionPage(wpWelcome, 'Setup and maintenance', 'Choose an operation',
-    'Uninstall keeps your database, attachments, settings, backups and keys. Choose Reconnect after uninstalling to use that data again.',
+    'Setup has selected the recommended operation. Uninstall keeps your database, attachments, settings, backups and keys.',
     True, False);
-  ModePage.Add('New installation with an empty database');
-  ModePage.Add('Import an existing native portal (PostgreSQL 17)');
-  ModePage.Add('Upgrade an older installer-managed portal');
-  ModePage.Add('Repair the current installed version');
-  ModePage.Add('Uninstall the application and keep all company data');
-  ModePage.Add('Reconnect data kept after uninstalling');
+  ModePage.Add('Install a new portal');
+  ModePage.Add('Migrate an existing portal (PostgreSQL 17)');
+  ModePage.Add('Upgrade an existing installation');
+  ModePage.Add('Repair the current installation');
+  ModePage.Add('Uninstall and keep all data');
+  ModePage.Add('Reinstall using existing data');
   TargetPage := CreateInputOptionPage(ModePage.ID, 'Portal location', 'Select the original installation type',
-    'Choose the copy you installed originally. Stop this portal and its PostgreSQL database first. Setup verifies the backup and checks compatibility without changing the live database.', True, False);
+    'Choose the portal to maintain. The stop button closes its web server, email workers and PostgreSQL. Other installations keep running.', True, False);
   TargetPage.Add('Standard installation');
   TargetPage.Add('Imported installation');
   TargetPage.SelectedValueIndex := 0;
-  if LowerCase(ExpandConstant('{param:PORTAL|standard}')) = 'imported' then TargetPage.SelectedValueIndex := 1;
+  if (LowerCase(ExpandConstant('{param:PORTAL|standard}')) = 'imported') or
+     (not WizardSilent and (ExpandConstant('{param:PORTAL|}') = '') and
+      not FileExists(Standard + '\Manifest.json') and FileExists(Standard + ' - Imported\Manifest.json')) then
+    TargetPage.SelectedValueIndex := 1;
+  StopButton := TNewButton.Create(WizardForm);
+  StopButton.Parent := TargetPage.Surface;
+  StopButton.Caption := 'Stop portal and workers';
+  StopButton.Width := ScaleX(185);
+  StopButton.Height := ScaleY(28);
+  StopButton.Top := TargetPage.SurfaceHeight - StopButton.Height - ScaleY(8);
+  TargetPage.CheckListBox.Height := StopButton.Top - TargetPage.CheckListBox.Top - ScaleY(8);
+  StopButton.OnClick := @StopPortal;
   ModePage.SelectedValueIndex := 0;
   if Initial = 'import' then ModePage.SelectedValueIndex := 1
   else if Initial = 'upgrade' then ModePage.SelectedValueIndex := 2
@@ -284,30 +376,27 @@ begin
   else if Initial = 'uninstall' then ModePage.SelectedValueIndex := 4
   else if Initial = 'reconnect' then ModePage.SelectedValueIndex := 5
   else if not WizardSilent then begin
-    if FileExists(ActivePath + '\Manifest.json') then begin
-      if LowerCase(GetSHA256OfFile(ActivePath + '\Manifest.json')) = '{#ApprovedManifest}' then ModePage.SelectedValueIndex := 3
-      else ModePage.SelectedValueIndex := 2;
-    end else if FileExists(ActivePath + ' - Imported\Manifest.json') then begin
-      TargetPage.SelectedValueIndex := 1;
+    if FileExists(Standard + '\Manifest.json') or FileExists(Standard + ' - Imported\Manifest.json') then begin
       ModePage.SelectedValueIndex := 2;
       if LowerCase(GetSHA256OfFile(ActivePath + '\Manifest.json')) = '{#ApprovedManifest}' then ModePage.SelectedValueIndex := 3;
-    end else if Retained(DataLocation) then ModePage.SelectedValueIndex := 5
-    else if Retained(DataLocation + ' - Imported') then begin
+    end else if Retained(DefaultDataLocation) then ModePage.SelectedValueIndex := 5
+    else if Retained(DefaultDataLocation + ' - Imported') then begin
       TargetPage.SelectedValueIndex := 1;
       ModePage.SelectedValueIndex := 5;
-    end else if Existing <> '' then ModePage.SelectedValueIndex := 1;
+    end else if ManualLocation <> '' then ModePage.SelectedValueIndex := 1;
   end;
-  SourcePage := CreateInputDirPage(TargetPage.ID, 'Import existing portal', 'Select the original application folder',
+  DataPage := CreateInputDirPage(TargetPage.ID, 'Browse for existing data', 'Select the retained data folder',
+    'Choose the original folder or its new location on a local drive. It must contain the stopped database, configuration, recovery keys and uninstall backup. Setup will verify a private copy and show the company and ticket counts before reconnecting.',
+    False, '');
+  DataPage.Add('Existing data folder');
+  DataPage.Values[0] := DefaultDataLocation;
+  SelectedTarget := ActivePath;
+  SourcePage := CreateInputDirPage(DataPage.ID, 'Migrate an existing portal', 'Select the original application folder',
     'Choose a trusted portal folder containing manage.py and .local\state-dir.txt, or its installed parent folder. Stop the portal, its workers and PostgreSQL before continuing. The original will stay in place.',
     False, '');
   SourcePage.Add('Existing application folder');
   SourcePage.Values[0] := ExpandConstant('{param:IMPORT|}');
-  if (not WizardSilent) and (SourcePage.Values[0] = '') then begin
-    if FileExists(ExpandConstant('{userdesktop}\Ticket Support System\.local\state-dir.txt')) then
-      SourcePage.Values[0] := ExpandConstant('{userdesktop}\Ticket Support System')
-    else if FileExists(ExpandConstant('{commonpf64}\Ticket Support System\Application\.local\state-dir.txt')) then
-      SourcePage.Values[0] := ExpandConstant('{commonpf64}\Ticket Support System');
-  end;
+  if (not WizardSilent) and (SourcePage.Values[0] = '') then SourcePage.Values[0] := ManualLocation;
   PortPage := CreateInputQueryPage(SourcePage.ID, 'Portal address', 'Choose a port on this computer',
     'Keep 8080 unless another program uses it. This preview keeps the portal and PostgreSQL private to this PC.');
   PortPage.Add('Web port (1024 to 65535)', False);
@@ -317,7 +406,8 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := ((PageID = SourcePage.ID) and not Importing) or
+  Result := ((PageID = ModePage.ID) and UninstallLauncher) or
+    ((PageID = DataPage.ID) and (Operation <> 'reconnect')) or ((PageID = SourcePage.ID) and not Importing) or
     ((PageID = TargetPage.ID) and not Maintenance) or ((PageID = PortPage.ID) and Maintenance);
 end;
 
@@ -346,17 +436,25 @@ begin
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
+var Problem: String;
 begin
   Result := True;
-  if ((CurPageID = ModePage.ID) and not Maintenance) or ((CurPageID = TargetPage.ID) and Maintenance) then begin
+  if (CurPageID = TargetPage.ID) and (Operation = 'reconnect') and (SelectedTarget <> ActivePath) then begin
+    SelectedTarget := ActivePath;
+    DataPage.Values[0] := DefaultDataLocation;
+  end;
+  if ((CurPageID = ModePage.ID) and not Maintenance) or
+     ((CurPageID = TargetPage.ID) and Maintenance and (Operation <> 'reconnect')) or
+     ((CurPageID = DataPage.ID) and (Operation = 'reconnect')) then begin
     WizardForm.DirEdit.Text := InstallLocation('');
-    if Existing <> '' then begin
-      SuppressibleMsgBox(Existing, mbError, MB_OK, IDOK);
+    Problem := Existing;
+    if Problem <> '' then begin
+      SuppressibleMsgBox(Problem, mbError, MB_OK, IDOK);
       Result := False; Exit;
     end;
   end;
   if (CurPageID = SourcePage.ID) and Importing and not ValidSource then begin
-    SuppressibleMsgBox('Select an existing native application with its state-dir.txt marker. Docker and external databases cannot be imported.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox('Select the original portal folder with its state-dir.txt marker. Docker and external databases cannot be migrated.', mbError, MB_OK, IDOK);
     Result := False; Exit;
   end;
   if (CurPageID = PortPage.ID) and (WebPort = 0) then begin
@@ -368,19 +466,19 @@ end;
 function UpdateReadyMemo(Space, NewLine, InfoUser, InfoDir, InfoType, InfoComponents, InfoGroup, InfoTasks: String): String;
 begin
   if Maintenance then begin
-    Result := 'Operation  ' + UpperCase(Operation) + NewLine + NewLine + 'Application' + NewLine + Space + ActivePath +
+    Result := ModePage.CheckListBox.Items[ModePage.SelectedValueIndex] + NewLine + NewLine + 'Application' + NewLine + Space + ActivePath +
       NewLine + NewLine + 'Company data to keep' + NewLine + Space + DataLocation + NewLine + NewLine +
       'A verified encrypted backup will be saved in Backups\maintenance. No database migrations will run.' + NewLine + NewLine;
     if Operation = 'uninstall' then
-      Result := Result + 'Only the application, previous installer version and its own shortcuts will be removed. Use Reconnect to use the retained data again.'
+      Result := Result + 'Only the application, previous installer version and its own shortcuts will be removed. Choose Reinstall using existing data to use the retained data again.'
     else if Operation = 'reconnect' then
-      Result := Result + 'Setup will verify the retained data and restore the application and shortcuts. Use your existing account to sign in.' + NewLine + InfoTasks
+      Result := Result + 'Setup will verify the retained data and ask you to confirm the database location, counts and backup date before reconnecting. Sign in with your existing account.' + NewLine + InfoTasks
     else Result := Result + 'After setup, open the portal to resume service.' + NewLine + InfoTasks;
     Exit;
   end;
-  if Importing then Result := 'Import a separate copy from' + NewLine + Space + SourceFolder + NewLine +
+  if Importing then Result := 'Migrate a separate copy from' + NewLine + Space + SourceFolder + NewLine +
     'The original stays in place. Mail and startup will remain paused.' + NewLine + NewLine
-  else Result := 'New installation' + NewLine;
+  else Result := 'Install a new portal' + NewLine;
   Result := Result + 'Application' + NewLine + Space + InstallLocation('') + NewLine + NewLine +
     'Private data and encrypted backups' + NewLine + Space + DataLocation + NewLine + NewLine +
     'Portal address' + NewLine + Space + 'http://127.0.0.1:' + IntToStr(WebPort) + '/' + NewLine +
@@ -392,6 +490,7 @@ var P, PsArgs: String;
     Code: Integer;
     Free, Total: Int64;
 begin
+  LockedData := '';
   Result := Existing;
   if Result <> '' then Exit;
   if Importing and not ValidSource then begin Result := 'Select a supported native application folder.'; Exit; end;
@@ -403,7 +502,11 @@ begin
   if not GetSpaceOnDisk64(ExtractFileDrive(InstallLocation('')) + '\',Free,Total) or (Free < 1073741824) then begin
     Result := 'Setup needs at least 1 GB of free disk space.'; Exit;
   end;
-  if Maintenance then Exit;
+  if Maintenance then begin
+    { Retain the exact reviewed path even while the original application is moved aside. }
+    LockedData := DataLocation;
+    Exit;
+  end;
   P := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
   PsArgs := '-NoProfile -NonInteractive -Command "try { ' +
     'if (([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {exit 20}; ';
@@ -411,7 +514,7 @@ begin
     PsArgs := PsArgs +
       '$d=[Environment]::GetFolderPath(''DesktopDirectory''); $m=[Environment]::GetFolderPath(''Programs''); ' +
       'if (!$d -or !$m) {exit 14}; ' +
-      'if ((Test-Path -LiteralPath ($d+''\Ticket Support System\.local'')) -or (Test-Path -LiteralPath ($d+''\Ticket Support System\.portable''))) {exit 15}; ';
+      'if ((Test-Path -LiteralPath ($d+''\Ticket Support System\.local\state-dir.txt'')) -or (Test-Path -LiteralPath ($d+''\Ticket Support System\.portable''))) {exit 15}; ';
   PsArgs := PsArgs + '$s=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, ' +
     IntToStr(WebPort) + '); $s.Server.ExclusiveAddressUse=$true; $s.Start(); $s.Stop(); exit 0 } catch { exit 1 }"';
   if not ExecAsOriginalUser(P,PsArgs,'',SW_HIDE,ewWaitUntilTerminated,Code) then
@@ -440,6 +543,40 @@ begin
       Result := 'A shortcut folder is unavailable. Check permissions before trying again.';
   end;
   if Result <> '' then Log(Result);
+end;
+
+procedure StopPortal(Sender: TObject);
+var Code: Integer;
+    Args, Problem: String;
+begin
+  if Trial or WizardSilent or not Maintenance or (Operation = 'reconnect') then Exit;
+  if not FileExists(ActivePath + '\Manifest.json') or not ValidDataPath(DataLocation) then begin
+    MsgBox('Select an installed portal with a valid data folder.', mbError, MB_OK);
+    Exit;
+  end;
+  StopButton.Enabled := False;
+  StopButton.Caption := 'Stopping portal...';
+  try
+    if not FileExists(ExpandConstant('{tmp}\stop-portal.ps1')) then ExtractTemporaryFile('stop-portal.ps1');
+    Args := '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
+            ExpandConstant('{tmp}\stop-portal.ps1') + '" -InstallRoot "' + ActivePath + '"';
+    if not ExecAsOriginalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+            Args, ActivePath, SW_HIDE, ewWaitUntilTerminated, Code) then Code := 60;
+    case Code of
+      0: Problem := '';
+      20: Problem := 'Start Setup normally from the account that runs this portal.';
+      61: Problem := 'A backup or restore is in progress. Wait for it to finish before stopping the portal.';
+      62: Problem := 'The portal workers are still closing. Wait a moment and try again.';
+      63: Problem := 'PostgreSQL did not stop. Check the database log. Do not remove the PID file.';
+    else
+      Problem := 'Unable to verify the selected portal or its processes. Close it from the Windows account that started it before continuing.';
+    end;
+    if Problem = '' then MsgBox('The selected portal and database are stopped. Choose Next to continue.', mbInformation, MB_OK)
+    else MsgBox(Problem, mbError, MB_OK);
+  finally
+    StopButton.Caption := 'Stop portal and workers';
+    StopButton.Enabled := True;
+  end;
 end;
 
 procedure InstallData;
@@ -499,6 +636,13 @@ end;
 #include "maintenance.iss"
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if CurPageID = TargetPage.ID then begin
+    StopButton.Visible := Operation <> 'reconnect';
+    if Operation = 'reconnect' then
+      TargetPage.SubCaptionLabel.Caption := 'Choose the original installation type. You can browse for its retained data folder on the next page.'
+    else
+      TargetPage.SubCaptionLabel.Caption := 'Choose the portal to maintain. The stop button closes its web server, email workers and PostgreSQL. Other installations keep running.';
+  end;
   if (CurPageID = wpFinished) and Maintenance then begin
     if Failed then begin
       WizardForm.FinishedHeadingLabel.Caption := 'Maintenance stopped';
@@ -507,7 +651,7 @@ begin
     end;
     if Operation = 'uninstall' then begin
       WizardForm.FinishedHeadingLabel.Caption := 'Application removed';
-      WizardForm.FinishedLabel.Caption := 'The portal and its shortcuts were removed. Your database, attachments, configuration, encrypted backups and recovery keys remain in ' + DataLocation + '. Run Setup and choose Reconnect to use them again.';
+      WizardForm.FinishedLabel.Caption := 'The portal and its shortcuts were removed. Your database, attachments, configuration, encrypted backups and recovery keys remain in ' + DataLocation + '. Run Setup and choose Reinstall using existing data to use them again.';
     end else begin
       WizardForm.FinishedHeadingLabel.Caption := 'Maintenance complete';
       WizardForm.FinishedLabel.Caption := 'The application is ready. Sign in with your existing account. The verified backup is in ' + DataLocation + '\Backups\maintenance.';
@@ -526,6 +670,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then begin
     if Maintenance then Maintain else InstallData;
+    if Completed and not Trial then UpdateUninstallSource;
   end;
 end;
 

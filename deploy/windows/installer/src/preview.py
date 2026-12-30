@@ -21,6 +21,7 @@ def export(root, commit):
     work = root / 'work'
     receipt = json.loads((work / 'ci-candidate.json').read_bytes())
     name = f'TicketSupportSetup-{version}-x64.exe'
+    uninstall = f'TicketSupportUninstall-{version}-x64.exe'
     binary = work / 'compiled' / name
     if (
         receipt['result'] != 'PASS'
@@ -35,6 +36,7 @@ def export(root, commit):
     manifest = {
         'version': version,
         'file': name,
+        'uninstaller': uninstall,
         'sha256': receipt['installer_sha256'],
         'manifest_sha256': receipt['manifest_sha256'],
         'source_commit': receipt['source_commit'],
@@ -54,10 +56,13 @@ def export(root, commit):
         )
     dest = work / 'preview'
     dest.mkdir()
-    shutil.copyfile(binary, dest / name)
-    if digest(dest / name) != manifest['sha256']:
-        raise ValueError('Preview copy changed')
-    (dest / 'SHA256SUMS.txt').write_text(f'{manifest["sha256"]}  {name}\n', encoding='ascii', newline='\n')
+    # Setup selects its data-preserving uninstall flow by the executable name.
+    with (dest / 'SHA256SUMS.txt').open('x', encoding='ascii', newline='\n') as sums:
+        for filename in (name, uninstall):
+            shutil.copyfile(binary, dest / filename)
+            if digest(dest / filename) != manifest['sha256']:
+                raise ValueError('Preview copy changed')
+            sums.write(f'{manifest["sha256"]}  {filename}\n')
     (dest / 'build-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8', newline='\n')
     print('Unsigned, unapproved preview:', name, manifest['sha256'])
 

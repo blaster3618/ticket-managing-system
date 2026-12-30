@@ -3,7 +3,13 @@
 import ctypes as C
 from ctypes import wintypes as W
 from pathlib import Path
-import hashlib, json, os, re, secrets, shutil, subprocess as sp
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess as sp
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / 'work/wizard'
@@ -28,6 +34,11 @@ def write(path, text):
 
 
 SELFTEST = r'''
+procedure StopPortal(Sender: TObject);
+begin
+  Abort;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := 'TEST ONLY. Installation is disabled.';
@@ -68,6 +79,10 @@ begin
   end else if CurPageID = TargetPage.ID then begin
     Observe('target');
     TargetPage.SelectedValueIndex := StrToIntDef(ExpandConstant('{param:TARGET|0}'),0);
+  end else if CurPageID = DataPage.ID then begin
+    Observe('data');
+    if Scenario = 'relocated' then DataPage.Values[0] := TrialRoot + '\ProgramData\Relocated data';
+    Observe('browse=' + DataPage.Values[0]);
   end else if CurPageID = SourcePage.ID then begin
     Observe('source');
     SourcePage.Values[0] := TrialRoot + '\Native';
@@ -145,6 +160,16 @@ def compiler(folder):
     source = re.sub(r'^OutputBaseFilename=.*$', 'OutputBaseFilename=' + Path(BIN).stem, source, flags=re.M)
     source = re.sub(r'^WelcomeLabel1=.*$', 'WelcomeLabel1=TEST ONLY - disabled installer', source, flags=re.M)
     source = source.replace('or not WizardSilent or', 'or WizardSilent or')
+    source = source.replace("ExpandConstant('{srcexe}')", "ExpandConstant('{param:SOURCEFILE|navigation.exe}')")
+    # The real non-admin trial can only use its default folder. The payload-free navigation
+    # test also exercises the interactive browse selection inside this same disposable root.
+    guard = 'if Trial and (CompareText(Path, DefaultDataLocation) <> 0) then Exit;'
+    need(source.count(guard) == 1, 'Unexpected trial data guard')
+    source = source.replace(
+        guard,
+        "if Trial and (CompareText(Path, DefaultDataLocation) <> 0) and "
+        r"(CompareText(Path, TrialRoot + '\ProgramData\Relocated data') <> 0) then Exit;",
+    )
     source = source.replace(
         '  if Trial then begin\n    Folder := ExtractFileName(TrialRoot);',
         '  if not Trial or IsAdmin then Exit;\n  if Trial then begin\n    Folder := ExtractFileName(TrialRoot);',
@@ -333,7 +358,7 @@ def run_private(exe, args):
         need(close(h), 'Private desktop did not close')
 
 
-def scenario(exe, mode, target=0, invalid=False):
+def scenario(exe, mode, target=0, invalid=False, uninstall_launcher=False, relocated=False):
     op = ('new', 'import', 'upgrade', 'repair', 'uninstall', 'reconnect')[mode]
     root = WORK / ('TSS-Trial-' + secrets.token_hex(6))
     need(root.resolve() == root and root.parent == WORK, 'Redirected path')
@@ -344,13 +369,17 @@ def scenario(exe, mode, target=0, invalid=False):
     need(digest(root / exe.name) == digest(exe), 'Navigation test copy differs')
     selected = product + (' - Imported' if target or mode == 1 else '')
     app = root / 'Program Files' / selected
-    data = root / 'ProgramData' / selected
+    data = root / 'ProgramData' / ('Relocated data' if relocated else selected)
     for path in ('Programs', 'Desktop', 'Startup'):
         (root / 'Shell' / path).mkdir(parents=True)
     if mode == 1:
         marker = root / 'Native/.local/state-dir.txt'
         marker.parent.mkdir(parents=True)
         marker.write_text(str(root / 'NativeState'))
+        desktop = root / 'Shell/Desktop' / product
+        (desktop / '.local').mkdir(parents=True)
+        (desktop / 'manage.py').touch()
+        (desktop / '.local/state-dir.txt').write_text(str(root / 'NativeState'))
     if mode == 5:
         (data / 'Database').mkdir(parents=True)
         for name in (
@@ -379,9 +408,11 @@ def scenario(exe, mode, target=0, invalid=False):
         }
 
     before = snapshot()
-    rc = run_private(
-        root / exe.name, ['/MODE=' + str(mode), '/TARGET=' + str(target), '/SCENARIO=' + ('invalid' if invalid else op)]
-    )
+    case = 'relocated' if relocated else 'invalid' if invalid else op
+    args = ['/MODE=' + str(mode), '/TARGET=' + str(target), '/SCENARIO=' + case]
+    if uninstall_launcher:
+        args.append(f'/SOURCEFILE=TicketSupportUninstall-{version}-x64.exe')
+    rc = run_private(root / exe.name, args)
     trace = (root / 'flow.txt').read_text('utf-8-sig').splitlines()
     info = trace[: trace.index('memo')] if 'memo' in trace else trace
     print(
@@ -397,16 +428,28 @@ def scenario(exe, mode, target=0, invalid=False):
     )
     need(rc == 2 and trace[-1] == 'cancel', 'Setup did not cancel safely')
     need(snapshot() == before, 'Synthetic source or destination was modified')
-    need('selected=' + op in trace and 'welcome' in info and 'mode' in info, 'Wrong selection')
+    need('welcome' in info and ('mode' in info) != uninstall_launcher, 'Wrong mode page')
+    need(uninstall_launcher or 'selected=' + op in trace, 'Wrong selection')
     need(
-        ('target' in info) == (mode >= 2) and ('source' in info) == (mode == 1) and ('port' in info) == (mode <= 1),
+        ('target' in info) == (mode >= 2)
+        and ('source' in info) == (mode == 1)
+        and ('port' in info) == (mode <= 1)
+        and ('data' in info) == (mode == 5),
         'Unexpected wizard routing',
     )
     kind = op + (' imported' if target else '') + (' rejected invalid web port' if invalid else '')
+    if uninstall_launcher:
+        kind += ' via uninstall executable'
+    if relocated:
+        kind += ' using relocated data'
     if invalid:
         need('invalid port rejected' in trace and 'ready' not in trace, 'Invalid port advanced')
         return kind
-    expected_default = ('new', 'new', 'upgrade', 'repair', 'upgrade', 'reconnect')[mode]
+    expected_default = (
+        'uninstall' if uninstall_launcher else ('new', 'import', 'upgrade', 'repair', 'upgrade', 'reconnect')[mode]
+    )
+    if mode == 5 and relocated:
+        expected_default = 'new'  # No application or data remains at either managed default path.
     need('default-target=' + str(target) in trace, 'Unexpected preselected location')
     need('default=' + expected_default in trace, 'Unexpected preselected operation')
     need(
@@ -420,8 +463,14 @@ def scenario(exe, mode, target=0, invalid=False):
     need(('Create a desktop shortcut' in memo) == (mode != 4), 'Incorrect shortcut summary')
     need('Start the portal in the background' not in memo, 'Startup unexpectedly selected')
     if mode >= 2:
+        title = (
+            'Upgrade an existing installation',
+            'Repair the current installation',
+            'Uninstall and keep all data',
+            'Reinstall using existing data',
+        )[mode - 2]
         need(
-            op.upper() in memo and 'Backups\\maintenance' in memo and 'No database migrations' in memo,
+            title in memo and 'Backups\\maintenance' in memo and 'No database migrations' in memo,
             'Missing maintenance notice',
         )
     else:
@@ -429,8 +478,9 @@ def scenario(exe, mode, target=0, invalid=False):
     if mode == 1:
         need(str(root / 'Native') in memo and 'remain paused' in memo, 'Missing import details')
     if mode == 4:
-        need('Use Reconnect' in memo and 'retained data' in memo, 'Data retention notice missing')
+        need('Reinstall using existing data' in memo and 'retained data' in memo, 'Data retention notice missing')
     if mode == 5:
+        need('browse=' + str(data) in info, 'Wrong selected data folder')
         need('verify the retained data' in memo and 'existing account' in memo, 'Missing Reconnect notice')
     return kind
 
@@ -445,7 +495,10 @@ def main():
         for mode, target in ((0, 0), (1, 0), (2, 0), (2, 1), (3, 0), (3, 1), (4, 0), (4, 1), (5, 0), (5, 1))
     ]
     passed.append(scenario(exe, 0, invalid=True))
-    need(len(set(passed)) == 11, 'Incomplete wizard coverage')
+    passed.append(scenario(exe, 4, 1, uninstall_launcher=True))
+    passed.append(scenario(exe, 5, relocated=True))
+    passed.append(scenario(exe, 3, relocated=True))
+    need(len(set(passed)) == 14, 'Incomplete wizard coverage')
     result = {
         'version': version,
         'manifest_sha256': digest(ROOT / 'work/payload/Manifest.json'),

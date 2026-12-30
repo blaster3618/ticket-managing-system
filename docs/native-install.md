@@ -138,7 +138,7 @@ sh ./launchers/start-local.sh
 
 1. **Sign in on the host.** Open [the local portal](http://127.0.0.1:8080/) using the configured port. Use the account created by `createsuperuser`. If prompted, set a new password. Open [Administration](http://127.0.0.1:8080/admin/) and follow the [administrator guide](administrator.md) to add a group, company and users.
 2. **Test a case.** Follow the [first case walkthrough](../README.md#check-your-first-case). Check `.local/logs` for web, worker and backup activity. Email and public access can wait.
-3. **Protect the first installation.** In **Settings → Administration → Database and backups**, [check the database and download a backup](maintenance.md#check-and-save-through-the-portal). Store the archive off the host and `.local/stage6/backup-identity.txt` separately. Keep the private environment files safe.
+3. **Protect the first installation.** In **Settings → System → Database and backups**, [check the database and download a backup](maintenance.md#check-and-save-through-the-portal). Store the archive off the host and `.local/stage6/backup-identity.txt` separately. Keep the private environment files safe.
 4. **Choose how to connect.** For optional [LAN access](maintenance.md#network-access), use the printed network address on a second device. Allow the web port only on a trusted network. These launchers serve HTTP. Use [production HTTPS](production.md) for public access.
 
 ### Stop and restart

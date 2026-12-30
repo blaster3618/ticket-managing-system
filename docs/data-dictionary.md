@@ -75,7 +75,7 @@ Every case links to a group and a company within it, including cases for the par
 
 Category and functional module are independent. New portal cases require both. Older unclassified cases can have a blank `category_id`. Join `category_id` to `categories.id` and `component_id` to `components.id`.
 
-Staff can add, rename and permanently delete choices in **Settings → System configuration**. The editable starting modules follow the [SAP Business One Main Menu modules](https://help.sap.com/doc/saphelpiis_hc_b1_image_repository_consultant_training_basic_b1_90_tb1000_01_02_pdf/9.0/en-US/B1_90_TB1000_01_02.pdf). The portal displays `component` as **Functional Module** and lists choices alphabetically. Settings no longer edits the legacy `components.sort_order` field.
+Staff can add, rename and permanently delete choices in **Settings → Cases**. The editable starting modules follow the [SAP Business One Main Menu modules](https://help.sap.com/doc/saphelpiis_hc_b1_image_repository_consultant_training_basic_b1_90_tb1000_01_02_pdf/9.0/en-US/B1_90_TB1000_01_02.pdf). The portal displays `component` as **Functional Module** and lists choices alphabetically. Settings no longer edits the legacy `components.sort_order` field.
 
 When staff delete a choice, the portal clears its foreign key on cases and configuration events. The case history survives. The `category_label` and `component_label` fields preserve the deleted names, as in v6. Configuration events refer to a category or a functional module and retain names and IDs in their audit payloads. Deleted choices disappear from lookup exports and cannot be selected for new cases.
 
@@ -283,7 +283,7 @@ The log is read-only through the portal and survives deletion of a case or accou
 
 ### Application settings behind the reports
 
-**Settings** groups personal preferences, system configuration, communications, audit and reports, and administration. Each item retains its own permission checks. Categories, functional modules, session timeout, case lifecycle and upload policies are under **System configuration**.
+**Settings** shows only actions available to the signed-in user. **People & access** includes assignments and session timeout. **Cases** holds categories, functional modules, case lifecycle and upload policies. **Workspace** covers email and branding. **System** contains backups and software updates. Reporting permissions control **Audit & reports**. Everyone can edit their own **Personal** settings.
 
 | Setting | Stored value and reporting effect |
 | --- | --- |

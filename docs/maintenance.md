@@ -21,7 +21,7 @@ Run native and Docker commands from the correct project folder. Replace example 
 | When | Action |
 | --- | --- |
 | During use | Keep the host running. Check the latest worker activity and available disk space. |
-| With email enabled | Check **Settings → Communications → Email** for failed or uncertain deliveries, inbox review and Sent synchronisation. |
+| With email enabled | Check **Settings → Workspace → Email** for failed or uncertain deliveries, inbox review and Sent synchronisation. |
 | Weekly | Verify the date and checksum metadata of the latest successful backup. Copy it off the host and keep its key separately. |
 | Before an update | Stop writers, take a final backup and preserve the matching source and private configuration. |
 | Periodically | Restore into an isolated database and file directory. Review account permissions and deactivate unused accounts. |
@@ -42,7 +42,7 @@ Record the failure time, host, address and action. Check for an existing launche
 | Port is busy or another device cannot connect | Check [network access](#network-access), the current LAN address, firewall and Wi-Fi client isolation. |
 | Backup identity is missing | Restore the matching key and recipient files. A directory named `backup-recipient.txt` is invalid. |
 | Pending migrations | Stop and follow the [update procedure](#updates). |
-| Mail or automatic closure is delayed | Check **Settings → Communications → Email** for worker health. For closure, check **Solution proposed** and its deadline. |
+| Mail or automatic closure is delayed | Check **Settings → Workspace → Email** for worker health. For closure, check **Solution proposed** and its deadline. |
 | Backup is missing | Verify free space, the last successful archive date and `backup.log`. |
 | Restore controls are missing | Confirm superuser access and use the host’s loopback address or HTTPS. Review [restore requirements](#restore-through-the-portal). |
 | Upgrade or move failed | [Keep both copies intact and decide how to recover](#if-a-move-or-upgrade-fails). |
@@ -65,7 +65,8 @@ If a log cannot be written or rotated, the supervisor keeps reading worker outpu
 #### Inspect the database and clean up
 
 - For authorised database inspection, load the maintenance environment and make `psql` available on PATH. On Windows run `& $python manage.py dbshell`. Begin with `BEGIN READ ONLY;` and finish with `ROLLBACK;` and `\q`. Direct database access bypasses portal permissions.
-- After a verified backup, an operator may use `manage.py cleanup_attachments` or `manage.py clearsessions` through the configured Python environment. These can delete records. Never manually remove approved uploads.
+- The recurring worker clears expired sessions and checks attachments on its first available cycle and daily thereafter, even when automatic email is disabled. It removes unreferenced upload files older than 24 hours and marks interrupted pending uploads older than 24 hours as failed. An attachment record protects its file. The manual commands are `manage.py clearsessions` and `manage.py cleanup_attachments`.
+- The local launcher checks dated runtime log directories at startup and daily. It removes recognized, inactive runs older than 30 days. It preserves current or recently written files, links and unfamiliar contents. Host, container and system service logs still follow the host's retention policy.
 - Keep [tests and migrations](developer.md) with the source. Preserve recovery material under `.local/migrations`, operational logs needed for investigation and all active configuration. Older launch directories remain until an operator archives or removes them. Keep completed diagnostic exports private.
 
 ## Network access
@@ -215,7 +216,7 @@ Group photos are in the database. The [default portal logo](administrator.md#set
 
 ### Check and save through the portal
 
-Sign in as a superuser and open **Settings → Administration → Database and backups**. **Check again** reads the connected PostgreSQL database name, database size and total case and user counts. The page lists completed backups whose checksums match their completion records. A checksum confirms the archive is unchanged. Test recovery on a separate installation to confirm that your key works.
+Sign in as a superuser and open **Settings → System → Database and backups**. **Check again** reads the connected PostgreSQL database name, database size and total case and user counts. The page lists completed backups whose checksums match their completion records. A checksum confirms the archive is unchanged. Test recovery on a separate installation to confirm that your key works.
 
 1. Choose **Back up now** to save an encrypted copy on the host. Wait for the success message. While a backup or restore runs, the portal can briefly be unavailable.
 2. Choose **Download** beside the desired date. Save this `.age` file off the host. Keep the original recovery key below in a separate secure location. The browser restore needs the archive and the matching key. The host also keeps a `.json` checksum record for managed copies.
@@ -243,10 +244,10 @@ Retain the matching `backup-recipient.txt` and any overrides. The private key mu
 
 Use a trusted archive from the same application version and a dedicated portal database. Have the matching key, the current superuser password and a working administrator login from the backup date ready. Restore controls are hidden over ordinary LAN HTTP.
 
-1. Open the portal on the host at [127.0.0.1](http://127.0.0.1:8080/) or use HTTPS. Sign in as a superuser and go to **Settings → Administration → Database and backups**.
+1. Open the portal on the host at [127.0.0.1](http://127.0.0.1:8080/) or use HTTPS. Sign in as a superuser and go to **Settings → System → Database and backups**.
 2. Choose **Restore** beside a saved backup, or **Restore from file** to select a previously downloaded `.age` archive. For a new computer, first set up a separate installation and its first administrator. Keep the original portal offline during a move.
 3. Select the matching original `backup-identity.txt`, enter your **current** administrator password and type `RESTORE`. Choose **Restore database** once and wait. The portal takes a safety backup before replacing records, checks the restored tables and attachments, and signs everyone out on success.
-4. Sign in with the **restored** administrator credentials. Check the counts, roles, recent cases and an attachment. The portal keeps the current host’s mail credentials and switches automatic email off. Review **Settings → Communications → Email**, especially queued messages, before enabling it again. Save a new backup after verification.
+4. Sign in with the **restored** administrator credentials. Check the counts, roles, recent cases and an attachment. The portal keeps the current host’s mail credentials and switches automatic email off. Review **Settings → Workspace → Email**, especially queued messages, before enabling it again. Save a new backup after verification.
 
 #### If recovery fails or must be reversed
 
@@ -354,7 +355,7 @@ Take a fresh backup. Secure both private keys for their respective archives. The
 
 ### Check for a release
 
-An active superuser can open **Settings → Administration → Software updates** to see the running version, latest stable release, notes and last successful check. The Settings badge appears when a newer release is available. **Check for updates** refreshes the result manually. A failed check keeps the last successful result visible and pauses downloads. The portal never starts an installer.
+An active superuser can open **Settings → System → Software updates** to see the running version, latest stable release, notes and last successful check. The Settings badge appears when a newer release is available. **Check for updates** refreshes the result manually. A failed check keeps the last successful result visible and pauses downloads. The portal never starts an installer.
 
 The server operator sets the following values in the private deployment environment. For native Windows, use literal `$env:NAME = 'value'` lines in `.local\dev-env.ps1` or `Configuration\dev-env.ps1` for separate data. On native macOS or Linux, use `.local/dev-env.sh`. Docker uses the private `portal.env` and production uses the private service environment file. Restart the portal and worker after a change.
 
@@ -370,15 +371,33 @@ Only the configured public repository and its release assets are requested. The 
 
 The [Windows setup preview](windows-preview.md) is for a disposable test PC with synthetic data only. Use its [maintenance checklist](windows-preview.md#6-test-repair-removal-and-reconnection) to test repair, uninstall and reconnection.
 
+Setup recommends an operation based on what it finds. Verify the selected portal and data path before proceeding. Startup at Windows sign-in is unchecked for a new installation.
+
+| What Setup detects | Recommended operation |
+| --- | --- |
+| No portal or retained data | Install a new portal |
+| Supported manual portal in a recognized location | Migrate an existing portal (PostgreSQL 17) |
+| Older installer-managed version | Upgrade an existing installation |
+| Same installer-managed version | Repair the current installation |
+| Uninstalled portal with its data still in place | Reinstall using existing data |
+
+For maintenance, save work and select **Stop portal and workers** on the portal location page. It checks process ownership, stops the selected portal and its workers, then requests a controlled PostgreSQL shutdown. Let any backup or restore finish first. If Setup cannot identify the processes, stop that installation manually and retry. Never delete the PostgreSQL PID file.
+
+After a successful upgrade, Setup retains the just-replaced installation in `- Previous`. It removes older timestamped rollback folders only after checking ownership, file hashes and the data path. Preserve any modified or unfamiliar folders that Setup flags for review. A rollback copy contains application files. Recovery also needs a verified database backup and its key.
+
+To remove the software, use **Uninstall Ticket Support System** in the Start menu, the verified `TicketSupportUninstall-<version>-x64.exe`, or **Uninstall and keep all data** in Setup. Keep the original Setup file available for the shortcut. If moved, locate the same verified build when prompted. The database, attachments, configuration, recovery keys and backups stay in place.
+
 #### Import a native portal
 
-**Import an existing native portal** requires a stopped, compatible PostgreSQL 17 installation with `.local/state-dir.txt`. Stop PostgreSQL after the final backup. Import leaves email and startup paused. Use [Docker transfer](#docker-transfer) for Docker. Setup cannot import an external database or apply schema migrations during an upgrade.
+**Migrate an existing portal (PostgreSQL 17)** requires a stopped, compatible PostgreSQL 17 installation with `.local/state-dir.txt`. Stop PostgreSQL after the final backup. Import leaves email and startup paused. Use [Docker transfer](#docker-transfer) for Docker. Setup cannot import an external database or apply schema migrations during an upgrade.
 
 Compare `import-check.json` in the imported data folder with the source counts. Check the administrator login in a private browser window. Native import copies existing sessions, so a browser that is already signed in can mask a login problem. Review active accounts before opening access. The generated local URL follows the new port. Custom addresses and saved email settings are preserved.
 
 #### Reconnect retained data
 
-After uninstalling, **Reconnect** uses the retained database and files under the original Windows account. It creates a new backup of that data. It does not restore or validate the contents of the earlier uninstall archive. If the data folder is lost or damaged, follow [Windows restore](#windows-restore) with a known good archive and its matching key.
+After uninstalling, choose **Reinstall using existing data** under the original Windows account. Select the original installation type. If you moved or renamed the data, use **Browse for existing data** to select its complete private folder on a fixed local drive. Include the database, configuration, attachments, recovery keys and uninstall backup. Setup rejects linked paths and a folder already used by another portal.
+
+Before reconnecting, compare the database location, company count, ticket count and last backup date (UTC) with your records. Choose **No** if anything looks wrong. When you approve, Setup reconnects the existing data. It creates a new backup of that data. It does not restore or validate the contents of the earlier uninstall archive. If the data folder is lost or damaged, follow [Windows restore](#windows-restore) with a known good archive and its matching key.
 
 #### Apply an approved installer upgrade
 
@@ -386,7 +405,7 @@ These steps require an approved release. Unsigned CI previews are ineligible for
 
 1. Review the notes and verify a current encrypted backup and a separate copy of the recovery key. Use HTTPS or open the portal on the server at `127.0.0.1`.
 2. Choose **Download installer**. The portal checks the signed release manifest again and verifies the file size and SHA-256 before returning the file. For an offline transfer, download the named file on a connected computer. On the server run `Get-FileHash -Algorithm SHA256 -LiteralPath 'path-to-installer.exe'` and compare it with the verified checksum under **Offline download and verification**. If no trusted checksum is cached, get the approved digest independently from the release owner. Stop on any mismatch or failed signature.
-3. Schedule downtime. Stop the portal, workers and its PostgreSQL instance. Run the approved installer on the server, choose **Upgrade** and select the existing installation. Leave the data directory in place. Setup checks a private copy and verifies a backup before switching application files.
+3. Schedule downtime. Stop the portal, workers and its PostgreSQL instance. Run the approved installer on the server, choose **Upgrade an existing installation** and select the existing installation. Leave the data directory in place. Setup checks a private copy and verifies a backup before switching application files.
 4. Start the portal and complete the [post-update checks](#after-the-update). If startup fails, follow the [recovery steps](#if-a-move-or-upgrade-fails).
 
 ### Prepare a manual update
@@ -451,7 +470,7 @@ The worker processes up to 25 due outgoing messages per cycle and waits 30 secon
 
 Retryable SMTP errors wait 2, 4, 8 and 16 minutes, for five attempts in total. Permanent failures stop immediately. When delivery fails or becomes uncertain, the worker queues a single alert if a staff recipient is available. Review earlier failures in **Failed or uncertain**. Verify uncertain deliveries before choosing **Retry delivery** to avoid duplicates. A Sent-folder retry copies an eligible message without resending it. Use the exact mailbox folder name in `MAIL_SENT_FOLDER`.
 
-When the host is stopped, queued mail waits. Verification links expire after one hour and previous-address alerts expire after seven days. Check closure reminders separately under **Settings → System configuration → Case lifecycle**. Stage 2 must come before Stage 3 and after the proposal. Enter 0 to disable a reminder.
+When the host is stopped, queued mail waits. Verification links expire after one hour and previous-address alerts expire after seven days. Check closure reminders separately under **Settings → Cases → Case lifecycle**. Stage 2 must come before Stage 3 and after the proposal. Enter 0 to disable a reminder.
 
 ### Pause email
 
@@ -480,7 +499,7 @@ Keep a private handover record. List where to retrieve secrets through the organ
 1. Have the successor restore into a [fresh Windows database and upload directory](#windows-restore) or a [separate Docker project and volumes](#docker-transfer). Keep the rehearsal isolated from users, outgoing mail and the real mailbox. For another native platform, use a [separate recovery installation](#restore-through-the-portal). Use test accounts and a test mailbox for delivery checks.
 2. For a real move, record the case and user counts, block new requests and disable scheduled restarts. Stop writers and take a final backup with PostgreSQL running. Use the [native commands](#take-a-manual-backup) or steps 1 and 2 for [Docker](#docker-installations). Record the backup time. Repeat the transfer with this archive and keep the original installation intact and offline.
 3. Demonstrate stop and start. Before opening access, check the target data paths, counts, a recent case and an existing attachment. Test fresh administrator, support and customer sign-ins. Verify a test case, reply and upload, confirm internal notes stay private and check that a customer cannot open another customer's conversation or download its files.
-4. Obtain the owner's approval, direct users to the verified installation and enable startup only there. Check the portal URL in **Settings → Communications → Email** and review queued mail before [lifting the pause](#pause-email). Confirm only one installation processes mail and take a new backup. Record acceptance before retiring the source and revoking the outgoing operator's access.
+4. Obtain the owner's approval, direct users to the verified installation and enable startup only there. Check the portal URL in **Settings → Workspace → Email** and review queued mail before [lifting the pause](#pause-email). Confirm only one installation processes mail and take a new backup. Record acceptance before retiring the source and revoking the outgoing operator's access.
 
 ### If a move or upgrade fails
 

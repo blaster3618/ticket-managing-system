@@ -10,8 +10,8 @@ from vendor_review import credential_view, host_view
 
 WORK = ROOT / 'work'
 DEST = WORK / 'payload'
-BASE_SHA = '1f9fb1b6884b2de98a932cbc677d4307346fd748b45d4c10ab3b3b94dfdf523b'
-SOURCE = 'bad9c50054ad66dad065f84b879290361e121d2f'
+BASE_SHA = 'f37a7f9f40a9fdeac238c22e87bb383380d0b0838d09209e63ba4d4568c8a4ae'
+SOURCE = '59c6651a55d7785d3cb7b58b330198276dd55413'
 KEY_SHA = '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c'
 LICENSE_SHA = '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b'
 EXTRA = {
@@ -23,6 +23,7 @@ EXTRA = {
     'Launchers/provision.py': 'src/provision.py',
     'Launchers/configure.ps1': 'src/configure.ps1',
     'Launchers/open.ps1': 'src/open.ps1',
+    'Launchers/uninstall.ps1': 'src/uninstall.ps1',
     'Runtime/Tools/age/portal-keygen.exe': 'inputs/portal-keygen.exe',
     'Runtime/Tools/age/keygen-licenses.txt': 'inputs/keygen-licenses.txt',
 }
@@ -155,8 +156,8 @@ def stage(zfile):
         need(meta['source_commit'] == SOURCE and not meta['configured'], 'Invalid package')
         members = meta.pop('file_sha256')
         need(
-            len(members) == 7777
-            and len(z.infolist()) == 7778
+            len(members) == 7780
+            and len(z.infolist()) == 7781
             and set(z.namelist()) == set(members) | {'Manifest.json'},
             'Wrong ZIP contents',
         )
@@ -175,8 +176,8 @@ def stage(zfile):
             need(sha(data) == LICENSE_SHA, 'Unexpected license file')
         add(name, data)
     meta.update(
-        stage='6 - Default portal logo',
-        version='0.6.0-preview',
+        stage='7 - Settings and maintenance',
+        version='0.7.0-preview',
         input_archive_sha256=BASE_SHA,
         file_sha256=dict(sorted(expected.items())),
     )

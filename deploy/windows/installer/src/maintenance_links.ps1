@@ -32,7 +32,7 @@ function Get-ShortcutState($Entry) {
     if ($target -and $directory -and $arguments) { return 'valid' }
     if ($target -and $arguments) { return 'repair' }
     # A lost target or argument is repairable only with the original directory and description.
-    if ($directory -and $link.Description -eq $description -and
+    if ($directory -and $link.Description -eq $Entry.Description -and
         ((!$link.TargetPath -and $arguments) -or ($target -and !$link.Arguments))) { return 'repair' }
     return 'unrelated'
 }
@@ -69,16 +69,20 @@ try {
     }
     $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $description = 'Open Ticket Support System on this computer'
-    $command = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "' + $InstallRoot + '\Launchers\open.ps1"'
+    $prefix = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "' + $InstallRoot + '\Launchers\'
+    $command = $prefix + 'open.ps1"'
     $remove = $Action -eq 'uninstall'
     $entries = @(
         @{ Folder=$menu; Name=$product; Required=!$remove; Arguments=$command }
+        @{ Folder=$menu; Name="Uninstall $product"; Required=!$remove; Arguments=$prefix + 'uninstall.ps1"'
+           Description="Uninstall $product and keep all data" }
         @{ Folder=$desk; Name=$product; Required=(!$remove -and $Desktop); Arguments=$command }
         @{ Folder=$login; Name="Start $product"; Required=$Startup; Arguments=$command + ' -Background' }
     )
     $shell = New-Object -ComObject WScript.Shell
     $pending = @()
     foreach ($entry in $entries) {
+        if (!$entry.Description) { $entry.Description = $description }
         if (($install -or $Action -eq 'reconnect') -and !$entry.Required) { continue }
         if (!$entry.Folder -or (!$Trial -and !(Test-ShortcutPath $entry.Folder))) {
             if ($entry.Required) { exit 14 }
@@ -124,7 +128,7 @@ try {
                 $link.TargetPath = $powershell
                 $link.Arguments = $entry.Arguments
                 $link.IconLocation = "$env:SystemRoot\System32\shell32.dll,220"
-                $link.Description = $description
+                $link.Description = $entry.Description
                 $link.WorkingDirectory = $InstallRoot
                 $link.Save()
                 if ((Get-ShortcutState @{ Path=$temp; Arguments=$entry.Arguments }) -ne 'valid') { exit 22 }

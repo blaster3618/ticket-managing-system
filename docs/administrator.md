@@ -6,7 +6,22 @@ Use this guide to set up customer access, decide how the portal handles cases an
 
 [Groups](#1-create-the-customer-group-and-companies) · [Email](#2-configure-email-before-inviting-users) · [Accounts](#3-add-and-maintain-accounts) · [Policies](#4-set-operating-policies) · [Checks](#5-verify-and-maintain-the-installation)
 
-On a new host, [set up the portal](../README.md#set-up-a-new-portal) first. Sign in with the first administrator account and change the password when prompted. Open **Settings → Administration → Accounts, roles and groups** or visit `/admin/` on your portal to reach Django administration.
+On a new host, [set up the portal](../README.md#set-up-a-new-portal) first. Sign in with the first administrator account and change the password when prompted. Open **Settings → People & access → Accounts, roles and groups** or visit `/admin/` on your portal to reach Django administration.
+
+## Find a setting
+
+Choose a section across the top of **Settings** or use the section menu on a narrow screen. **Search settings** looks across all sections available to your account. Clear the search to return to the selected section. You can bookmark a section, for example `/settings/#cases`.
+
+| Section | Tasks |
+| --- | --- |
+| People & access | Create accounts and groups, move customers between groups, set the idle session timeout |
+| Cases | Manage categories, functional modules, solution reminders, automatic closure and file limits |
+| Workspace | Set the default logo, configure email and review delivery |
+| System | Check the database, manage backups and review software updates |
+| Audit & reports | Review activity and export data |
+| Personal | Edit your own profile and password |
+
+Staff can manage categories and modules, review email and edit their own details. **Data exports** also requires export permission. Customers see only **Personal**. For the older Windows preview, see the [Build 31 navigation note](../README.md#check-your-first-case).
 
 ## 1. Create the customer group and companies
 
@@ -19,11 +34,11 @@ A group controls which organisation summaries a customer can see. Each case also
 
 ### Set the default portal logo
 
-1. As an administrator, open **Settings → Administration → Default portal logo**.
+1. As an administrator, open **Settings → Workspace → Default portal logo**.
 2. Choose a PNG, JPEG or WebP file up to 5 MB and 16 million pixels. Select **Save logo**. The page shows the saved image.
 3. Check the sidebar with two accounts. A group with its own photo keeps that photo. All other groups and users without a group see the default on their next page load.
 
-Use **Replace logo** to change it or **Remove default logo** to restore the built-in branding. Both actions leave group photos, email templates and the light and dark themes unchanged. Keep the original image for [host recovery](maintenance.md#backups).
+Use **Replace logo** to change it or **Remove default logo** to show **Ticket Support** in the sidebar. Both actions leave group photos, email templates and the light and dark themes unchanged. Keep the original image for [host recovery](maintenance.md#backups).
 
 ### Check membership and retire a subsidiary
 
@@ -54,7 +69,7 @@ Email is optional. If you plan to send invitations manually, [create the account
 
 ### Connect and test a mailbox
 
-Get the mailbox settings from your email administrator. Open **Settings → Communications → Email → Edit email configuration**. Fields marked with an asterisk are required.
+Get the mailbox settings from your email administrator. Open **Settings → Workspace → Email → Edit email configuration**. Fields marked with an asterisk are required.
 
 1. Select **Enable automatic email**. Enter an authorised **Sending address** and a **Portal address** that recipients can reach. Use HTTPS for shared links. A loopback HTTP address works only on the host. If you have only a LAN HTTP address, arrange HTTPS before relying on shared email links.
 2. Set **Support notification address** for alerts about cases without an owner.
@@ -90,17 +105,17 @@ The running worker checks the queue about every 30 seconds. Review **Worker and 
 
 ### Move or deactivate an account
 
-- **Change group.** Only administrators can move a customer. Open **Settings → Administration → Customer groups**, select the customer and **Assigned group**, then choose **Save assigned group**. The available companies and group summaries change. Previous cases keep their group, company and requester. Customers retain access to their own history.
+- **Change group.** Only administrators can move a customer. Open **Settings → People & access → Customer groups**, select the customer and **Assigned group**, then choose **Save assigned group**. The available companies and group summaries change. Previous cases keep their group, company and requester. Customers retain access to their own history.
 - **Remove access.** When someone leaves, clear **Active** on their account and save. Check **Unassigned** for work that needs a new owner.
 
 ## 4. Set operating policies
 
-Open **Settings → System configuration** before inviting customers.
+Before inviting customers, review **Settings → Cases** and **People & access → Session timeout**.
 
 | Setting | What to check |
 | --- | --- |
 | **Categories** and **Functional modules** | Keep at least one active category and module available. Check that customers can select them on a new case. |
-| **Session timeout** | Check how long an inactive session should remain signed in. |
+| **People & access → Session timeout** | Check how long an inactive session should remain signed in. |
 | **Upload and storage policies** | Review allowed file types, per-file size, file count and total size per submission, and storage per case. A case quota of 0 means unlimited storage per case. Existing files are retained. |
 
 ### Set the solution confirmation period
@@ -122,7 +137,7 @@ Open **Settings → System configuration** before inviting customers.
 ### Protect records and plan recovery
 
 - **Retention.** Prefer **Case records → Archive case** to retain history. **Permanently delete** requires the exact reference. Choosing **Permanently delete case** irreversibly removes the case, conversation, events and files.
-- **Backups.** Open **Settings → Administration → Database and backups**. Check the database name, size, case and user counts, and date of the newest verified backup. **Back up now** saves an encrypted copy on the host. Use **Download** to keep a copy off the host and secure the matching recovery key separately. Follow the [backup checks](maintenance.md#backups).
+- **Backups.** Open **Settings → System → Database and backups**. Check the database name, size, case and user counts, and date of the newest verified backup. **Back up now** saves an encrypted copy on the host. Use **Download** to keep a copy off the host and secure the matching recovery key separately. Follow the [backup checks](maintenance.md#backups).
 - **Recovery.** Read [Restore through the portal](maintenance.md#restore-through-the-portal) before restoring. A restore replaces active records, signs everyone out and switches off email. Test recovery periodically on an isolated installation.
 - **Updates.** Follow the [maintenance checklist](maintenance.md#updates) and [migration checks](developer.md#upgrade-an-existing-database) before updating.
 
