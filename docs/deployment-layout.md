@@ -295,8 +295,12 @@ Start with two verified releases and working administration links. Use the exist
 
 For an existing installation, check and save its task definition and private tools first. Between deployments, update the two scripts and helper and replace just the task action with the new `-SyncSha256` and `-RetentionSha256` arguments. Preserve the identity, triggers, working directory and settings. Run `Check` and `Sync` with the updated options and verify the next scheduled result. Restore the saved scripts and action together to undo the change. No shared services need restarting.
 
-The job requires an approved manifest, both maintenance locks, a verified refresh, a matching completed change and the prior approvals. The retired release includes its private `.venv`. Changed dependencies, unexpected runtime files, active references or missing evidence require review. Never store independent data in a release environment.
+The job requires an approved manifest, both maintenance locks, a verified refresh, a matching completed change and the prior approvals. The completion marker must match `assets.json`. Its `before` and `after` SHA-256 values must match the exact bytes of `before.json` and `after.json`. Missing or inconsistent evidence stops cleanup. The retired release includes its private `.venv`. Changed dependencies, unexpected runtime files or active references require review. Never store independent data in a release environment.
 
 ### After each update
 
-Verify web and mail health and inspect controller output or task history. Where the administration directory is installed, run `portal.py check`. If cleanup fails, the successful deployment stays live. The helper moves only the selected paths to a private temporary directory and checks both retained slots again before deletion. It attempts to restore moved paths if the last check fails. Inspect any `retiring-*` remnant in private staging, `retention-v1` or `StandardLayout-v1` after an interruption. A partial deletion is not a usable backup. Idle runs do not retry deletion. Investigate warnings and reconcile any extra copy before another deployment.
+Verify web and mail health and inspect controller output or task history. Where the administration directory is installed, run `portal.py check`. If cleanup fails, the successful deployment stays live.
+
+The helper moves the selected paths to private staging, checks both retained slots and compares every moved tree with its original inventory, including file contents. If a check fails before deletion, it attempts to restore all moved paths. During removal it rechecks each listed file before deleting it and leaves unexpected files in place.
+
+Inspect any `retiring-*` remnant in private staging, `retention-v1` or `StandardLayout-v1` after an interruption. A partial deletion is not a usable backup. Idle runs do not retry deletion. Investigate warnings and reconcile any extra copy before another deployment.

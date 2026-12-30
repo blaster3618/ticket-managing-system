@@ -101,6 +101,18 @@ class ReceiptRetentionTests(unittest.TestCase):
             hook.finish(self.root, 'update', SECOND, THIRD)
         self.assertEqual(len(list(self.releases.iterdir())), 3)
 
+    def test_file_added_during_reference_check_is_preserved(self):
+        self.update(FIRST, SECOND)
+        source = self.releases / FIRST[:7]
+        self.references.side_effect = lambda root, folders: write(source / 'late', 'keep')
+        with self.assertRaises(ValueError):
+            self.update(SECOND, THIRD)
+        self.assertEqual((source / 'late').read_text(), 'keep')
+        self.assertEqual((source / 'manage.py').read_text(), FIRST)
+        slots = json.loads(self.slot_file.read_bytes())
+        self.assertEqual((slots['current']['commit'], slots['previous']['commit']), (THIRD, SECOND))
+        self.assertFalse(list(self.private.glob('retiring-*')))
+
     def test_launcher_requires_success_and_a_deliberate_switch(self):
         self.update(FIRST, SECOND)
         self.select(THIRD)

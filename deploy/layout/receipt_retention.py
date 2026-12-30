@@ -92,7 +92,7 @@ def finish(root, action, before, after):
 
     source = verify(root, displaced)
     rules.linux_references(root, (source,))
-    rules.detach([source], private, check)
+    rules.detach({source: (displaced['files'], {})}, private, check)
     return 'Retired ' + source.name
 
 

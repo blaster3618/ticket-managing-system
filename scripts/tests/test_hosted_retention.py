@@ -113,6 +113,23 @@ class HostedRetentionTests(unittest.TestCase):
         self.assertEqual(before, layout.inventory(self.root))
         self.assertEqual([], list((self.root / 'staging').iterdir()))
 
+    def test_write_through_open_file_after_move_restores_source_and_static(self):
+        self.switch()
+        asset = self.assets / OLD[:7] / 'portal.css'
+        expected = layout.inventory(self.root)
+        expected[asset.relative_to(self.root)] = hashlib.sha256(b'CSS').hexdigest()
+        with asset.open('r+b') as writer:
+
+            def verify():
+                if not asset.exists():
+                    writer.write(b'CSS')
+                    writer.flush()
+
+            with self.assertRaises(ValueError):
+                self.retire(verify)
+        self.assertEqual(expected, layout.inventory(self.root))
+        self.assertEqual([], list((self.root / 'staging').iterdir()))
+
     def test_collision_or_unchanged_pair_rejected(self):
         for ref in (OLD, OLD[:7] + 'c' * 33, NEW):
             with self.assertRaises(ValueError):

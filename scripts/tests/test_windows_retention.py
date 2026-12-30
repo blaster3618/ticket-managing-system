@@ -3,7 +3,9 @@
 import json
 import subprocess
 import unittest
+from unittest.mock import patch
 
+from deploy.layout import retention
 from scripts.tests import test_portal_layout as layout
 from scripts.tests import test_sync_windows as sync_tests
 from scripts.tests.test_sync_windows import digest
@@ -110,6 +112,54 @@ class WindowsRetentionTests(unittest.TestCase):
         self.transition()
         layout.write(self.change / 'assets.json', '{}')
         self.assert_preserved()
+
+    def test_completion_must_cover_both_manifest_hashes(self):
+        self.transition()
+        assets = self.change / 'assets.json'
+        valid = json.loads(assets.read_bytes())
+        for key in ('before', 'after'):
+            with self.subTest(key=key):
+                layout.write(assets, json.dumps({**valid, key: '0' * 64}))
+                layout.write(self.change / 'complete', digest(assets))
+                with self.assertRaises(ValueError):
+                    retention.completed(
+                        self.controls, self.job.manifest.read_bytes(), self.releases / ACTIVE, self.releases / OLD
+                    )
+
+    def test_late_runtime_change_restores_displaced_release(self):
+        self.transition()
+        self.job.host.cli('refresh')
+        old = self.releases / OLD
+        dependency = old / '.venv/Lib/site-packages/dependency.py'
+        former = {'previous': OLD, 'current': ACTIVE}
+
+        def change_runtime(path):
+            self.assertEqual(path, old)
+            dependency.write_bytes(b'# changed')
+
+        with patch.object(retention, 'windows_references', change_runtime), self.assertRaises(ValueError):
+            retention.windows(self.root, self.job.admin, former, self.job.manifest.read_bytes(), lambda: None)
+        self.assertEqual(dependency.read_bytes(), b'# changed')
+        self.assertTrue((old / 'manage.py').is_file())
+        self.job.host.cli('check')
+
+    def test_removal_never_sweeps_up_new_files(self):
+        folder = self.root / 'staging'
+        layout.write(folder / 'verified', 'original')
+        snapshot = retention.inventory(folder)
+        layout.write(folder / 'late', 'keep')
+        with self.assertRaises(OSError):
+            retention.remove_verified(folder, snapshot)
+        self.assertEqual((folder / 'late').read_text(), 'keep')
+
+    def test_removal_rechecks_each_file_before_unlinking(self):
+        folder = self.root / 'staging'
+        layout.write(folder / 'verified', 'original')
+        snapshot = retention.inventory(folder)
+        layout.write(folder / 'verified', 'modified')
+        with self.assertRaises(ValueError):
+            retention.remove_verified(folder, snapshot)
+        self.assertEqual((folder / 'verified').read_text(), 'modified')
 
     def test_missing_prior_approval_preserves_every_copy(self):
         self.transition()

@@ -9,7 +9,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import stat
 import subprocess
 import tempfile
@@ -46,8 +45,14 @@ def unique(items):
     return obj
 
 
+def parse_record(data):
+    obj = json.loads(data.decode('utf-8-sig'), object_pairs_hook=unique)
+    require(isinstance(obj, dict), 'Expected a record')
+    return obj
+
+
 def record(path):
-    return json.loads(checked(path).read_text(encoding='utf-8-sig'), object_pairs_hook=unique)
+    return parse_record(checked(path).read_bytes())
 
 
 def commit(value):
@@ -58,7 +63,7 @@ def commit(value):
 def inventory(folder, windows=False):
     """Verify real files only. Include directory names so untracked subtrees cannot disappear."""
     checked(folder, True)
-    source, runtime, directories = {}, set(), set()
+    source, runtime, directories = {}, {}, set()
 
     def visit(parent):
         for path in parent.iterdir():
@@ -67,17 +72,15 @@ def inventory(folder, windows=False):
             if stat.S_ISDIR(path.lstat().st_mode):
                 regular(path, True)
                 if venv:
-                    runtime.add(key + '/')
+                    runtime[key + '/'] = None
                 else:
                     directories.add(key)
                 visit(path)
             else:
                 regular(path)
-                if venv:
-                    runtime.add(key)
-                else:
-                    with path.open('rb') as stream:
-                        source[key] = hashlib.file_digest(stream, 'sha256').hexdigest()
+                files = runtime if venv else source
+                with path.open('rb') as stream:
+                    files[key] = hashlib.file_digest(stream, 'sha256').hexdigest()
 
     visit(folder)
     expected_dirs = {p.as_posix() for key in source for p in Path(key).parents if p != Path('.')}
@@ -108,20 +111,40 @@ def check_links(root, admin, current, previous, windows):
         require(link.is_symlink() and link.resolve(strict=True) == folder, 'Wrong release link')
 
 
-def detach(paths, private, check):
+def remove_verified(folder, snapshot):
+    """Only remove inventoried entries. A late addition must survive even during deletion."""
+    source, runtime = snapshot
+    directories = {Path('.')}
+    for name, expected in (source | runtime).items():
+        relative = Path(name)
+        directories.update(relative.parents)
+        if expected is None:
+            directories.add(relative)
+        else:
+            target = folder / relative
+            require(digest(target) == expected, 'File changed during removal')
+            target.unlink()
+    for relative in sorted(directories, key=lambda p: len(p.parts), reverse=True):
+        checked(folder / relative, True).rmdir()
+
+
+def detach(snapshots, private, check, windows=False):
     """Recheck with both slots intact before erasing anything. Never purge a whole staging area."""
     checked(private, True)
     if os.name == 'posix':
-        require(not private.stat().st_mode & 0o077 and shutil.rmtree.avoids_symlink_attacks, 'Unsafe staging')
+        require(not private.stat().st_mode & 0o077, 'Unsafe staging')
     check()
-    work = Path(tempfile.mkdtemp(prefix='retiring-' + paths[0].name[:7] + '-', dir=private))
+    work = Path(tempfile.mkdtemp(prefix='retiring-' + next(iter(snapshots)).name[:7] + '-', dir=private))
     moved = []
     try:
-        for path in paths:
+        for path in snapshots:
             dest = work / path.parent.name
             checked(path, True).rename(dest)
             moved.append((path, dest))
         check()
+        # Verify every moved tree before deleting any of them so the entire set can be restored.
+        for path, dest in moved:
+            require(inventory(dest, windows) == snapshots[path], 'Release changed during staging')
     except BaseException:
         for path, dest in reversed(moved):
             if not os.path.lexists(path):
@@ -130,8 +153,8 @@ def detach(paths, private, check):
             work.rmdir()
         raise
     # An interrupted delete leaves only a private, inactive remnant. Never restore a partial tree.
-    for _, dest in moved:
-        shutil.rmtree(checked(dest, True))
+    for path, dest in moved:
+        remove_verified(dest, snapshots[path])
     work.rmdir()
 
 
@@ -175,10 +198,11 @@ def hosted(root, admin, displaced, previous, current, verify):
 
     check()
     receipt = root / 'backups' / ('pre-' + stale) / 'release.json'
-    verify_source(source, receipt, displaced)
-    require(inventory(static) == inventory(static.parent / previous[:7]), 'Different static assets')
+    files = verify_source(source, receipt, displaced)
+    assets = inventory(static)
+    require(assets == inventory(static.parent / previous[:7]), 'Different static assets')
     linux_references(root, (source, static))
-    detach([source, static], root / 'staging', check)
+    detach({source: files, static: assets}, root / 'staging', check)
 
 
 def completed(controls, manifest, previous, stale):
@@ -192,13 +216,19 @@ def completed(controls, manifest, previous, stale):
             continue
         if checked(change / 'after.json').read_bytes() != manifest:
             continue
-        before = change / 'before.json'
-        pair = record(before)
+        before = checked(change / 'before.json').read_bytes()
+        pair = parse_record(before)
         if Path(pair['Active']) != previous or Path(pair['Previous']) != stale:
             continue
         marker = checked(change / 'complete').read_text('utf-8-sig').strip()
-        require(marker.lower() == digest(change / 'assets.json'), 'Invalid completion marker')
-        candidates.append(before)
+        assets = checked(change / 'assets.json').read_bytes()
+        require(marker.lower() == hashlib.sha256(assets).hexdigest(), 'Invalid completion marker')
+        evidence = parse_record(assets)
+        hashes = {'before': hashlib.sha256(before).hexdigest(), 'after': hashlib.sha256(manifest).hexdigest()}
+        for key, expected in hashes.items():
+            actual = evidence.get(key)
+            require(isinstance(actual, str) and actual.lower() == expected, 'Invalid manifest hash')
+        candidates.append(hashes['before'].upper())
     require(len(candidates) == 1, 'Missing or ambiguous successful update')
     return candidates[0]
 
@@ -247,10 +277,10 @@ def windows(root, admin, former, manifest, verify):
     def check():
         verify()
         check_links(root, admin, current, previous, True)
-        before = completed(controls, manifest, keep, old)
+        before_hash = completed(controls, manifest, keep, old)
         receipt = ops / f'release-{displaced}.json'
         tested = ops / f'tested-{displaced}.json'
-        proof = record(controls / 'approved' / (digest(before).upper() + '.json'))
+        proof = record(controls / 'approved' / (before_hash + '.json'))
         pins = [digest(receipt).upper(), digest(tested).upper()]
         require(proof['Previous'] == pins, 'Changed prior approval')
         test = record(tested)
@@ -260,9 +290,8 @@ def windows(root, admin, former, manifest, verify):
     files, env = verify_source(old, ops / f'release-{displaced}.json', displaced, True)
     previous_files, previous_env = inventory(keep, True)
     require(files['requirements.txt'] == previous_files['requirements.txt'], 'Review dependency changes')
-    require('.venv/Scripts/python.exe' in env and env <= previous_env, 'Unrecognized runtime contents')
-    require(
-        digest(old / '.venv/Scripts/python.exe') == digest(keep / '.venv/Scripts/python.exe'), 'Interpreter changed'
-    )
+    interpreter = '.venv/Scripts/python.exe'
+    require(interpreter in env and env.keys() <= previous_env.keys(), 'Unrecognized runtime contents')
+    require(env[interpreter] == previous_env[interpreter], 'Interpreter changed')
     windows_references(old)
-    detach([old], ops / 'StandardLayout-v1', check)
+    detach({old: (files, env)}, ops / 'StandardLayout-v1', check, windows=True)
