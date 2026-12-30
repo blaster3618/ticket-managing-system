@@ -1,44 +1,86 @@
 # Support guide
 
-[Portal setup and other guides](../README.md) · [Case lifecycle](case-lifecycle.md) · [Customer instructions](customer.md)
+[Project home](../README.md) · [All guides](README.md) · [Case lifecycle](case-lifecycle.md) · [Customer guide](customer.md)
+
+Use this guide to take ownership of cases, communicate with customers and keep private work within the support team.
+
+[Queue](#start-your-shift) · [Messages](#reply-or-add-a-private-note) · [New case](#create-a-case-for-a-customer) · [Case management](#manage-existing-work) · [Email and exports](#review-email-and-export-records)
 
 ## Start your shift
 
-1. Open **All cases**. Review urgent rows and cases waiting for a support response. Check **Unassigned** for new work and **My cases** for cases you own.
-2. Search by reference, subject or contact. Use **More filters** to narrow the creation date range. Select a column heading to sort. The **entries per page** setting below the list is saved to your account across queues and devices.
-3. Open a case and read the latest messages, **Case details** and attachments. Select **Open in a new tab** beside the subject to keep the queue open.
-4. Choose **Claim case** if you are taking responsibility. Sending the first public reply on an unassigned case also assigns it to you. Check the owner before responding to someone else's case.
+1. Open **All cases**. Check rows marked **Urgent · Action required** and cases **Awaiting support**. Look in **Unassigned** for new work and **My cases** for cases you own.
+2. Search by reference, subject or contact. Use **More filters** to set a creation date range, then choose **Apply filters**. Select a column heading to sort. If a case seems to be missing, try **Clear filters**. Your **entries per page** setting follows you across queues and devices.
+3. Open the case and read the latest messages, **Case details** and attachments. Use **Open in a new tab** beside the subject to keep the queue open.
+4. Check **Assigned to** before responding. Choose **Claim case** to take responsibility for an unassigned case. Your first public reply on an unassigned case also assigns it to you. Coordinate with the owner if someone else is already handling it.
 
 ## Reply or add a private note
 
-| Goal | Action | Result |
+Check **Case contact details** before sending. The **Notification To** and **Notification Cc** addresses can receive public text by email and may differ from the requester's current profile. Review the message and any attachments for the intended audience.
+
+| Goal | What to select | Result |
 | --- | --- | --- |
-| Ask the customer for information | **Public reply → Status after reply → Request customer response → Send reply** | Awaiting customer |
-| Offer a fix | Describe the steps and how to test them. Choose **Propose a solution** and **Send reply**. | Solution proposed |
-| Record an investigation or handover detail | **Internal note → Add internal note** | Visible to support staff and administrators only. Status stays the same. |
+| Ask for more information | Under **Public reply**, write the question. Set **Status after reply** to **Request customer response** and choose **Send reply**. | **Awaiting customer** |
+| Offer a fix | Under **Public reply**, describe the steps and how to test them. Set **Status after reply** to **Propose a solution** and choose **Send reply**. | **Solution proposed** |
+| Record an investigation or handover | Open **Internal note**, add your findings and choose **Add internal note**. | Only support staff and administrators can see the note. The status stays the same. |
 
-Review the recipients and attachments before sending a public reply. Listed case contacts can receive the public text by email. Keep staff discussion and diagnostic material in internal notes. If a file failed after a message was saved, retry that file on the saved message.
+Keep staff discussion and private diagnostic material in internal notes. If a file fails after the message is saved, retry only that file on the saved message. See [attachment rules](case-lifecycle.md#attachments-and-retries).
 
-A customer reply returns the case to **Awaiting support**. Confirmation closes it. An unanswered proposal can close as **Closed without response** after the configured deadline. Check the case before sending a reminder.
+### Follow up on a proposed solution
+
+- Check **Confirmation due** and the latest conversation before sending a reminder. An unanswered proposal can reach **Closed without response** after the configured deadline.
+- A customer reply or **Issue not resolved** returns the case to **Awaiting support**. **Confirm resolution** closes it.
+- If the customer gives feedback outside the portal, open **Update status**. Choose the matching **Action** and record the customer's confirmation or feedback in **Explanation or next steps**. Review the wording before selecting **Update status**. The explanation appears in the public conversation.
 
 ## Create a case for a customer
 
-1. Choose **New case** and select the **Requester**. Verify the customer and the contact email before proceeding.
-2. Select the **Group**, then **Company requiring support**. Staff may choose any active group. Changing the group resets the company choices. Check the selection again, since customers in that group may see a summary. If the correct group is archived, ask an administrator to restore it. Existing cases still accept replies under the usual rules.
-3. Use **Edit details** for case-specific contacts. Changing these fields leaves the account profile and assigned group intact.
-4. Complete the classification, priority, subject and scenario. Record the expected and actual results, attach relevant files and select **Submit case**. Give the customer the reference.
+1. Choose **New case** and select the **Requester**. Verify the customer's identity and contact email.
+2. Select **Group**, then **Company requiring support**. Staff can choose any active group. Changing the group resets the company choices. Recheck both selections because customers in the selected group may see a summary.
+3. If the correct group is archived, ask an [administrator to restore it](administrator.md#archive-restore-or-delete-a-group). Existing cases still accept replies under the usual rules.
+4. Use **Edit details** for case-specific contacts. This leaves the account profile and assigned group intact.
+5. Complete **Subject**, **Category**, **Functional module**, **Priority** and **Scenario**. Record the expected and actual results and attach relevant files. Choose **Submit case** and give the customer the reference. See the [example report](customer.md#example-of-a-useful-report).
 
 ## Manage existing work
 
-- **Edit classification** corrects the category or functional module. **Internal priority** records the team's assessment and reason. An urgent alert is visible to support staff.
-- **Reassign** the case by selecting **Hand over to** and entering an **Internal handover note**. Include the last test, outstanding question and next action. Confirm the new owner.
-- **Close as duplicate** only after checking the original. Enter the numeric part of its reference and an explanation safe for the customer to read. Avoid exposing another customer's details.
-- Under **Case records**, archive eligible finished cases to move them out of the active list. Restoring an archive leaves a finished case closed.
+### Correct details or limits
+
+| Task | Steps |
+| --- | --- |
+| Change case contacts | Open **Case contact details → Edit details**. Verify each recipient, then choose **Save details**. |
+| Correct the category or module | Open **Edit classification**, update the selection and choose **Save classification**. |
+| Record the team's priority | Open **Internal priority**, record the assessment and reason, then choose **Save internal priority**. Support staff see an alert for urgent cases. |
+| Allow a case-specific upload exception | Open **Upload and storage policies** on the case. Check the limits, enter an **Internal reason** and choose **Save case policy**. Use **Restore administrator defaults** when the exception is no longer needed. |
+
+If the portal reports a change by someone else, keep a copy of your draft and reload the case. Check the current owner, status and latest messages before resubmitting.
+
+### Hand over a case
+
+The current owner or an administrator can reassign an active, owned case. For an unassigned case, use **Claim case** first.
+
+1. Open **Reassign** and choose the next owner under **Hand over to**.
+2. In **Internal handover note**, include the last test, the outstanding question and the next action.
+3. Choose **Reassign case**. Confirm the new name under **Assigned to**.
+
+### Close a duplicate or archive a record
+
+- **Duplicate.** Check the original case first. Open **Close as duplicate** on the extra case and enter the numeric part of the original reference, for example `42` for `TKT-00042`. The link to the original is private. The closing explanation is public, so omit other customers' details. Choose **Close duplicate**.
+- **Archive.** Under **Case records**, choose **Archive case** to move a finished case out of the active queues. The record remains readable with its conversation and files. **Restore case** makes it available in the workspace again and preserves the status. A closed case stays closed.
 
 ## Review email and export records
 
-When incoming mail is configured, open **Settings → Email → Needs review**. Verify the sender, requester and case independently. Match a reply to the correct case or choose a new case and check its group and company. Select **Accept email** only after reviewing the match. Reject unrelated mail and investigate uncertain matches before accepting them.
+### Review incoming email
 
-**Case records → Export conversation** offers HTML for reading or JSON for processing. Select **Download transcript**. The transcript **includes internal notes** and excludes attachment contents. Keep it within the authorised team.
+When inbox review is configured, open **Settings → Communications → Email → Needs review**. Incoming messages wait for a staff decision.
 
-With report access, **Export filtered cases** downloads the matching set across pages. Verify the filters, group and date range before sharing a report.
+1. Verify the sender and their right to access the case independently. Select the correct **Customer**. Investigate uncertain matches before accepting anything.
+2. Choose the matching **Existing case** for a reply. To create a new case, leave this field blank and check **Group** and **Company requiring support**.
+3. Review **Message to add** and the files. If you need to handle the original files in the mailbox, select **Accept without attachments**.
+4. Confirm that you verified the sender and their access, then choose **Accept email**. Use **Reject email** for unrelated mail. Accepting a message does not verify the account's primary email address.
+
+### Export only what you need
+
+| Export | Steps and scope |
+| --- | --- |
+| One conversation | Open **Case records → Export conversation**. Under **File format**, select **HTML document** for reading or **JSON data** for processing. Choose **Download transcript**. |
+| Matching cases | With report access, choose **Export filtered cases**. The download covers every matching page. Check the filters, group and date range before sharing it. |
+
+**Transcripts include internal notes** and exclude attachment contents. Keep the download within the authorised team.

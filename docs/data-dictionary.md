@@ -1,171 +1,245 @@
 # Reporting data dictionary (schema v7)
 
-[Project home](../README.md) · [Case lifecycle](case-lifecycle.md) · [Developer guide](developer.md)
+[Project home](../README.md) · [All guides](README.md) · [Case lifecycle](case-lifecycle.md) · [Developer guide](developer.md)
 
-A **Group** is the customer organisation. Its **Companies** include one active parent and any subsidiaries. In the database and schema-v7 CSV files, `company`, `company_id`, `company_name_at_submission` and the `companies` dataset refer to groups. The fields `entity`, `entity_id` and `entity_name_at_submission` refer to companies. Business groups are separate from authentication role groups.
+Use this reference to import the seven staff CSV datasets, join them without double-counting cases and interpret the portal's reporting fields.
 
-## Classification
+[Download and access](#download-and-access) · [Import and joins](#import-and-relationships) · [Groups and companies](#groups-and-companies) · [Classification](#classification) · [Metrics](#metrics) · [Field definitions](#field-definitions) · [SQL examples](#example-postgresql-queries) · [Activity log](#activity-log-and-settings)
 
-Category and Functional Module are independent. New portal tickets require both; older unclassified cases retain null category IDs. `category_id` joins the `categories` export (`id`, `name`, `active`). The stable `component_id` and `components` export names refer to Functional Modules. Staff can add, rename, and permanently delete categories and modules in Settings without deleting case history.
+## Download and access
 
-Starting module choices follow [SAP Business One Main Menu modules](https://help.sap.com/doc/saphelpiis_hc_b1_image_repository_consultant_training_basic_b1_90_tb1000_01_02_pdf/9.0/en-US/B1_90_TB1000_01_02.pdf) and are editable for your installation.
+Open **Settings → Audit & reports → Data exports** with an active Support or administrator account and the `tickets.export_reports` permission. Django grants this permission to active superusers. Each download records an audit event.
 
-All datasets require an active Support/admin account plus `tickets.export_reports`. Administrator status grants this permission through Django. These exports contain internal information and must not be shared with requesters. No passwords, tokens, file bytes or private storage keys are exported.
+**Keep these files internal.** They contain staff notes, private priorities and audit history. Never share them with requesters. The exporter excludes passwords, tokens, file bytes and private storage keys. Treat free text as confidential.
 
-Schema v7 adds `entity_id` and `entity_name_at_submission` to the tickets export. All datasets now report version 7; other columns are unchanged. Update downstream imports that enforce the previous column list or version 6.
+| Portal download | Dataset | One row represents | Join |
+| --- | --- | --- | --- |
+| Cases | [`tickets`](#tickets) | A case | `company_id` → `companies.id`, `category_id` → `categories.id`, `component_id` → `components.id` |
+| Messages | [`messages`](#messages) | A reply or internal note | `ticket_id` → `tickets.id` |
+| Activity history | [`events`](#events) | A case event | `ticket_id` → `tickets.id` |
+| Attachments | [`attachments`](#attachments) | A file attempt, including failures and rejections | `ticket_id` → `tickets.id` and optional `message_id` → `messages.id` |
+| Groups | [`companies`](#companies-groups) | A referenced customer group | `id` is stable across renames |
+| Categories | [`categories`](#categories) | A referenced category | `id` is stable across renames |
+| Functional modules | [`components`](#components) | A referenced functional module | `id` is stable across renames |
 
-Schema v6 removed the deprecated `reopen_count` column from the tickets export. Imports upgrading from version 5 must also account for that removal.
+The [administrator activity log](#activity-log-and-settings) has its own permissions and CSV format. **Activity history** above covers events for the selected cases.
 
 ## Import and relationships
 
-CSV is UTF-8 with BOM, all cells quoted, comma delimited and CRLF record terminators. Embedded newlines and quotes are retained. `schema_version` is `7` in every row. Empty cells represent null/absent optional values. Booleans are `true`/`false`. Dates use YYYY-MM-DD; timestamps use ISO 8601 UTC with `+00:00`; durations are numeric calendar seconds. Preserve IDs as integers/text, never floating-point scientific notation.
+1. **Choose the cases.** In the support queue, apply filters and select **Export filtered cases** for a cases-only CSV. In **Data exports**, check **Current selection** before downloading related datasets. Use the same filters throughout. The created-date range applies to case creation. An invalid range stops the export.
+2. **Include archived cases deliberately.** Normal queues and exports exclude archived cases. Select the archived queue to export them separately. Archiving retains status, ownership, conversation and files.
+3. **Keep downloads together.** The portal fixes the selected case IDs once per download. Child datasets contain only records for those IDs. Lookups contain only referenced rows. Each download is independent, so edits between files can change the selection or values. Export during a quiet period or use an isolated read-only snapshot for a point-in-time analysis.
+4. **Join on IDs.** Count cases from `tickets`. Aggregate each child dataset by `ticket_id` before joining totals. Joining two messages and three file attempts directly would produce six rows for one case.
+5. **Investigate unmatched links.** A `duplicate_of_id` can point outside the selection. Include the original case, checking archived cases separately if needed. User IDs refer to provisioned accounts. There is no user credentials export or separate company lookup.
 
-Leading `=`, `+`, `-`, `@` (including after whitespace), or a leading tab/newline/carriage return is neutralized by prefixing an apostrophe. This applies only to text cells. Do not strip that protection before opening exports in a spreadsheet.
+### CSV format
 
-| Dataset | Grain | Relationships |
-|---|---|---|
-| tickets | One row per ticket | company_id → companies.id; category_id → categories.id; component_id → components.id |
-| messages | One row per message | ticket_id → tickets.id |
-| events | One row per ticket event | ticket_id → tickets.id |
-| attachments | One row per file attempt, including failed/rejected | ticket_id → tickets.id; nullable message_id → messages.id |
-| companies | One row per selected group | Stable group ID; labels may change |
-| categories | One row per selected category | Stable category id; labels may change |
-| components | One row per selected component | Stable component id; labels may change |
+Files follow `support-<dataset>-v7.csv`, for example `support-tickets-v7.csv`. The [export implementation](../tickets/reporting.py) writes a header row, then records in primary-key order.
 
-Apply the same queue filters when downloading related datasets. Ticket IDs are materialized once per download; each child export is restricted to that selection and lookup exports include only referenced records. Each HTTP download is independent: concurrent edits between downloads may change selection or rows. For a point-in-time analysis, export during a quiet period or use a future read-only snapshot connection. `duplicate_of_id` can refer outside the current selection; export all cases if you need the original row. User IDs reference provisioned accounts; no user credential dataset is exported.
+| Property | Import rule |
+| --- | --- |
+| Encoding and structure | UTF-8 with a byte order mark (BOM), comma delimiter, all cells quoted and CRLF record endings. Use a CSV parser to preserve embedded quotes and newlines. |
+| Version | The first column is `schema_version`. Its value is `7` on every data row. |
+| Missing values | Empty cells indicate null or absent optional values. Preserve them separately from zero and `false`. |
+| Identifiers | Read IDs as integers or text. Avoid floating-point conversion and scientific notation. |
+| Booleans | `true` or `false` |
+| Dates and times | Dates use `YYYY-MM-DD`. Timestamps use ISO 8601 UTC with `+00:00`. Durations use numeric calendar seconds. |
+| Spreadsheet protection | Text beginning with `=`, `+`, `-` or `@`, even after whitespace, receives a leading apostrophe. The same applies to an initial tab, newline or carriage return. Keep the prefix when opening the file in a spreadsheet. |
 
-Each ticket has a group and a company within that group, including cases for the parent itself. There is no separate company lookup export. Use `entity_id` for the link and `entity_name_at_submission` for the submitted name. Older cases without a company link now reference their group's parent. The migration leaves the original labels intact. When the submitted company name is empty, use `company_name_at_submission` for display.
+### Changes from older schemas
 
-Customers can select active companies in their assigned group. Support staff can select any active group when submitting on behalf of a customer. A group assignment allows summary access but does not grant access to another customer's conversation. Choosing a group for a case leaves the requester's profile unchanged.
+| Upgrade | Importer change |
+| --- | --- |
+| v6 to v7 | Accept version 7 for every dataset. Add `entity_id` and `entity_name_at_submission` to `tickets`. All other columns are unchanged. |
+| v5 to v6 | Remove the deprecated `tickets.reopen_count` column. The `component_id` field and `components` dataset remain compatible with v5 integrations. |
+
+If your importer checks an exact column list or version, apply each relevant change before loading the new files.
+
+## Groups and companies
+
+A **Group** is a customer organisation with one active parent company and any subsidiaries. Business groups are separate from authentication role groups. The historical database names differ from the labels in the portal.
+
+| Portal label | Model and link | Display name |
+| --- | --- | --- |
+| Group | `accounts.Company`, `company`, `company_id` | `companies.name` is current. `company_name_at_submission` is saved with the case. |
+| Company | `accounts.Entity`, `entity`, `entity_id` | Use `entity_name_at_submission`. Fall back to `company_name_at_submission` when blank. |
+
+Every case links to a group and a company within it, including cases for the parent itself. The [migration](developer.md#upgrade-an-existing-database) links older cases without a company to the group's parent and preserves their original labels.
+
+- **Selection and access.** Customers select active companies within their assigned group. Support can select any active group when submitting on a customer's behalf. This leaves the requester profile unchanged. Group assignment permits summary access without granting access to another customer's conversation.
+- **Queue display.** The support queue displays and sorts by the current group name. Search matches current and saved group names. The account-owner section shows the requester's current group. The Company column uses the submitted name with the fallback above.
+- **Saved names.** The requester name can be entered at creation. **Edit details** can change the saved requester and group labels without changing `requester_id`, `company_id`, the account or access. Case contacts and historical exports use the saved labels.
+- **Contact details.** At submission, the portal copies the requester's profile details unless explicit values are provided. Later case edits leave the account profile unchanged. Case-level contacts are available only in protected application data and have no dedicated CSV columns.
+
+## Classification
+
+Category and functional module are independent. New portal cases require both. Older unclassified cases can have a blank `category_id`. Join `category_id` to `categories.id` and `component_id` to `components.id`.
+
+Staff can add, rename and permanently delete choices in **Settings → System configuration**. The editable starting modules follow the [SAP Business One Main Menu modules](https://help.sap.com/doc/saphelpiis_hc_b1_image_repository_consultant_training_basic_b1_90_tb1000_01_02_pdf/9.0/en-US/B1_90_TB1000_01_02.pdf). The portal displays `component` as **Functional Module** and lists choices alphabetically. Settings no longer edits the legacy `components.sort_order` field.
+
+When staff delete a choice, the portal clears its foreign key on cases and configuration events. The case history survives. The `category_label` and `component_label` fields preserve the deleted names, as in v6. Configuration events refer to a category or a functional module and retain names and IDs in their audit payloads. Deleted choices disappear from lookup exports and cannot be selected for new cases.
 
 ## Metrics
 
-- First response seconds = first public staff reply minus created_at. Staff entering the initial ticket, internal notes and handovers do not count. Null until a public response exists; retained through reopen cycles.
-- Latest resolution seconds = latest resolved_at minus created_at, including waits, only while currently Solution proposed, Closed or Closed without response. Null for active/unresolved cases or cases closed only as duplicates without a proposed solution.
-- unanswered_since = start of the current **Awaiting support** period. Initial submission starts it. Every public support reply must choose one of two actions: **Request customer response** (moves the case to Awaiting customer) or **Propose a solution** (moves it to Solution proposed); either action clears the pending-support clock. Internal notes do not change it. A customer reply or **Issue not resolved** feedback starts a new Awaiting support period. Completed cases have no pending response clock. Elapsed hours are calendar time, not a business-hours SLA.
-- resolved_at/closed_at preserve the most recent historical times even when a case is reopened. Events retain every cycle; use status together with historical timestamps.
-- Public/internal updated times are separate. Private priority changes, internal notes and handover do not change the public timestamp. Public status changes do.
+Use [case transitions](case-lifecycle.md) and the current `status` when interpreting dates. All elapsed times include waiting periods and use calendar time. They do not measure a business-hours service level.
+
+| Field | Calculation or interpretation |
+| --- | --- |
+| `first_response_seconds` | `first_response_at` minus `created_at`. Blank until the first public staff reply and retained across reopenings. Staff entering the case, internal notes and handovers do not count. |
+| `latest_resolution_seconds` | `resolved_at` minus `created_at` only for `solution_given`, `closed` or `closed_without_response` with a recorded resolution. Blank for pending cases and duplicates closed without a proposed solution. |
+| `unanswered_since` | Start of the current **Awaiting support** period. Initial submission starts the clock. Completed cases have no pending response clock. |
+| `resolved_at` and `closed_at` | Most recent historical resolution and closure times, even after reopening. Use `events` for every cycle. |
+| `public_updated_at` and `internal_updated_at` | Public status changes advance the public timestamp. Private priority changes, internal notes and handovers affect internal activity only. |
+
+A public support reply requires **Request customer response** or **Propose a solution**. These move the case to **Awaiting customer** or **Solution proposed** and clear the pending-support clock. Internal notes leave the clock alone. A customer reply or **Issue not resolved** feedback returns the case to **Awaiting support**.
+
+### Case status codes
+
+| Export value | Portal label |
+| --- | --- |
+| `pending_support` | Awaiting support |
+| `pending_customer` | Awaiting customer |
+| `waiting_third_party` | Awaiting third party |
+| `solution_given` | Solution proposed |
+| `closed` | Closed |
+| `closed_without_response` | Closed without response |
 
 ## Field definitions
 
+The tables follow CSV column order. **Optional** means the exported cell may be blank. Each `id` is unique within its own dataset.
+
+[Cases](#tickets) · [Messages](#messages) · [Events](#events) · [Attachments](#attachments) · [Groups](#companies-groups) · [Categories](#categories) · [Functional modules](#components)
+
 ### tickets
 
-| Field | Type | Nullable/optional | Meaning |
-|---|---|---|---|
-| schema_version | text | No | Export schema version, currently 7. |
-| id | integer | No | Stable primary key for this dataset. |
-| reference | text | No | Human-readable TKT ticket reference. |
-| requester_id | integer | No | Account that owns the request. |
-| created_by_id | integer | No | Account that entered the initial case; may be staff acting on behalf. |
-| company_id | integer | No | Protected group reference. The group name at submission is stored separately. |
-| requester_name_at_submission | text | No | Requester display-name snapshot. |
-| company_name_at_submission | text | No | Group-name snapshot. |
-| entity_id | integer | No | Protected company reference within the recorded group, including the parent company. |
-| entity_name_at_submission | text | Yes | Submitted company name, retained after renames. May be blank on older cases linked to the parent during migration. |
-| subject | text | No | Short issue summary. |
-| category_id | integer | Yes | Independent category lookup; blank on older unclassified cases. |
-| component_id | integer | Yes | Functional Module lookup; null when the choice is deleted. |
-| category_label | text | No | Current category name, or its preserved name after deletion. |
-| component_label | text | No | Current module name, or its preserved name after deletion. |
-| scenario | text | No | Context and reproduction steps. |
-| expected_result | text | Yes | Intended behavior; optional. |
-| actual_result | text | Yes | Observed behavior/error; optional. |
-| issue_date | date | Yes | Requester-supplied occurrence date, not submission timestamp or due date. |
-| requester_priority | text | No | Original submitted low/normal/high/urgent value. |
-| staff_priority_override | text | Yes | Optional private priority correction. |
-| effective_priority | text | No | Override when present; otherwise submitted priority. |
-| status | text | No | `pending_support` (Awaiting support), `pending_customer` (Awaiting customer), `waiting_third_party` (Awaiting third party), `solution_given` (Solution proposed), `closed` (Closed) or `closed_without_response` (Closed without response). |
-| archived_at | UTC timestamp | Yes | Staff archive time; null for active cases. Archived cases retain their status, ownership, conversation and files, and are excluded from normal queues and exports unless the archived queue is selected. |
-| owner_id | integer | Yes | Current assigned staff account; nullable if unassigned. |
-| created_at | UTC timestamp | No | Server-generated record creation time. |
-| public_updated_at | UTC timestamp | No | Most recent public case activity. |
-| internal_updated_at | UTC timestamp | No | Most recent case workflow or message activity, including private changes. |
-| first_response_at | UTC timestamp | Yes | First public staff reply. |
-| last_requester_activity_at | UTC timestamp | Yes | Most recent public requester message. Initial input is represented by created_at. |
-| last_staff_response_at | UTC timestamp | Yes | Most recent public staff message. |
-| unanswered_since | UTC timestamp | Yes | Start of the current Awaiting support period; null in other statuses. |
-| resolved_at | UTC timestamp | Yes | Most recent historical resolution time. |
-| closed_at | UTC timestamp | Yes | Most recent historical closure time. |
-| resolved_by_id | integer | Yes | Staff account that most recently resolved the case. |
-| duplicate_of_id | integer | Yes | Original ticket, staff-only reference; may lie outside the filtered selection. |
-| first_response_seconds | decimal seconds | Yes | Numeric calendar seconds from creation to first public response. |
-| latest_resolution_seconds | decimal seconds | Yes | Numeric seconds to latest proposed solution; null in pending states or when no solution was proposed. |
+| Field | Type | Optional | Meaning |
+| --- | --- | --- | --- |
+| `schema_version` | text | No | Export schema version, currently 7. |
+| `id` | integer | No | Stable primary key for this dataset. |
+| `reference` | text | No | Human-readable case reference in the form `TKT-00001`. |
+| `requester_id` | integer | No | Account that owns the request. |
+| `created_by_id` | integer | No | Account that entered the initial case, including staff acting on behalf of a customer. |
+| `company_id` | integer | No | Protected group reference. The saved group name is separate. |
+| `requester_name_at_submission` | text | No | Saved requester display name. Editable through **Edit details**. |
+| `company_name_at_submission` | text | No | Saved group name. Editable through **Edit details**. |
+| `entity_id` | integer | No | Protected company reference within the recorded group, including the parent company. |
+| `entity_name_at_submission` | text | Yes | Submitted company name, retained after renames. May be blank on older cases linked to the parent during migration. |
+| `subject` | text | No | Short issue summary. |
+| `category_id` | integer | Yes | Independent category lookup. Blank on older unclassified cases or after deletion. |
+| `component_id` | integer | Yes | Functional module lookup. Blank after deletion. |
+| `category_label` | text | No | Current category name, preserved deleted name or `Uncategorised`. |
+| `component_label` | text | No | Current module name, preserved deleted name or `Not specified`. |
+| `scenario` | text | No | Context and reproduction steps. |
+| `expected_result` | text | Yes | Intended behaviour. |
+| `actual_result` | text | Yes | Observed behaviour or error. |
+| `issue_date` | date | Yes | Occurrence date supplied by the requester. Separate from submission time and any due date. |
+| `requester_priority` | text | No | Submitted priority of `low`, `normal`, `high` or `urgent`. |
+| `staff_priority_override` | text | Yes | Optional private priority correction. |
+| `effective_priority` | text | No | Staff override when present, otherwise the submitted priority. |
+| `status` | text | No | Current [case status code](#case-status-codes). |
+| `owner_id` | integer | Yes | Current assigned staff account. Blank if unassigned. |
+| `archived_at` | UTC timestamp | Yes | Staff archive time. Blank until archived. See [selection rules](#import-and-relationships). |
+| `created_at` | UTC timestamp | No | Server-generated record creation time. |
+| `public_updated_at` | UTC timestamp | No | Most recent public case activity. |
+| `internal_updated_at` | UTC timestamp | No | Most recent case workflow or message activity, including private changes. |
+| `first_response_at` | UTC timestamp | Yes | First public staff reply. |
+| `last_requester_activity_at` | UTC timestamp | Yes | Latest public requester message. Use `created_at` for the initial submission. |
+| `last_staff_response_at` | UTC timestamp | Yes | Most recent public staff message. |
+| `unanswered_since` | UTC timestamp | Yes | Start of the current **Awaiting support** period. Blank in other states. |
+| `resolved_at` | UTC timestamp | Yes | Most recent historical resolution time. |
+| `closed_at` | UTC timestamp | Yes | Most recent historical closure time. |
+| `resolved_by_id` | integer | Yes | Staff account that most recently resolved the case. |
+| `duplicate_of_id` | integer | Yes | Staff-only link to the original case, which may fall outside the selection. |
+| `first_response_seconds` | decimal seconds | Yes | Numeric calendar seconds from creation to first public response. |
+| `latest_resolution_seconds` | decimal seconds | Yes | Calendar seconds to the latest proposed solution. See [metrics](#metrics) for eligible states. |
 
 ### messages
 
-| Field | Type | Nullable/optional | Meaning |
-|---|---|---|---|
-| schema_version | text | No | Export schema version, currently 7. |
-| id | integer | No | Stable primary key for this dataset. |
-| ticket_id | integer | No | Parent ticket join key. |
-| author_id | integer | No | Message author account. |
-| body | text | No | Plain-text message, including internal notes in these staff datasets. |
-| visibility | text | No | public or internal audience. |
-| created_at | UTC timestamp | No | Server-generated record creation time. |
+| Field | Type | Optional | Meaning |
+| --- | --- | --- | --- |
+| `schema_version` | text | No | Export schema version, currently 7. |
+| `id` | integer | No | Stable primary key for this dataset. |
+| `ticket_id` | integer | No | Parent ticket join key. |
+| `author_id` | integer | No | Message author account. |
+| `body` | text | No | Plain-text message, including internal notes in these staff datasets. |
+| `visibility` | text | No | Audience of `public` or `internal`. |
+| `created_at` | UTC timestamp | No | Server-generated record creation time. |
 
 ### events
 
-| Field | Type | Nullable/optional | Meaning |
-|---|---|---|---|
-| schema_version | text | No | Export schema version, currently 7. |
-| id | integer | No | Stable primary key for this dataset. |
-| ticket_id | integer | No | Parent ticket join key. |
-| actor_id | integer | No | Account responsible for the recorded action. |
-| kind | text | No | Event type such as created, claimed, status_changed, reopened, reassigned, priority_override, duplicate_linked. |
-| visibility | text | No | public or internal audience. |
-| before | JSON text | No | JSON object of stable IDs/values and available label snapshots before a change. |
-| after | JSON text | No | JSON object of stable IDs/values and available label snapshots after a change. |
-| reason | text | Yes | Optional explanation; audience is indicated by visibility. |
-| created_at | UTC timestamp | No | Server-generated record creation time. |
+| Field | Type | Optional | Meaning |
+| --- | --- | --- | --- |
+| `schema_version` | text | No | Export schema version, currently 7. |
+| `id` | integer | No | Stable primary key for this dataset. |
+| `ticket_id` | integer | No | Parent ticket join key. |
+| `actor_id` | integer | Yes | Account responsible for the action. Automated reminders can have no actor. |
+| `kind` | text | No | Event type, for example `created`, `claimed`, `status_changed`, `reopened`, `reassigned`, `priority_override` or `duplicate_linked`. |
+| `visibility` | text | No | Audience of `public` or `internal`. |
+| `before` | JSON text | No | JSON object of stable IDs/values and available label snapshots before a change. |
+| `after` | JSON text | No | JSON object of stable IDs/values and available label snapshots after a change. |
+| `reason` | text | Yes | Explanation of the action. `visibility` determines the audience. |
+| `created_at` | UTC timestamp | No | Server-generated record creation time. |
 
 ### attachments
 
-| Field | Type | Nullable/optional | Meaning |
-|---|---|---|---|
-| schema_version | text | No | Export schema version, currently 7. |
-| id | integer | No | Stable primary key for this dataset. |
-| ticket_id | integer | No | Parent ticket join key. |
-| message_id | integer | Yes | Parent message; blank means initial/public ticket attachment. |
-| uploader_id | integer | No | Account that uploaded the file. |
-| original_filename | text | No | Display filename only, never a storage path. |
-| content_type | text | No | Validated MIME type. |
-| size | integer | No | Byte count. |
-| scan_status | text | No | Compatibility status values: `pending` (Saving), `approved` (Ready after file validation and private storage), `scan_failed` (Upload unavailable — retry), `rejected`, or `storage_failed` (Upload failed — select file again). The current portal performs file-type/content validation and storage-integrity checks but no antivirus scan; historical status values remain exportable and unavailable files remain blocked. |
-| created_at | UTC timestamp | No | Server-generated record creation time. |
+| Field | Type | Optional | Meaning |
+| --- | --- | --- | --- |
+| `schema_version` | text | No | Export schema version, currently 7. |
+| `id` | integer | No | Stable primary key for this dataset. |
+| `ticket_id` | integer | No | Parent ticket join key. |
+| `message_id` | integer | Yes | Parent message. Blank for an initial public case attachment. |
+| `uploader_id` | integer | No | Account that uploaded the file. |
+| `original_filename` | text | No | Display filename only, never a storage path. |
+| `content_type` | text | No | Validated MIME type. |
+| `size` | integer | No | Byte count. |
+| `scan_status` | text | No | [File status code](#file-status-codes) for a current or historical storage attempt. |
+| `created_at` | UTC timestamp | No | Server-generated record creation time. |
+
+#### File status codes
+
+The portal checks file type, content and storage integrity. It performs no antivirus scan. Historical `scan_status` values remain exportable and unavailable files remain blocked.
+
+| Export value | Portal meaning |
+| --- | --- |
+| `pending` | Saving |
+| `approved` | Ready after validation and private storage |
+| `scan_failed` | Upload unavailable — retry |
+| `rejected` | Rejected |
+| `storage_failed` | Upload failed — select file again |
 
 ### companies (groups)
 
-The database flag `accounts_company.archived` controls availability for new cases and assignments. The version 7 export keeps its original columns and includes archived groups when their cases match the export filters.
+The database flag `accounts_company.archived` controls availability for new cases and assignments. Schema v7 keeps the original columns and includes archived groups when their cases match the filters.
 
-| Field | Type | Nullable/optional | Meaning |
-|---|---|---|---|
-| schema_version | text | No | Export schema version, currently 7. |
-| id | integer | No | Stable primary key for this dataset. |
-| name | text | No | Current lookup label. |
+| Field | Type | Optional | Meaning |
+| --- | --- | --- | --- |
+| `schema_version` | text | No | Export schema version, currently 7. |
+| `id` | integer | No | Stable primary key for this dataset. |
+| `name` | text | No | Current lookup label. |
 
 ### categories
 
-| Field | Type | Nullable/optional | Meaning |
-|---|---|---|---|
-| schema_version | text | No | Export schema version, currently 7. |
-| id | integer | No | Stable primary key for this dataset. |
-| name | text | No | Current lookup label. |
-| active | boolean | No | Whether the category can be selected on new cases. |
+| Field | Type | Optional | Meaning |
+| --- | --- | --- | --- |
+| `schema_version` | text | No | Export schema version, currently 7. |
+| `id` | integer | No | Stable primary key for this dataset. |
+| `name` | text | No | Current lookup label. |
+| `active` | boolean | No | Whether the category can be selected on new cases. |
 
 ### components
 
-| Field | Type | Nullable/optional | Meaning |
-|---|---|---|---|
-| schema_version | text | No | Export schema version, currently 7. |
-| id | integer | No | Stable primary key for this dataset. |
-| name | text | No | Current lookup label. |
-| sort_order | integer | No | Legacy field; choices are now alphabetical. |
-| active | boolean | No | Whether the choice can be selected for new cases. |
-| is_fallback | boolean | No | Whether the component is a General/Not sure fallback. |
+| Field | Type | Optional | Meaning |
+| --- | --- | --- | --- |
+| `schema_version` | text | No | Export schema version, currently 7. |
+| `id` | integer | No | Stable primary key for this dataset. |
+| `name` | text | No | Current lookup label. |
+| `sort_order` | integer | No | Legacy ordering value retained for compatibility. Choices now appear alphabetically. |
+| `active` | boolean | No | Whether the choice can be selected for new cases. |
+| `is_fallback` | boolean | No | Whether this module is a General/Not sure fallback. |
 
 ## Example PostgreSQL queries
 
-Run against a future read-only connection or an isolated analytical copy. No external database credentials are provisioned by this implementation.
+Run these read-only examples on an isolated analytical copy or a dedicated read-only connection. They query database tables directly and do not apply portal queue filters. The portal provisions no external database credentials.
 
 ```sql
 -- One row per group/functional-module combination, without joining child rows.
@@ -185,30 +259,37 @@ SELECT t.id,
 FROM tickets_ticket t;
 ```
 
-Later BI connections should use a dedicated read-only role on curated views, with audit and retention policies. Do not give analytical tools the application account or unrestricted authentication tables.
-
-The portal displays `component` as **Functional Module**, with editable SAP Business One starting choices. Schema v6 keeps `component_id` and `components.csv` compatible with existing schema-v5 analysis integrations.
-
-The legacy `components.sort_order` export field is retained for compatibility; module choices now display alphabetically and Settings no longer edits this field. Configuration events reference either a category or a functional module.
-
-Permanent deletion clears the category/module foreign key on existing tickets and configuration events. Ticket labels preserve the deleted name; configuration audit payloads retain names and IDs. Deleted choices are absent from lookup exports and cannot be selected on new tickets. The `category_label` and `component_label` fields preserve those labels in schema v6.
-
-Issue descriptions use `Ticket.issue_format` (`plain` for existing cases; `html` for basic formatted descriptions). HTML is limited to paragraphs, line breaks, bold, italic, underline, lists and spans. Typography styles use explicit font, size, alignment and colour allowlists; scripts, event handlers, links and arbitrary CSS are removed. Messages use `Message.body_format` with the same plain/html distinction. Ticket and message CSV files keep their existing text columns and export formatted content as plain text.
-
-Upload defaults are stored in `tickets_uploadpolicy` (singleton ID 1): `allowed_types`, `max_file_mb`, `max_files`, `max_batch_mb`, `max_case_mb`, and optimistic-lock `version`. Sizes use decimal MB (1,000,000 bytes); zero case storage means unlimited. `tickets_ticket.upload_policy_override` is an empty JSON object for inherited defaults, or a complete five-field policy snapshot. These settings are not added to CSV exports. Default edits use configuration-event before/after `upload_policy` payloads; case edits use internal `upload_policy_changed` events with before/after values, inheritance flags and a reason.
-
-The requester name can be entered when a ticket is created. Requester and group submission labels can be edited through **Edit details**. The `requester_id` and `company_id` remain linked to the selected customer account and case group; label edits do not change access or the account. Case contact details are copied from the requester profile at submission unless entered explicitly, and later case edits do not change the account profile. Contact details are not in the CSV schema; use the protected application data for case-level contacts.
-
-The support queue's Group column displays and sorts by the linked group's current name. Search matches both current and saved group names. The account-owner section shows the requester's current group. Case contacts and historical exports retain their saved labels. The Company column displays the submitted company name, falling back to the saved group name when the original company label is blank.
+For future business intelligence connections, use a dedicated read-only role on curated views with audit and retention policies. Never give analytical tools the application account or unrestricted access to authentication tables.
 
 ## Activity log and settings
 
-Changing **entries per page** below the case list saves the preferred size in `accounts_user.cases_per_page` for that account across queues and devices. The default is 30, with a range of 1 to 500. A link with a `per_page` parameter overrides the size for that view without changing the saved preference.
+### Administrator activity log
 
-Settings groups personal preferences, system configuration, communications, audit/reports and administration. Categories, functional modules, session timeout, case lifecycle and upload/storage policies share the System configuration section. Existing permissions still govern each item.
+Administrators can open **Settings → Audit & reports → Activity log**, filter by date, username, action or case reference and download the filtered records. Support staff with report permission retain **Data exports** access. Only administrators can use the portal-wide activity log.
 
-Administrators can open **Settings → Audit & reports → Activity log**, filter by date, username, action or case reference, and download the filtered records as CSV. Support staff with report permission retain their existing Data exports access; the portal-wide activity log is administrator-only. Times on screen follow the user's time zone; CSV timestamps use UTC, and spreadsheet formula prefixes are escaped.
+The screen uses the user's time zone. [`activity-log.csv`](../accounts/activity_views.py) uses UTC and the same spreadsheet protection as staff exports. Its columns are `id`, `time_utc`, `user`, `action`, `record_type`, `record_id`, `case_id`, `result` and `details`. The download excludes its own export event and later activity.
 
-`accounts_activitylog` stores time, actor ID and username snapshot, action, record type/ID, optional case ID, outcome and selected metadata. It records sign-in/out and failed sign-ins, observed session expiry, case views and lifecycle changes, replies/internal notes, file storage outcomes and served downloads/previews, account/permission/group changes, configuration changes, verification, email review/retry and exports. Failed sign-ins are anonymous; no credentials are copied. Password hashes, verification/reset tokens, request bodies, message bodies and file contents are excluded. Before/after values are limited to approved profile, case-contact and configuration fields.
+| Scope | What the log contains |
+| --- | --- |
+| Record | `accounts_activitylog` stores time, actor ID and username snapshot, action, record type and ID, optional case ID, outcome and selected metadata. |
+| Access and cases | Sign-in, sign-out, failed sign-ins, observed session expiry, case views, lifecycle changes, replies, internal notes, file storage outcomes and served downloads or previews |
+| Administration | Account, permission, group and configuration changes, verification, email review or retry, and exports |
+| Privacy | Failed sign-ins are anonymous. No credentials, password hashes, verification or reset tokens, request bodies, message bodies or file contents are copied. Before and after values are limited to approved profile, case-contact and configuration fields. |
 
-The log is read-only through the portal and survives deletion of a case or account. It is not a tamper-proof external ledger: database administrators can modify it. No automatic log deletion is enabled. Existing case, message, configuration and export records can be imported with `manage.py backfill_activity`; source references make repeated imports safe. Unrecorded historical sign-ins, views and downloads cannot be recovered. Only session expiry observed while the session still identifies the user can be attributed; a session already discarded by Django has no actor to record. Routine navigation, keystrokes and unsuccessful form validation that returns HTTP 200 are not logged.
+The log is read-only through the portal and survives deletion of a case or account. Database administrators can modify it. No automatic log deletion is enabled.
+
+- **Historical import.** [`manage.py backfill_activity`](../accounts/management/commands/backfill_activity.py) imports existing case, message, configuration and export records. Source references make repeated imports safe. Unrecorded sign-ins, views and downloads cannot be recovered.
+- **Coverage limits.** Session expiry is attributable only while the observed session identifies the user. Django may already have discarded it. Routine navigation, keystrokes and failed form validation returning HTTP 200 are outside the log.
+
+### Application settings behind the reports
+
+**Settings** groups personal preferences, system configuration, communications, audit and reports, and administration. Each item retains its own permission checks. Categories, functional modules, session timeout, case lifecycle and upload policies are under **System configuration**.
+
+| Setting | Stored value and reporting effect |
+| --- | --- |
+| Queue page size | **Entries per page** saves `accounts_user.cases_per_page` across queues and devices. The default is 30 and the range is 1–500. A `per_page` link overrides one view without saving the new value. |
+| Formatted content | `Ticket.issue_format` and `Message.body_format` distinguish `plain` (including existing cases) from `html`. The ticket description fields and message body export as plain text. |
+| Allowed formatting | Paragraphs, line breaks, bold, italic, underline, lists and spans are supported. Font, size, alignment and colour use explicit allowlists. The portal removes scripts, event handlers, links and arbitrary CSS. |
+| Upload defaults | `tickets_uploadpolicy` has singleton ID 1. It stores `allowed_types`, `max_file_mb`, `max_files`, `max_batch_mb`, `max_case_mb` and optimistic-lock `version`. One MB is 1,000,000 bytes. A zero case limit means unlimited storage. |
+| Case overrides | `tickets_ticket.upload_policy_override` holds an empty JSON object for inherited defaults or a complete five-field snapshot. The policy settings have no dedicated CSV columns. |
+| Policy history | Default changes record before and after `upload_policy` payloads in configuration events. Internal `upload_policy_changed` case events include before and after values, inheritance flags and a reason. |

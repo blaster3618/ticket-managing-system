@@ -1,14 +1,33 @@
 # Linux production with systemd and Caddy
 
-[Production checklist](production.md) · [Windows production](windows-production.md) · [Local and Docker](../README.md)
+[Project home](../README.md) · [All guides](README.md) · [Production handover](production.md) · [Windows production](windows-production.md)
 
-These instructions use a dedicated Ubuntu or Debian host with systemd, GNU coreutils, util-linux, POSIX ACLs, Python 3.12, PostgreSQL and matching client tools, age, and Caddy 2. Adapt package versions to your distribution. Keep any existing server active until a separate cutover has been approved. The native LAN and Docker launchers use HTTP pilot settings. Use the production commands below for this installation.
+Run a single HTTPS portal on a dedicated Ubuntu or Debian host. Caddy handles HTTPS and public static files. A systemd service runs the web server, mail and deadline worker, and weekly backups. Use the production commands here instead of the HTTP pilot launchers for native LAN or Docker installations.
+
+| Task | Where to start |
+| --- | --- |
+| Install on a new host | [Prepare the host](#prepare-a-new-host), then [initialise and run](#initialise-and-run) |
+| Move an existing portal | [Rehearse a restore](production.md#rebuild-and-release-checks), prepare the new host, then [verify the restored database](#existing-portal) |
+| Maintain a running service | [Health, logs and backups](#operation-and-recovery) · [Update](#update-a-compatible-release) · [Rollback](#rollback-and-failed-switches) |
+| Manage separate hosted web and mail launchers | [Group existing hosted launchers](deployment-layout.md#group-existing-hosted-linux-launchers) |
+
+Keep the existing server active until an approved cutover. Rehearse on an isolated copy, with mail paused and no connection to production inboxes.
 
 ## Prepare a new host
 
+### Check the prerequisites
+
+Use systemd, GNU coreutils, util-linux, POSIX ACLs, Python 3.12, PostgreSQL with matching client tools, age and Caddy 2. Adapt package versions to your distribution.
+
 1. Assign a dedicated DNS name and arrange HTTPS access to Caddy. The example assumes Caddy is the only proxy, with public TCP ports 80 and 443 available for [automatic HTTPS](https://caddyserver.com/docs/automatic-https). Keep the database and application listener private. Use an isolated host if untrusted local users could connect directly to Waitress.
 2. Install the prerequisites using the distribution's trusted packages or [Caddy's installation guide](https://caddyserver.com/docs/install). Check `python3.12 -m venv --help`, `pg_dump --version`, `age --version`, `caddy version` and `setfacl --version`. Ensure PostgreSQL starts at boot. This guide uses the packaged `caddy` account.
-3. For a new installation, [create a dedicated database and login](native-install.md#2-create-a-database-for-the-portal). Generate a backup identity on a separate secure machine with `age-keygen -o backup-identity.txt`. Export its public recipient with `age-keygen -y backup-identity.txt > backup-recipient.txt`. Transfer only the public file. For an existing portal preserve its identity and matched backup.
+3. Choose the database and backup identity for this portal.
+
+**New portal.** [Create a dedicated database and login](native-install.md#2-create-a-database-for-the-portal). On a separate secure machine, generate the recovery identity with `age-keygen -o backup-identity.txt`. Export its public recipient with `age-keygen -y backup-identity.txt > backup-recipient.txt`. Transfer only the public file to the host.
+
+**Existing portal.** Keep the original Django secret, backup identity and public recipient. Verify the matched backup of the database, private uploads and saved mail settings before continuing.
+
+### Create the service account and directories
 
 Run the following once on a new host. Stop if an account, link, directory or file is already in use. Use separate administrator and service identities.
 
@@ -22,6 +41,8 @@ sudo setfacl -m u:caddy:--x /var/lib/ticket-portal
 sudo setfacl -m u:caddy:r-x,d:u:caddy:r-x /var/lib/ticket-portal/staticfiles
 ```
 
+### Prepare the release and configuration
+
 Place a reviewed release under `/opt/ticket-portal/releases/v1` with `manage.py` at its root. Keep all release files and the virtual environment administrator-owned and read-only to the service. Build each environment at its final path. The following assumes a trusted checkout and pinned dependencies. The `backup-recipient.txt` source is in your current directory outside the release.
 
 ```sh
@@ -34,9 +55,23 @@ sudo install -o root -g ticket-portal -m 0640 "$release/deploy/linux/production.
 sudoedit /etc/ticket-portal/production.env
 ```
 
-Edit only the external file. Set a real DNS hostname, matching HTTPS origin, time zone, PostgreSQL connection, client bin directory, age executable and a unique Django secret. Generate a new secret privately with `python3.12 -c "import secrets; print(secrets.token_urlsafe(64))"` only for a new portal. Use literal `KEY=value` lines without quotes or shell substitution. Keep `PORTAL_MAIL_PAUSED=1` through the rehearsal. The packaged service expects the paths above. If relocating storage, update the installed unit's writable paths, temporary directory and Caddy's static root together.
+Edit only the external file at `/etc/ticket-portal/production.env`. Use literal `KEY=value` lines without quotes or shell substitution.
+
+| Setting | Value to check |
+| --- | --- |
+| `DJANGO_ALLOWED_HOSTS`, `PORTAL_BASE_URL` | One lowercase DNS name and its matching HTTPS origin on port 443, without a trailing slash |
+| `DJANGO_SETTINGS_MODULE`, `DJANGO_TRUST_PROXY_SSL` | Keep `config.production` and `1` for the trusted proxy |
+| `DJANGO_SECRET_KEY`, `DJANGO_TIME_ZONE` | Keep the original secret for an existing portal. For a new portal generate one privately with `python3.12 -c "import secrets; print(secrets.token_urlsafe(64))"`. Set the correct time zone. |
+| `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` | The intended private PostgreSQL connection |
+| `PORTAL_PG_BIN`, `PORTAL_BACKUP_AGE`, `PORTAL_BACKUP_RECIPIENTS` | Absolute paths to the matching client tools directory, age executable and public recipient file |
+| `PORTAL_PORT`, `PORTAL_STATE_DIR`, `PRIVATE_ATTACHMENT_ROOT` | An unused loopback port and persistent storage. The optional upload override must point to the correct private directory. |
+| `PORTAL_MAIL_PAUSED=1` | Keep the host pause in effect throughout rehearsal. |
+
+The packaged service expects the paths above. If relocating storage, update the installed unit’s writable paths, temporary directory and Caddy’s static root together.
 
 ## Initialise and run
+
+### Define the portal command
 
 From a shell with access to the approved installation, define this helper for the current session. It always runs portal commands as the service account from the current release.
 
@@ -45,13 +80,32 @@ portal() (
     cd /opt/ticket-portal/current || exit 1
     sudo -u ticket-portal .venv/bin/python -B -m deploy.production --config /etc/ticket-portal/production.env "$@"
 )
+```
+
+Repeat this definition in each new shell. **Choose one database path below.** Stop if a command fails or if the database identity is uncertain.
+
+### New portal
+
+Use an empty database only. `initialize` applies migrations and publishes static assets. `admin` creates the first administrator.
+
+```sh
 portal initialize
 portal admin
 ```
 
-`initialize` requires an empty database. It applies migrations and publishes static assets. `admin` creates the first administrator. For an existing installation, restore the matching private data in isolation, set ownership for the service account and use `portal verify` followed by `portal publish` instead. Keep the original secret. Verify any recovered mail settings privately before placing them in `/var/lib/ticket-portal/mail-settings.json`.
+Continue to [install the service](#install-the-service).
+
+### Existing portal
+
+1. Restore the matching database and private uploads in isolation. Give the service account the required ownership. Retain the original secret.
+2. Verify the recovered mail settings privately before placing them in `/var/lib/ticket-portal/mail-settings.json`. Keep mail paused.
+3. Run `portal verify`. If the schema matches, run `portal publish` to replace the managed static assets. If it differs, stop and review migrations on a restored copy.
+
+### Install the service
 
 Install the [unit](../deploy/linux/ticket-portal.service.example) once. It starts the existing supervisor at boot. The supervisor handles web, mail, deadlines and weekly backups.
+
+Use the same shell as the release preparation step, with `$release` set to the approved directory.
 
 ```sh
 sudo install -m 0644 "$release/deploy/linux/ticket-portal.service.example" /etc/systemd/system/ticket-portal.service
@@ -59,6 +113,8 @@ sudo systemd-analyze verify /etc/systemd/system/ticket-portal.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now ticket-portal.service
 ```
+
+### Configure Caddy and check HTTPS
 
 Use the [Caddy site template](../deploy/linux/Caddyfile.example) on this dedicated Linux host. Copy its site block into the administrator-managed Caddy configuration. Set the domain, static root and loopback port to match the external settings. Preserve other sites. Caddy serves only `/static/` directly and [forwards the public host, scheme and client address](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) to Waitress. Additional proxies require a separate trust review.
 
@@ -69,30 +125,47 @@ sudo systemctl reload caddy
 portal check
 ```
 
-Check the certificate, sign in and test a private upload. Review **Settings → Email** and the saved HTTPS address. After acceptance, change `PORTAL_MAIL_PAUSED` to `0` in the external file and restart the portal. Test only with approved recipients.
+**Acceptance check.** Confirm the certificate, sign in and test a private upload. Review **Settings → Communications → Email**, the saved HTTPS address, sender and recipients. Complete the [handover checks](production.md#rebuild-and-release-checks) before routing live traffic. Only after acceptance, set `PORTAL_MAIL_PAUSED` to `0` in the external file and restart the portal. Test delivery only with approved recipients.
 
 ## Operation and recovery
 
-For routine [database checks, downloads and restores](../README.md#database-and-backups), sign in as a superuser at the HTTPS address. Keep the original recovery key separate from the server. Use the release procedure below for upgrades and rollback.
+Use the [portal command](#define-the-portal-command) in the current shell. These procedures apply to systemd. Hosts with separate web and mail launchers and a shared environment can use the [shared administration layout](deployment-layout.md) and its [grouped launchers with automatic link refresh](deployment-layout.md#group-existing-hosted-linux-launchers).
 
-For a hosted Linux installation that uses separate web and mail launchers with a shared environment, see the [shared administration layout](deployment-layout.md) and [grouped launchers with automatic link refresh](deployment-layout.md#group-existing-hosted-linux-launchers). The systemd procedure below applies to the installation described in this guide.
+| Task | Action and expected result |
+| --- | --- |
+| Check service and application | Run `sudo systemctl status ticket-portal` and `portal check`. Exit 0 confirms the login page, CSS, database and worker. Exit 75 indicates a scheduled backup. Check again after maintenance. |
+| Stop or start | Use `sudo systemctl stop ticket-portal` or `sudo systemctl start ticket-portal`. A normal stop lasts until the next start or reboot. |
+| Keep the service off during extended maintenance | Use `sudo systemctl disable --now ticket-portal`. When ready, re-enable automatic startup with `sudo systemctl enable --now ticket-portal.service` and check health. |
+| Investigate a failure | Check `sudo journalctl -u ticket-portal` and the private `/var/lib/ticket-portal/logs` folder. |
 
-- Run `sudo systemctl status ticket-portal` and `portal check`. A check of the login page, CSS, database and worker returns zero when healthy. Exit 75 indicates a scheduled backup. Check again after maintenance.
-- Use `sudo systemctl stop ticket-portal` or `sudo systemctl start ticket-portal`. A normal stop lasts until the next start or reboot. Use `sudo systemctl disable --now ticket-portal` for extended maintenance. See `sudo journalctl -u ticket-portal` and the private `/var/lib/ticket-portal/logs` folder.
-- Keep encrypted copies from `/var/lib/ticket-portal/backups` off-host. Weekly retention keeps ten successful archives. `portal backup` creates a separate deployment archive. Preserve the configuration and recovery identity separately. Rehearse [isolated recovery](production.md#rebuild-and-release-checks) before an upgrade.
+### Protect the backups
 
-Prepare a new root-owned `/opt/ticket-portal/releases/v2` with its own virtual environment and requirements, as above. Never re-create the configuration, database, keys or current link during an update. Run one of these commands from the trusted installation.
+Sign in as a superuser at the HTTPS address for [database checks, downloads and restores](../README.md#database-and-backups). Keep encrypted copies from `/var/lib/ticket-portal/backups` off-host. Weekly retention keeps ten successful archives. `portal backup` creates a separate deployment archive.
+
+Protect the configuration separately and keep the recovery identity off the server. Rehearse [isolated recovery](production.md#rebuild-and-release-checks) before an upgrade.
+
+### Update a compatible release
+
+Prepare a new root-owned `/opt/ticket-portal/releases/v2` with its own virtual environment and requirements. Use only the environment creation and dependency installation steps from [release preparation](#prepare-the-release-and-configuration). Never recreate the configuration, database, keys or current link during an update.
+
+The switch refuses pending migrations and database migrations unknown to the target. Review and rehearse schema changes separately. Run the following from the trusted installation during an approved maintenance window.
 
 ```sh
 sudo sh /opt/ticket-portal/current/deploy/linux/release.sh update v2
 ```
 
-The switch verifies schema compatibility, stops only the portal, backs up the current data, publishes assets, changes the release link and waits for a fresh worker and successful HTTPS check. It refuses pending migrations and unknown database migrations. Review and rehearse schema changes separately.
+The script verifies schema compatibility, stops only the portal, backs up the current data, publishes assets and changes the release link. It waits for a fresh worker and a successful HTTPS check. Exit 75 means a scheduled backup is in progress. Check again after maintenance.
 
-To return to the previous compatible release after the link has changed, run the following.
+### Rollback and failed switches
+
+If a switch fails after stopping the service, `/etc/ticket-portal/maintenance` prevents startup on reboot. Inspect `readlink -e /opt/ticket-portal/current` and the logs. Leave the guard in place until you have verified the active release, schema, backup and assets.
+
+- **Before the link changes**, fix the cause and retry the intended update.
+- **After the link changes**, if startup fails, return to the previous compatible release using the rollback command below.
+- **If the schema is incompatible**, restore to a new database in isolation and reconcile newer writes before switching traffic.
 
 ```sh
 sudo sh /opt/ticket-portal/current/deploy/linux/release.sh rollback
 ```
 
-If the switch fails after stopping, `/etc/ticket-portal/maintenance` keeps the portal from starting on reboot. Inspect `readlink -e /opt/ticket-portal/current` and the logs. For a failure before the switch, repair the cause and retry the intended update. For a failed startup after the switch, use rollback. Never remove the guard until you have verified the active release, schema, backup and assets. A code rollback retains current data. A database restore requires a new database and reconciliation of newer writes.
+A code rollback retains current data. Run `portal check` and verify the active link and access to a private attachment before returning the portal to service.

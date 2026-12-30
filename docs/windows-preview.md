@@ -1,0 +1,118 @@
+# Test the Windows installer on a clean PC
+
+[Project home](../README.md) · [All guides](README.md) · [Maintenance](maintenance.md#installer-managed-windows-portal) · [Build and qualification](developer.md#installer-qualification)
+
+Use this checklist to test the unsigned Windows preview from GitHub Actions. A successful build means the installer was packaged and checked. The clean-PC test covers the Windows administrator prompt, file locations, shortcuts, sign-in and recovery.
+
+> [!WARNING]
+> Use a **disposable Windows x64 PC or VM** running Windows build 17763 or later, with no existing portal. Use fictional accounts, files and passwords. Keep company databases, backups, keys and email credentials off this machine. This preview has no release approval.
+
+[Verify the download](#1-verify-the-download) · [Install](#2-install-an-empty-portal) · [Test cases](#4-test-a-case-and-its-privacy) · [Restore](#5-prove-that-recovery-works) · [Maintenance](#6-test-repair-removal-and-reconnection) · [Report results](#7-report-the-results)
+
+## 1. Verify the download
+
+If you already have the extracted download, keep its three files together. Repeat the checksum check **on the test PC after copying**.
+
+1. Sign in to GitHub and open [Portal checks](https://github.com/blaster3618/ticket-managing-system/actions/workflows/checks.yml). Select the latest successful `master` run that completed **Build unsigned Windows preview**. Record the run number, attempt and commit.
+2. In the job log, find **Unsigned, unapproved preview**. Keep the full SHA-256 value for comparison. From the run summary, download `TicketSupport-<version>-build-<run>-<attempt>` under **Artifacts**. GitHub retains this artifact for seven days.
+3. Extract the ZIP to a new folder. Expect one `TicketSupportSetup-<version>-x64.exe`, `SHA256SUMS.txt` and `build-manifest.json`. In the manifest, compare `build_commit` with the selected run. The packaged application's pinned `source_commit` can differ. Both `signed` and `approved` should be `false`.
+4. Open PowerShell in the extracted folder and run the check below. It reads the files without starting Setup.
+
+```powershell
+$setup = @(Get-ChildItem -File -Filter 'TicketSupportSetup-*-x64.exe')
+if ($setup.Count -ne 1) { throw 'Expected exactly one installer.' }
+$hash = (Get-FileHash -LiteralPath $setup[0].FullName -Algorithm SHA256).Hash
+$record = (Get-Content -Raw -LiteralPath .\SHA256SUMS.txt -ErrorAction Stop).Trim()
+if ($record -ne "$hash  $($setup[0].Name)") { throw 'Checksum or filename mismatch.' }
+$hash
+```
+
+Compare all 64 characters of the printed hash with the job log and the manifest’s `sha256`. Uppercase and lowercase are equivalent. **Stop if anything differs, a file is missing or the build cannot be verified.** A checksum checks the copy. It cannot establish the publisher’s identity.
+
+## 2. Install an empty portal
+
+- [ ] Use a regular Windows session with permission to approve elevation. Record your Windows edition and build using `winver`. The [Microsoft Visual C++ x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe) is required. If Setup reports it missing, install it from Microsoft, then reopen Setup.
+- [ ] Double-click the verified executable. Record any warning and review the administrator prompt. Proceed only if this test is permitted. If Windows policy or antivirus blocks it, stop and report the message. Keep security controls enabled.
+- [ ] Choose **New installation with an empty database**. If Setup detects a portal or retained data, stop and check that you are on the clean machine.
+- [ ] Keep **Web port** at `8080` if free, or choose an unused port from `1024` to `65535`. Substitute that port in all addresses below.
+- [ ] To test both shortcuts, select **Create a desktop shortcut** and **Start the portal in the background when I sign in**. The latter is optional and normally off. Review the summary, install and leave **Open Ticket Support System** selected on the finish screen.
+
+The preview serves this PC only. Complete the test without configuring a domain, public access, an email provider, Docker or a separate database server.
+
+## 3. Create the first administrator
+
+1. If the launcher did not open, choose **Ticket Support System** in the Start menu. Allow up to two minutes for the first start.
+2. Select **Copy code and open setup**. Paste the private code into **Setup code**, enter a fictional username, email and unique test password, confirm the password and select **Create administrator**. Keep the code out of screenshots.
+3. Sign in at [the local address](http://127.0.0.1:8080/). Use a private browser window to check that the first-administrator link has disappeared. Open the shortcuts again and confirm they reach the same portal.
+4. Check **Settings → Administration → Database and backups**. Expect no pre-existing cases or company accounts. Stop if you find any. Record counts only.
+
+| Check in File Explorer | Expected contents |
+| --- | --- |
+| `C:\Program Files\Ticket Support System` | `Application`, `Runtime`, `Launchers` and `Manifest.json` |
+| `C:\ProgramData\Ticket Support System` | Private data including `Configuration`, `Database`, `Attachments`, `Backups`, `Logs` and `Recovery` |
+
+Paste the path into File Explorer if `ProgramData` is hidden. Keep the private folders on the test computer.
+
+## 4. Test a case and its privacy
+
+Use separate browser profiles or sign out between roles. Leave mail delivery off.
+
+| Step | Expected result |
+| --- | --- |
+| [Create a test group, company, support account and two unrelated customers](administrator.md) using fictional addresses such as `alex@example.invalid`. | Each account signs in with the intended role. The second customer has no access to the first customer’s cases. |
+| As the [first customer](customer.md), submit **TEST-01** with a small permitted test attachment. Save the case address. | The case appears in the customer’s list and the assigned team’s queue. |
+| As [support](support.md), claim it, add an internal note, reply publicly and propose a solution. | The first customer sees the reply and solution. The internal note stays private. |
+| Open the saved address as the unrelated customer. Return as the first customer and confirm the solution. | The other customer cannot view the case. The first customer sees **Closed** and can still open the attachment. |
+| Disconnect the test PC from the network and refresh the local page. | The portal remains usable locally. |
+| If sign-in startup was selected, restart Windows, sign in to the same Windows account and wait up to two minutes. Open the local address directly **before using a shortcut**. | The portal starts after sign-in. The account, **TEST-01**, its replies and the attachment remain available. |
+
+The startup option runs after user sign-in. This test does not establish pre-sign-in availability or LAN access.
+
+## 5. Prove that recovery works
+
+**Use only this disposable test portal.** The restore replaces its current records and signs everyone out.
+
+1. As superuser, open **Settings → Administration → Database and backups**. Select **Check again** and record the case and user counts.
+2. Choose **Back up now**. Wait for success and **Checksum verified**, then **Download** the encrypted `.age` file. Keep a separate secure copy of `C:\ProgramData\Ticket Support System\Recovery\backup-identity.txt`.
+3. Create a second case named **AFTER-BACKUP**. Verify it appears. This makes the effect of the restore visible.
+4. Return as superuser. Select **Restore from file**, choose the downloaded archive and the matching key, enter the **current** administrator password and type `RESTORE`. Select **Restore database** once. Wait for completion.
+5. Sign in with the administrator credentials from the **backup date**. The original counts should match. **TEST-01**, replies and the attachment should be intact. **AFTER-BACKUP** should be absent and automatic email off. If any check fails, stop here and keep the test files private.
+
+## 6. Test repair, removal and reconnection
+
+### Stop for maintenance
+
+Finish active work and save a verified backup and separate key. Closing the browser leaves background processes running. If enabled, disable **Start Ticket Support System** in Windows **Startup apps**. Restart the test PC, sign in and leave the portal closed. Confirm the local address is unavailable. Make sure the portal, its workers and its PostgreSQL instance have stopped. Setup checks for the PostgreSQL process ID file. If Setup reports that the database is running, leave the file in place and record the message. Avoid terminating unrelated database processes.
+
+### Repeat Setup on the same test PC
+
+Use the same verified executable and Windows account. Choose **Standard installation** when asked for the original installation type.
+
+| Order | Choose | Verify before continuing |
+| --- | --- | --- |
+| 1 | **Repair the current installed version** | Reopen the portal. Confirm the original login, counts, **TEST-01** and attachment. [Stop for maintenance](#stop-for-maintenance) again. |
+| 2 | **Uninstall the application and keep all company data** | Use Setup for removal. Check that the application and its shortcuts are removed. The data folder, database, attachments, backups and recovery key must remain. Leave them in place. |
+| 3 | **Reconnect data kept after uninstalling** | Reopen the portal and sign in with the same administrator. Check the counts and attachment again. A new first-administrator prompt is a failure. |
+
+Reconnection uses the retained files. The archive restore in step 5 tests a different recovery path. Test **Upgrade** only with a compatible older installation. **Import** requires a separate, stopped native PostgreSQL 17 test portal. Mark both as skipped if those fixtures are unavailable. See [installer maintenance](maintenance.md#installer-managed-windows-portal).
+
+## 7. Report the results
+
+Copy this form into the test report. Use **Pass**, **Fail** or **Skipped** with a reason for each skipped check.
+
+```text
+Windows edition, version and build —
+Preview version, GitHub run and attempt —
+Checksum matched the file, manifest and job log —
+Administrator prompt, runtime prerequisite and installation —
+Port, Start menu, desktop shortcut and first sign-in —
+Empty database and separate program/data folders —
+Customer, support, private note and unrelated customer checks —
+Offline use and automatic start after sign-in —
+Backup, restore and attachment (counts before and after) —
+Repair / uninstall with data kept / reconnect —
+Upgrade / import if applicable —
+First failed step, local time, exact error and what happened next —
+```
+
+For a failure, include a cropped, redacted screenshot or a few relevant lines from the newest launcher log under `C:\ProgramData\Ticket Support System\Logs`. Omit personal details, private paths, passwords, setup codes, tokens and keys. Never attach the database, backups, configuration files or complete logs.
