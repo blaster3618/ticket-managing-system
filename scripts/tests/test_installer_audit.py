@@ -22,11 +22,15 @@ class InstallerAudit(unittest.TestCase):
     def test_new_binary_is_unapproved(self):
         verify = self.audit['executable_sha']
         header = b'MZ' + bytes(58) + (64).to_bytes(4, 'little') + b'PE\x00\x00'
-        binary = header + 'Ticket Support System - Setup and maintenance\x00'.encode('utf-16le')
+        description = 'Ticket Support System - Setup and maintenance'.ljust(60)
+        version = '0.3.3-preview'.ljust(50)
+        binary = header + f'FileDescription\x00\x00{description}\x00ProductVersion\x00{version}\x00'.encode('utf-16le')
         self.assertEqual(verify(binary, candidate=True), hashlib.sha256(binary).hexdigest())
         with self.assertRaises(ValueError):
             verify(binary)
-        for invalid in (b'MZ', header, binary.replace(b'PE', b'XX')):
+        wrong_version = binary.replace('0.3.3'.encode('utf-16le'), '0.3.2'.encode('utf-16le'))
+        wrong_name = binary.replace('Ticket'.encode('utf-16le'), 'Sample'.encode('utf-16le'))
+        for invalid in (b'MZ', header, binary.replace(b'PE', b'XX'), wrong_version, wrong_name):
             with self.assertRaises(ValueError):
                 verify(invalid, candidate=True)
         with self.assertRaises(ValueError):

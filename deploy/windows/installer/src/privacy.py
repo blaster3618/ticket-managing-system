@@ -325,7 +325,11 @@ def executable_sha(binary, *, candidate=False):
         # A new Inno build can differ by timestamp. Its identity is not a release approval.
         offset = int.from_bytes(binary[60:64], 'little')
         require(offset >= 64 and binary[offset : offset + 4] == b'PE\x00\x00')
-        require('Ticket Support System - Setup and maintenance\x00'.encode('utf-16le') in binary)
+        # Inno 6.7.3 pads the Windows version-resource values to fixed widths with spaces.
+        description = 'Ticket Support System - Setup and maintenance'.ljust(60)
+        version = (HERE.parents[2] / 'VERSION').read_text(encoding='ascii').strip().ljust(50)
+        require(f'FileDescription\x00\x00{description}\x00'.encode('utf-16le') in binary)
+        require(f'ProductVersion\x00{version}\x00'.encode('utf-16le') in binary)
     else:
         require(digest == EXE_SHA)
     return digest
