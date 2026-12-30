@@ -5,6 +5,9 @@ from source_brand import source_brand
 import hashlib, json, os, re, stat, sys, zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from vendor_review import host_view
+
 WORK = ROOT / 'work'
 DEST = WORK / 'payload'
 BASE_SHA = 'c501019970a9ffc096c11536e305d4204127894846aecfa0d4c2938d7fcd1934'
@@ -59,7 +62,7 @@ def scan(name, data):
         'Rejected path ' + name,
     )
     need(not SECRET.search(data), 'Credential signature in ' + name)
-    low = (name.encode() + b'\n' + data).lower()
+    low = host_view(name, data, (name.encode() + b'\n' + data).lower())
     need(
         not any(s.encode(enc) in low for s in HOST + [BRAND] for enc in ('utf-8', 'utf-16le')),
         'Host or branding in ' + name,

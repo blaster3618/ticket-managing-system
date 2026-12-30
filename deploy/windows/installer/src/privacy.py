@@ -1,4 +1,4 @@
-"""Offline Phase 3F audit. No product code is executed, no customer data used."""
+"""Offline installer audit. CI builds stay unapproved until separately qualified."""
 
 from collections import Counter
 from pathlib import Path, PurePosixPath
@@ -6,6 +6,9 @@ from source_brand import source_brand
 import gzip, hashlib, json, os, re, stat, sys, zipfile
 
 HERE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(HERE))
+from vendor_review import host_view
+
 W = HERE / 'work'
 PAYLOAD = W / 'payload'
 Z = HERE / 'bundle/dist/TicketSupport-Phase3A-735e2c7-win-x64.zip'
@@ -13,6 +16,7 @@ EXE = W / 'compiled/TicketSupportSetup-0.3.3-preview-x64.exe'
 REPORT = HERE / 'work/privacy.json'
 ZIP_SHA = 'c501019970a9ffc096c11536e305d4204127894846aecfa0d4c2938d7fcd1934'
 EXE_SHA = '46cba337cfd0d0c33635fc41609a1931fffe0d15ba5e391dc1c5116eea321662'
+ISCC_SHA = '0a8757031b33777e4c9cbffee40f11a5062b36d25cbe144c1db73b6102b80ad7'
 MANIFEST_SHA = 'f162bce2381281f4d11c13ecb9e82170912fc503dbfc7c7263272d22b3afd8cc'
 COMMIT = '735e2c7e9fa0f7a9a136514390077c8d46edcf96'
 # Reviewed edits to the ZIP: remove the used first-admin code and isolate launcher settings.
@@ -134,11 +138,12 @@ def name_ok(name):
     )
 
 
-def scan(data, private):
+def scan(data, private, name=''):
     # Removing NULs also catches ASCII markers encoded as UTF-16LE/BE and UTF-32LE/BE.
     plain = data.replace(b'\x00', b'').lower()
     result = set()
-    if any(word in plain for word in HOST):
+    host_text = host_view(name, data, plain)
+    if any(word in host_text for word in HOST):
         result.add('local_or_company_identifier')
     if b'SQLite format 3\x00' in data or data[:5] == b'PGDMP':
         result.add('database_or_backup')
@@ -265,7 +270,7 @@ reviewed = Counter()
 
 
 def check(name, data, private):
-    for category in scan(data, private):
+    for category in scan(data, private, name):
         if review(name, category, data):
             continue
         hits[category] += 1
@@ -313,15 +318,62 @@ def collect(folder):
                     yield Path(entry.path).relative_to(folder).as_posix()
 
 
-def audit(published=False):
+def executable_sha(binary, *, candidate=False):
+    require(binary.startswith(b'MZ'))
+    digest = sha(binary)
+    if candidate:
+        # A new Inno build can differ by timestamp. Its identity is not a release approval.
+        offset = int.from_bytes(binary[60:64], 'little')
+        require(offset >= 64 and binary[offset : offset + 4] == b'PE\x00\x00')
+        # Inno 6.7.3 pads the Windows version-resource values to fixed widths with spaces.
+        description = 'Ticket Support System - Setup and maintenance'.ljust(60)
+        version = (HERE.parents[2] / 'VERSION').read_text(encoding='ascii').strip().ljust(50)
+        require(f'FileDescription\x00\x00{description}\x00'.encode('utf-16le') in binary)
+        require(f'ProductVersion\x00{version}\x00'.encode('utf-16le') in binary)
+    else:
+        require(digest == EXE_SHA)
+    return digest
+
+
+def ci_check(mode):
+    compiler = W / 'inno/tools/ISCC.exe'
+    require(compiler.resolve(strict=True) == compiler and sha(read(compiler)) == ISCC_SHA)
+    for name in ('candidate.sha256', 'privacy.json', 'ci-candidate.json'):
+        require(not os.path.lexists(W / name))
+    if mode == 'ci-inputs':
+        require(not os.path.lexists(W / 'ci-inputs.json'))
+        if os.path.lexists(EXE.parent):
+            require(EXE.parent.resolve(strict=True) == EXE.parent and not any(EXE.parent.iterdir()))
+    else:
+        require(EXE.parent.resolve(strict=True) == EXE.parent and list(EXE.parent.iterdir()) == [EXE])
+
+
+def ci_receipt(mode, result):
+    result.update(approved=False, compiler_sha256=ISCC_SHA)
+    if mode == 'ci-candidate':
+        require(parse(read(W / 'ci-inputs.json')) == dict(result, installer_sha256=None))
+        result['verified'][0] = 'Unapproved compiler output scanned and hashed. No installation or release approval.'
+    print('UNAPPROVED CI build. No release evidence generated.', flush=True)
+    return W / (mode + '.json')
+
+
+def audit(published=False, *, ci=None):
     global stage
+    require(ci in (None, 'ci-inputs', 'ci-candidate') and not (published and ci))
     stage = 'scanner canaries'
     probe()
     stage = 'pinned release and compiler scripts'
-    for folder in (W, PAYLOAD, EXE.parent, HERE / 'src', HERE / 'inputs', Z.parent):
+    for folder in (W, PAYLOAD, HERE / 'src', HERE / 'inputs', Z.parent):
         require(folder.resolve(strict=True) == folder)
-    binary = read(EXE)
-    require(sha(binary) == EXE_SHA and binary.startswith(b'MZ'))
+    if ci:
+        ci_check(ci)
+    installer_sha = None
+    if ci != 'ci-inputs':
+        require(EXE.parent.resolve(strict=True) == EXE.parent)
+        binary = read(EXE)
+        installer_sha = executable_sha(binary, candidate=ci == 'ci-candidate')
+        check('compiler output', binary, False)
+        del binary
     if published:
         dest = HERE / 'dist' / EXE.name
         require(dest.resolve(strict=True) == dest and sha(read(dest)) == EXE_SHA)
@@ -338,10 +390,7 @@ def audit(published=False):
     # One resource for shortcut preflight, identical to the pinned, installed script.
     require(extra == [r'Source: "..\work\payload\Launchers\maintenance_links.ps1"; Flags: dontcopy'])
     require([entry.strip() for entry in includes] == [r'#include "..\work\files.iss"', r'#include "maintenance.iss"'])
-    print('PASS pinned installer and exact compiler scripts', flush=True)
-    stage = 'installer bytes'
-    check('compiler output', binary, False)
-    del binary
+    print('PASS exact compiler scripts', flush=True)
     stage = 'base archive'
     require(sha(read(Z)) == ZIP_SHA)
     with zipfile.ZipFile(Z) as archive:
@@ -408,7 +457,7 @@ def audit(published=False):
         result='PASS' if not hits else 'REVIEW',
         archive_sha256=ZIP_SHA,
         source_commit=COMMIT,
-        installer_sha256=EXE_SHA,
+        installer_sha256=installer_sha,
         manifest_sha256=MANIFEST_SHA,
         unconfigured=True,
         base_zip_members_verified=len(original),
@@ -424,7 +473,9 @@ def audit(published=False):
         preflight_resources=len(extra),
         scanner_probes_passed=57,
         verified=[
-            'Compiled EXE matches the pinned candidate digest.',
+            'CI input audit only. Release approval and installed-tree checks are pending.'
+            if ci
+            else 'Compiled EXE matches the pinned candidate digest.',
             'Pinned Phase 3A ZIP and original file hashes, two reviewed code edits, '
             'eight setup scripts, key generator, license and regenerated manifest.',
             'Compiler inputs, destinations, script includes and staging membership match exactly. '
@@ -446,11 +497,12 @@ def audit(published=False):
     if where:
         print('Review required. Categories and approved file names only:', where[:20], flush=True)
     require(not hits)
-    require(REPORT.parent.resolve() == REPORT.parent)
-    if os.path.lexists(REPORT):
-        require(parse(read(REPORT)) == result)
+    report = ci_receipt(ci, result) if ci else REPORT
+    require(report.parent.resolve() == report.parent)
+    if os.path.lexists(report):
+        require(parse(read(report)) == result)
     else:
-        with REPORT.open('x', encoding='utf8') as f:
+        with report.open('x', encoding='utf8') as f:
             json.dump(result, f, indent=2)
             f.write('\n')
     print('PASS', len(expected), 'files,', count, 'bytes. Zero unresolved findings.', flush=True)
@@ -458,8 +510,9 @@ def audit(published=False):
 
 if __name__ == '__main__':
     try:
-        require(sys.argv[1:] in ([], ['--published']))
-        audit(bool(sys.argv[1:]))
+        require(sys.argv[1:] in ([], ['--published'], ['--ci-inputs'], ['--ci-candidate']))
+        option = sys.argv[1] if sys.argv[1:] else ''
+        audit(option == '--published', ci=option[2:] if option.startswith('--ci-') else None)
     except Exception as error:
         trace = error.__traceback__
         while trace.tb_next and trace.tb_next.tb_frame.f_code.co_name != 'require':
