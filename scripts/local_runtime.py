@@ -2,7 +2,7 @@
 
 import argparse
 from datetime import datetime, timedelta, timezone
-from ipaddress import IPv4Address, IPv4Network
+from ipaddress import IPv4Address
 import logging
 import os
 from pathlib import Path
@@ -131,7 +131,8 @@ class Child:
 
 def private_address(value):
     address = IPv4Address(value)
-    if not any(address in IPv4Network(block) for block in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')):
+    first, second = address.packed[:2]
+    if not (first == 10 or (first == 172 and 16 <= second <= 31) or (first, second) == (192, 168)):
         raise ValueError('Select a private LAN IPv4 address.')
     return address
 
