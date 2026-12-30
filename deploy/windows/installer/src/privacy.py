@@ -7,18 +7,18 @@ import gzip, hashlib, json, os, re, stat, sys, zipfile
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
-from vendor_review import host_view
+from vendor_review import SSH_PARSER, credential_view, host_view
 
 W = HERE / 'work'
 PAYLOAD = W / 'payload'
-Z = HERE / 'bundle/dist/TicketSupport-Phase3A-735e2c7-win-x64.zip'
-EXE = W / 'compiled/TicketSupportSetup-0.3.3-preview-x64.exe'
+Z = HERE / 'bundle/dist/TicketSupport-Phase3A-f138cd5-win-x64.zip'
+EXE = W / 'compiled/TicketSupportSetup-0.5.0-preview-x64.exe'
 REPORT = HERE / 'work/privacy.json'
-ZIP_SHA = 'c501019970a9ffc096c11536e305d4204127894846aecfa0d4c2938d7fcd1934'
-EXE_SHA = '46cba337cfd0d0c33635fc41609a1931fffe0d15ba5e391dc1c5116eea321662'
+ZIP_SHA = 'bd05cb346736688f2e34815fd66b7c2b51156b745e9eb9e9b9f67b3b9d607190'
+EXE_SHA = None  # No separately approved executable for this preview.
 ISCC_SHA = '0a8757031b33777e4c9cbffee40f11a5062b36d25cbe144c1db73b6102b80ad7'
-MANIFEST_SHA = 'f162bce2381281f4d11c13ecb9e82170912fc503dbfc7c7263272d22b3afd8cc'
-COMMIT = '735e2c7e9fa0f7a9a136514390077c8d46edcf96'
+MANIFEST_SHA = '5f6444053f058b7e1f2e25ec1f084867ab577a4634e33618e4d92cb4addae321'
+COMMIT = 'f138cd522371fc952d161f8402ab66874d047b64'
 # Reviewed edits to the ZIP: remove the used first-admin code and isolate launcher settings.
 CHANGES = {
     'Application/accounts/first_admin.py': 'f49ebafff14d20fe5246fe800cc5a8444cf44f5852831fe471bc7b6c6c301aa2',
@@ -27,9 +27,9 @@ CHANGES = {
 ADDITIONS = {
     'Launchers/configure.ps1': 'e6fbd13c613e8546b08b5e8da560a4e308f38b0279004f89dbb767ff2560e66f',
     'Launchers/import_database.py': '4c2e57475d3ff4f71a89e1aefd9fb9dc4134ef06c502bb3246965928f4011648',
-    'Launchers/import_portal.py': 'a69d7b58b292ce7bd54326def2be31f21f81b010dcfd3bd8aef36ff72097500d',
+    'Launchers/import_portal.py': '1e1102b16c66ddab0728551dff80d60036b839f25361df3fcbf4256b182c81f3',
     'Launchers/maintenance_check.py': '1523c4c538507ad08e3f9045a3eae3c003c78215396366e21e6e38f9fda4ec2a',
-    'Launchers/maintenance_files.py': '9a1fc9529ef14363deeff527955f20ee0fd7693887e5bc044145aecb2e44edfb',
+    'Launchers/maintenance_files.py': 'e8de6b1bbd5bd5e9200c1f8e96149fc412c99c05e02741cd0b7ca75ff564eb8b',
     'Launchers/maintenance_links.ps1': '1ca779739c73aa4d9e7330988f7c0a33609b4070d95102dd85958aede9f6d4b9',
     'Launchers/open.ps1': 'baf5825cfbf13a82404944224128f90795de4be0ac0795e58aef9c889aac9bc2',
     'Launchers/provision.py': '28ca6ab71beebcfb42aa9ee93e5896f8110f5ed84675e9226de408b7bf9e6e28',
@@ -37,8 +37,8 @@ ADDITIONS = {
     'Runtime/Tools/age/portal-keygen.exe': '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c',
 }
 INNO = {
-    'setup.iss': 'db12dd687d2a191c3c671973c10127eb72d26ed3c4c3c058918d19c4cf35e533',
-    'maintenance.iss': 'd965cc56766af06e85a449cebc431c2335326b8325ed391871133eabdb56ee87',
+    'setup.iss': '9791fa4726f54baa3fc60201d667f4ecfc12320242fe12c41157a1e1b196779b',
+    'maintenance.iss': 'de208d1bfdd8fd6a342e9fe0291a0525bbd4f2f44bdc45a304dd1205f2ef4149',
 }
 BLOCK_PATH = re.compile(r'''(?ix)(?:^|/)(?:\.git|\.ssh|\.aws|\.local|\.portable|\.venv|__pycache__|\.env[^/]*|
     backups?|pgdata|database|attachments|private-attachments|configuration|recovery|logs|fixtures?|tests?|docker|
@@ -189,6 +189,7 @@ def scan(data, private, name=''):
 # These findings refer to previously reviewed bytes pinned by the two source hashes or
 # by the original ZIP. Changing even one byte independently fails the provenance checks.
 REVIEWED = {
+    'Vendor SSH parser delimiter': [('keys', SSH_PARSER)],
     'Windows API import declaration': [('personal_contact', 'setup.iss')],
     'Password-change field label': [('assigned_credentials', 'Application/accounts/activity_views.py')],
     'Vendor database tool format markers': [
@@ -215,6 +216,7 @@ REVIEWED = {
             'Runtime/PostgreSQL/bin/libzstd.dll',
             'Runtime/PostgreSQL/lib/dict_snowball.dll',
             'Runtime/Python/DLLs/libssl-3-x64.dll',
+            'Runtime/Python/Lib/site-packages/cryptography/hazmat/bindings/_rust.pyd',
             'Runtime/Python/Lib/site-packages/django/conf/locale/fi/LC_MESSAGES/django.mo',
             'Runtime/Python/Lib/site-packages/django/conf/locale/sw/LC_MESSAGES/django.mo',
             'Runtime/Python/Lib/site-packages/psycopg_binary.libs/libssl-3-x64-7a52a2d16f04909443b674186e53f119.dll',
@@ -242,6 +244,8 @@ def review(name, category, data):
                     if CHECKS[category].search(line)
                 )
             )
+        elif reason.startswith('Vendor SSH'):
+            require(not CHECKS[category].search(credential_view(name, data)))
         elif reason.startswith('Vendor strings'):
             # Sliding a UTF-16 or UTF-32 decoding window through NUL-padded binary data must
             # not reveal a real token matching a NUL-joined string.
@@ -331,7 +335,7 @@ def executable_sha(binary, *, candidate=False):
         require(f'FileDescription\x00\x00{description}\x00'.encode('utf-16le') in binary)
         require(f'ProductVersion\x00{version}\x00'.encode('utf-16le') in binary)
     else:
-        require(digest == EXE_SHA)
+        require(EXE_SHA is not None and digest == EXE_SHA)
     return digest
 
 
@@ -399,20 +403,20 @@ def audit(published=False, *, ci=None):
         require(base['source_commit'] == COMMIT and base['configured'] is False)
         require(
             set(archive.namelist()) == set(original) | {'Manifest.json'}
-            and len(archive.infolist()) == 7607 == len(original) + 1
+            and len(archive.infolist()) == 7776 == len(original) + 1
         )
         require(CHANGES.keys() <= original.keys() and ADDITIONS.keys().isdisjoint(original))
         for name, pin in original.items():
             require(sha(archive.read(name)) == pin)
-    print('PASS SHA-verified base ZIP and all 7,606 member hashes', flush=True)
+    print(f'PASS SHA-verified base ZIP and all {len(original):,} member hashes', flush=True)
     stage = 'manifest, source additions and compiler allowlist'
     for name, pin in ADDITIONS.items():
         original_file = HERE / ('src' if name.startswith('Launchers/') else 'inputs') / Path(name).name
         require(sha(read(original_file)) == pin)
     reconstructed = {**original, **CHANGES, **ADDITIONS}
     base.update(
-        stage='3F - Windows setup and recovery',
-        version='0.3.3-preview',
+        stage='5 - Software updates',
+        version='0.5.0-preview',
         input_archive_sha256=ZIP_SHA,
         file_sha256=reconstructed,
     )
@@ -420,7 +424,7 @@ def audit(published=False, *, ci=None):
     require(sha(manifest) == MANIFEST_SHA and read(PAYLOAD / 'Manifest.json') == manifest)
     expected = {**reconstructed, 'Manifest.json': MANIFEST_SHA}
     require(
-        len(expected) == 7617 == len({name.casefold() for name in expected})
+        len(expected) == 7786 == len({name.casefold() for name in expected})
         and parse(read(W / 'approved.json')) == expected
     )
     entries = read(W / 'files.iss').decode('utf-8-sig').splitlines()
@@ -451,7 +455,7 @@ def audit(published=False, *, ci=None):
             check('pinned Django password validator list', gzip.decompress(data), False)
         count += len(data)
     stage = 'findings'
-    require(sections == {'Application': 191, 'Launchers': 10, 'Runtime': 7415, 'Manifest.json': 1})
+    require(sections == {'Application': 195, 'Launchers': 10, 'Runtime': 7580, 'Manifest.json': 1})
     require(reviewed == {reason: len(matches) for reason, matches in REVIEWED.items()})
     result = dict(
         result='PASS' if not hits else 'REVIEW',

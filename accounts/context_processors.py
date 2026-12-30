@@ -1,4 +1,5 @@
 from .permissions import is_support
+from .software_updates import available_version
 from mail_integration.configuration import settings
 
 
@@ -44,6 +45,7 @@ def portal_role(request):
             ]
     route = request.resolver_match.url_name if request.resolver_match else ""
     settings_routes = {
+        "software_updates",
         "database_settings",
         "customer_group_settings",
         "activity_log",
@@ -66,6 +68,7 @@ def portal_role(request):
         "password_change",
     }
     labels = {
+        "software_updates": "Software updates",
         "database_settings": "Database and backups",
         "customer_group_settings": "Customer groups",
         "activity_log": "Activity log",
@@ -93,7 +96,9 @@ def portal_role(request):
         current = dict(navigation + waiting_queues).get(request.GET.get("queue", "all"), navigation[0][1])
     if request.resolver_match and "ticket_id" in request.resolver_match.kwargs:
         current = f"TKT-{request.resolver_match.kwargs['ticket_id']:05d}"
+    admin = request.user.is_active and request.user.is_superuser
     return {
+        "software_update_available": available_version() if admin else "",
         "verification_pending": verification_pending,
         "session_idle_seconds": getattr(request, "session_idle_seconds", settings.SESSION_COOKIE_AGE),
         "breadcrumb_current": current,

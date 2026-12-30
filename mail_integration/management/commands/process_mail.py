@@ -12,6 +12,7 @@ from mail_integration.services import process_outbox
 from mail_integration.sent_sync import process_sent_sync
 from config.maintenance import shared_access, MaintenanceBusy
 from config.runtime_guard import single_instance, AlreadyRunning
+from accounts.software_updates import start_daily_checks
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,8 @@ class Command(BaseCommand):
         started_at = timezone.now()
         if not deadlines_only:
             self._heartbeat(started_at=started_at)
+            if interval:
+                start_daily_checks()
         try:
             while True:
                 close_old_connections()

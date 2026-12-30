@@ -46,10 +46,12 @@ See [start and stop commands](../README.md#start-or-stop-an-existing-installatio
 | --- | --- | --- |
 | Native Windows | `launchers\start-local.bat` enables the LAN. Run `.\launchers\start-local.ps1` for host-only access. | `powershell -File .\launchers\start-local.ps1 -Lan -Port 18080` |
 | Native macOS or Linux | Replace the example with the host address in `PORTAL_LAN_HOST=192.168.1.20 sh ./launchers/start-local.sh`. | The launcher uses port 8080. |
-| Docker on Windows | Run `launchers\start-portable.bat` with the Linux engine running. | Set `$env:PORTAL_PORT = '18080'` in PowerShell before running `.\launchers\start-portable.ps1`. |
-| Docker on macOS or Linux | Run `sh ./launchers/start-portable.sh`. | Use `PORTAL_PORT=18080 sh ./launchers/start-portable.sh`. |
+| Docker on Windows | Run `.\launchers\start-portable.bat -Lan` with the Linux engine running. | Set `$env:PORTAL_PORT = '18080'` in PowerShell before running the launcher. |
+| Docker on macOS or Linux | Run `sh ./launchers/start-portable.sh --lan`. | Use `PORTAL_PORT=18080 sh ./launchers/start-portable.sh --lan`. |
 
-Use the printed LAN address and port on other devices. Restart after a network change and repeat any port override. Allow the web port only on the trusted network. Keep PostgreSQL private. The built-in HTTP pilot requires a separate HTTPS setup for public use.
+Docker now publishes the web port to this computer only by default. To switch modes, run `docker compose down` in the same project folder, keep the volumes and restart with or without the LAN option. Existing Docker LAN users must include the option after updating. Reopening an already running portal leaves its network settings unchanged.
+
+LAN mode listens on all IPv4 interfaces. Restrict the web port to the trusted network with the host firewall. Use the printed address on other devices. Repeat any port override after a restart. Keep PostgreSQL private. For internet access, set up [production HTTPS](production.md) separately and review the address used by email links. The Windows installer preview stays local.
 
 The supervisor prevents duplicate launches for the same database and mode. It restarts failed workers after delays of 5–60 seconds and stops its child processes on exit. Email, deadline processing and scheduled backups stop when the runtime stops. The launchers do not register an operating-system service.
 
@@ -194,6 +196,31 @@ docker compose cp app:/app/.local/backups/weekly/DIRECTORY/ARCHIVE.json ./transf
 ```
 
 ## Updates
+
+### Check for a release
+
+An active superuser can open **Settings → Software updates** to see the running version, latest stable release, notes and last successful check. The Settings badge appears when a newer release is available. **Check for updates** refreshes the result manually. A failed check keeps the last successful result visible and pauses downloads. The portal never starts an installer.
+
+The server operator sets the following values in the private deployment environment. For a Windows installation use literal `$env:NAME = 'value'` lines in the existing `Configuration\dev-env.ps1`. In Docker use the private `portal.env`, and in production use the private service environment file. Restart the portal and worker after a change.
+
+| Setting | Purpose |
+| --- | --- |
+| `PORTAL_UPDATE_REPOSITORY` | Public GitHub `owner/repository` approved by the operator. Leave empty to disable all checks. |
+| `PORTAL_UPDATE_AUTOMATIC` | Defaults to `1` for daily checks by the existing background worker. Use `0` for manual checks only. |
+| `PORTAL_UPDATE_PUBLIC_KEY` | Base64 of the approved 32-byte Ed25519 public key. Obtain it independently from the release owner. An empty value allows notifications only. Never put a private key or GitHub token here. |
+
+Only the configured public repository and its release assets are requested. The checker sends no case data, portal credentials or local version. Private repositories require a separate public distribution repository or offline delivery. A change of operator or repository requires explicit approval of the source and key. A new native import preserves an automatic-check opt-out and requires fresh source and key configuration.
+
+### Installer-managed Windows portal
+
+1. Review the notes and verify a current encrypted backup and a separate copy of the recovery key. Use HTTPS or open the portal on the server at `127.0.0.1`.
+2. Choose **Download installer**. The portal checks the signed release manifest again and verifies the file size and SHA-256 before returning the file. For an offline transfer, download the named file on a connected computer. On the server run `Get-FileHash -Algorithm SHA256 -LiteralPath 'path-to-installer.exe'` and compare it with the verified checksum under **Offline download and verification**. If no trusted checksum is cached, get the approved digest independently from the release owner. Stop on any mismatch or failed signature.
+3. Schedule downtime. Stop the portal, workers and its PostgreSQL instance. Run the approved installer on the server, choose **Upgrade** and select the existing installation. Leave the data directory in place. Setup checks a private copy and verifies a backup before switching application files.
+4. Start the portal and complete the checks below. If the startup check fails, Setup attempts to restore the previous application. Keep the old revision and matching backup available for recovery.
+
+Manual source installations and Docker deployments should follow their existing procedures below. Unsigned CI previews are ineligible for portal downloads.
+
+### Prepare a manual update
 
 **Before updating**, check saved shortcuts, scripts and [Windows sign-in tasks](#windows-sign-in-task). If they point to `start-local.ps1` in the project root, change the path to `launchers\start-local.ps1` under the same project folder. Keep the working directory and any options such as `-Lan` and `-Port` unchanged.
 

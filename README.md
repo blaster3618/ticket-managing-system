@@ -6,22 +6,22 @@ Customers submit cases and confirm solutions. Support teams assign work, reply t
 
 **Customers and support staff** only need a browser. Open the address your administrator gave you, sign in and change your temporary password when prompted. Bookmark the address for next time.
 
-**Just cloned the project on Windows?** For a new Docker installation, install [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) with Linux containers. In the extracted or cloned folder, double-click **Open Ticket Support System.bat**. The browser opens when the portal is ready. [Create the first administrator](#install-with-docker) on that computer.
+**Installing on Windows?** Start with [Docker](#install-with-docker) or [install without Docker](#install-without-docker). The [Windows setup preview](#test-the-windows-setup-preview) is for a disposable test PC only.
 
 **Already have cases?** A GitHub clone contains the application code. Your database, uploads, configuration and recovery key stay on the host. Follow the [handover](docs/maintenance.md#handover) or [update instructions](docs/maintenance.md#updates) before moving or replacing an installation.
 
 ## Set up a new portal
 
-Choose **one** method on a computer that can stay on while people use the portal. For a local installation, clone [this repository](https://github.com/blaster3618/ticket-managing-system) or choose **Code → Download ZIP** and extract it into a private, writable folder. Start in the folder containing `manage.py` and `compose.yaml`.
+**You can finish setup on one computer.** Create the administrator, try a case and verify a backup before deciding who else should connect. No public address, domain, tunnel, email server or GitHub account is required to operate the local portal. Setup downloads may need internet access.
+
+For Docker or native installation, choose **Code → Download ZIP** from [this repository](https://github.com/blaster3618/ticket-managing-system) or clone it. Extract into a private, writable folder on a computer that can stay on during use. Start in the folder containing `manage.py` and `compose.yaml`.
 
 | Host and intended use | Installation | First administrator |
 | --- | --- | --- |
-| Windows, macOS or Linux on a trusted network | [Docker](#install-with-docker) | Use the setup code in the browser |
+| Windows, macOS or Linux with Docker | [Docker](#install-with-docker) | Use the setup code in the browser |
 | Windows, macOS or Linux with your own PostgreSQL service | [Native](#install-without-docker) | Run `createsuperuser` during setup |
-| Windows Server with IIS and HTTPS | [Windows production](#windows-server-with-iis) | Run the production `admin` command |
-| Linux with systemd, Caddy and HTTPS | [Linux production](#linux-with-systemd-and-caddy) | Run `portal admin` |
 
-Local launchers use HTTP. Use a [production installation](docs/production.md) for public access. There is no default administrator password.
+The standard launchers initially serve [this computer](http://127.0.0.1:8080/). There is no default administrator password.
 
 ### Install with Docker
 
@@ -46,6 +46,20 @@ With Docker running, Windows operators can use `launchers\start-portable.bat`. C
 2. Follow the [Windows](docs/native-install.md#windows) or [macOS and Linux](docs/native-install.md#macos-and-linux) steps to install dependencies, save private settings, create the backup keys, apply migrations and run `createsuperuser`.
 3. On Windows, double-click **Open Ticket Support System.bat**. On macOS or Linux, run `sh ./launchers/start-local.sh`. Leave the launcher open and [test the portal](#check-your-first-case). Windows can also [start automatically after sign-in](docs/native-install.md#optional-windows-startup).
 
+### Test the Windows setup preview
+
+Use a **clean Windows x64 test PC or VM** with the Microsoft Visual C++ x64 runtime. The unsigned preview has not completed clean-PC qualification. Keep it away from an existing portal or real company data.
+
+1. Open [Portal checks](https://github.com/blaster3618/ticket-managing-system/actions/workflows/checks.yml) while signed in to GitHub. Select a successful `master` run and download its **TicketSupport** preview artifact within seven days. Extract it to a new folder.
+2. In PowerShell in that folder, run `Get-FileHash .\TicketSupportSetup-0.5.0-preview-x64.exe -Algorithm SHA256`. Compare the full hash with `SHA256SUMS.txt`. Stop if they differ. This checks file integrity only. The preview is unsigned.
+3. From an ordinary Windows session, double-click the verified setup file and review the administrator prompt. Choose **New installation with an empty database** only on the clean test machine. Keep port **8080** if free. Startup at sign-in is optional.
+4. Open **Ticket Support System** from the Start menu. Choose **Copy code and open setup**, paste the code and create the first administrator. Sign in at `http://127.0.0.1:8080/` using the port you chose.
+5. [Verify a backup](#back-up-and-download) and keep a separate copy of `C:\ProgramData\Ticket Support System\Recovery\backup-identity.txt`. The program files and company data are separate. This preview accepts connections only on the host.
+
+## Choose access later
+
+Keep the portal local, enable [trusted LAN access](docs/maintenance.md#network-access), or plan [public HTTPS access](docs/production.md) separately. A change of access should preserve the existing database, uploads and recovery keys. Take and verify a backup before moving to another deployment. Never forward the local HTTP or PostgreSQL port to the internet.
+
 ### Windows Server with IIS
 
 Follow the [Windows production guide](docs/windows-production.md) in elevated PowerShell. Prepare the release, service account, PostgreSQL, private configuration, IIS site and HTTPS certificate. For an empty database, run the guide’s `initialize` and `admin` commands. [Install the startup task](docs/windows-production.md#5-install-automatic-startup), start the service and run `check-production.ps1`. Test the public HTTPS address. Existing [YARP installations](docs/windows-production.md#existing-yarp-installations) have separate instructions.
@@ -56,8 +70,8 @@ Follow the [Linux production guide](docs/linux-production.md) to prepare a dedic
 
 ## Check your first case
 
-1. Sign in as the administrator at [the local address](http://127.0.0.1:8080/) or your production HTTPS address. In **Settings**, under **Administration**, open **Accounts, roles and groups**. Follow the [administrator guide](docs/administrator.md) to create a group and company, configure email and add staff and customer accounts.
-2. Give users the HTTPS address or the [trusted LAN address](docs/maintenance.md#network-access) printed by the launcher. `127.0.0.1` always points to the device you are using.
+1. Sign in as the administrator at [the local address](http://127.0.0.1:8080/) or your configured address. Open **Settings → Administration → Accounts, roles and groups**. Follow the [administrator guide](docs/administrator.md) to create a test group, company, staff and customer accounts. Email can wait.
+2. Use separate browser profiles on the same computer to test each role. If connecting from another device later, use the configured LAN or HTTPS address. `127.0.0.1` always points to the device you are using.
 3. Submit a test case as a customer. Have a staff member claim it and propose a solution. Confirm the solution as the customer and check that the case shows **Closed**. Use test mailboxes if email is enabled.
 
 ## Start or stop an existing installation

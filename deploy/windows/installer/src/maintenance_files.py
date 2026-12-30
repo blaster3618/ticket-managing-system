@@ -14,7 +14,8 @@ PRODUCT = 'Ticket Support System'
 MARKER = 'Application/.local/state-dir.txt'
 OLD = {'ccd69450c0226c069710d7b517107f7dfa4968e2af793d98bfb9010b3d9cffef': '0.3.0-preview',
        '5217188fc13848db7e3c2860db3340eb1778d85748f7b19952d24316b26a5cea': '0.3.1-preview',
-       '537ce40c73103f36eb3ada1d378d7c19c8a5ee8b200828a1704052410296cd73': '0.3.2-preview'}
+       '537ce40c73103f36eb3ada1d378d7c19c8a5ee8b200828a1704052410296cd73': '0.3.2-preview',
+       'f162bce2381281f4d11c13ecb9e82170912fc503dbfc7c7263272d22b3afd8cc': '0.3.3-preview'}
 
 
 def require(test, code=41):
@@ -122,7 +123,7 @@ def main():
     previous = app.with_name(app.name + ' - Previous')
     replaced = app.with_name(app.name + ' - Replaced')
     require(re.fullmatch('[a-f0-9]{64}', args.manifest))
-    this = {args.manifest: '0.3.3-preview'}
+    this = {args.manifest: '0.5.0-preview'}
     approved = {**OLD, **this}
     if args.phase == 'clear':
         require(ROOT == stage)

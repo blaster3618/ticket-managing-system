@@ -17,7 +17,7 @@ import python_runtime as py
 from application import ROOT, PAYLOAD, REVISION, require
 
 sys.path.insert(0, str(ROOT.parent))
-from vendor_review import host_view
+from vendor_review import credential_view, host_view
 
 NAME = f'TicketSupport-Phase3A-{REVISION[:7]}-win-x64.zip'
 CANDIDATE = ROOT / 'work' / NAME
@@ -89,7 +89,9 @@ def inspect(name, data, brand):
         not any(x.encode(enc) in lower for x in [brand, *HOST] for enc in ['utf-8', 'utf-16le']),
         'Personal or branding marker: ' + name,
     )
-    require(not SECRET.search(combined), 'Credential-like content in ' + name)
+    require(
+        not SECRET.search(name.encode() + b'\n' + credential_view(name, data)), 'Credential-like content in ' + name
+    )
     if not name.startswith('Runtime/'):
         data.decode('utf8')
         require(

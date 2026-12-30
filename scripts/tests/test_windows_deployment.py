@@ -89,6 +89,17 @@ class WindowsDeploymentTests(unittest.TestCase):
             self.assertNotIn('MAIL_FROM', os.environ)
             self.assertNotIn('PRIVATE_ATTACHMENT_ROOT', os.environ)
 
+    def test_update_settings_are_supplied_only_by_the_deployment(self):
+        with patch.dict(os.environ, PORTAL_UPDATE_REPOSITORY='untrusted/repo'):
+            deploy.configure(self.config)
+            self.assertNotIn('PORTAL_UPDATE_REPOSITORY', os.environ)
+            self.save(
+                'PORTAL_UPDATE_REPOSITORY=example/portal\nPORTAL_UPDATE_AUTOMATIC=0\nPORTAL_UPDATE_PUBLIC_KEY=test\n'
+            )
+            deploy.configure(self.config)
+            self.assertEqual(os.environ['PORTAL_UPDATE_REPOSITORY'], 'example/portal')
+            self.assertEqual(os.environ['PORTAL_UPDATE_AUTOMATIC'], '0')
+
     def test_bad_settings_rejected_without_printing_values(self):
         for key, value in (
             ('DJANGO_SETTINGS_MODULE', 'config.pilot'),
@@ -99,6 +110,7 @@ class WindowsDeploymentTests(unittest.TestCase):
             ('PGPORT', '0'),
             ('PGPASSWORD', ''),
             ('PORTAL_MAIL_PAUSED', 'yes'),
+            ('PORTAL_UPDATE_AUTOMATIC', 'yes'),
             ('PORTAL_PG_BIN', 'relative'),
         ):
             with self.subTest(key=key), patch.dict(self.values, {key: value}):

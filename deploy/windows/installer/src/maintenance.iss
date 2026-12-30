@@ -46,7 +46,7 @@ begin
     34: Result := 'The configuration or recovery keys could not be validated.';
     35,37: Result := 'The encrypted recovery backup could not be verified or saved. Check the data folder and keys.';
     36: Result := 'The database schema or login page is incompatible with this release. No database migrations were attempted.';
-    42: Result := 'This version does not match the selected operation. Upgrade supports previews 0.3.0 through 0.3.2. Repair needs the matching 0.3.3 installer.';
+    42: Result := 'This version does not match the selected operation. Upgrade supports previews 0.3.0 through 0.3.3. Repair needs the matching 0.5.0 installer.';
     43: Result := 'This installation points to another data folder. No data will be moved.';
     44: Result := 'Application files differ from the approved release. Check the installer or use a matching repair package.';
     45: Result := 'An unfinished operation needs recovery. Preserve all files before trying again.';

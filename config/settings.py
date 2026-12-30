@@ -3,6 +3,9 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+PORTAL_UPDATE_REPOSITORY = os.environ.get('PORTAL_UPDATE_REPOSITORY', '').strip()
+PORTAL_UPDATE_PUBLIC_KEY = os.environ.get('PORTAL_UPDATE_PUBLIC_KEY', '').strip()
+PORTAL_UPDATE_AUTOMATIC = os.environ.get('PORTAL_UPDATE_AUTOMATIC', '1') == '1'
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:

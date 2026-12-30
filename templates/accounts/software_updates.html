@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+{% block title %}Software updates{% endblock %}
+{% block content %}
+<div class="software-updates">
+  <header class="page-header">
+    <div>
+      <h1>Software updates</h1>
+      <p class="muted">{% if update.automatic %}The portal checks daily.{% else %}Automatic checks are off.{% endif %} Updates are never installed automatically.</p>
+    </div>
+    {% if update.status != 'unconfigured' %}
+    <form method="post">
+      {% csrf_token %}
+      <button type="submit" name="action" value="check"{% if update.can_download %} class="secondary"{% endif %}>Check for updates</button>
+    </form>
+    {% endif %}
+  </header>
+
+  <section class="card" aria-labelledby="update-status">
+    <h2 id="update-status">
+      {% if update.status == 'unconfigured' %}Update source required
+      {% elif update.status == 'invalid' %}Release verification failed
+      {% elif update.status == 'unavailable' or update.failed %}Update check failed
+      {% elif update.status == 'no_release' %}No stable release yet
+      {% elif update.status == 'unchecked' %}Ready to check for updates
+      {% elif update.status == 'unknown' %}Unable to compare versions
+      {% elif update.available %}Update available
+      {% else %}Up to date{% endif %}
+    </h2>
+    {% if update.status == 'unconfigured' %}
+    <p>Ask the server administrator to configure a trusted GitHub release source.</p>
+    {% elif update.failed or update.status == 'invalid' or update.status == 'unavailable' %}
+    <p role="alert">
+      {% if update.status == 'invalid' %}The release details could not be verified. Check the trusted source and signing key before trying again.
+      {% else %}The portal could not reach the release source. Check the server’s connection and try again.{% endif %}
+      {% if update.checked_at %}Showing results from the last successful check.{% endif %}
+    </p>
+    {% elif update.status == 'unknown' %}
+    <p>Confirm the running version with the server administrator before upgrading.</p>
+    {% endif %}
+    <dl class="update-versions">
+      <div><dt>Current version</dt><dd>{{ update.current|default:"Unknown" }}</dd></div>
+      <div><dt>Latest version</dt><dd>{{ update.latest|default:"Unavailable" }}</dd></div>
+      <div><dt>Last successful check</dt><dd>{% if update.checked_at %}{{ update.checked_at|date:"d M Y, H:i T" }}{% else %}Never{% endif %}</dd></div>
+    </dl>
+    {% if update.failed and update.attempted_at %}<p class="muted">Last attempt on {{ update.attempted_at|date:"d M Y, H:i T" }}</p>{% endif %}
+    {% if update.repository %}<p class="muted">Release source · {{ update.repository }}</p>{% endif %}
+    {% if update.notes or update.url %}
+    <details{% if update.notes|length < 650 %} open{% endif %}>
+      <summary>Release notes{% if update.latest %} for {{ update.latest }}{% endif %}</summary>
+      {% if update.notes %}<p class="update-notes" dir="auto">{{ update.notes }}</p>{% endif %}
+      {% if update.url %}<a href="{{ update.url }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">View release on GitHub (opens in a new tab)</a>{% endif %}
+    </details>
+    {% endif %}
+  </section>
+
+  {% if update.available %}
+  <section class="card" aria-labelledby="update-steps">
+    <h2 id="update-steps">Before you upgrade</h2>
+    <p>Create and verify a backup in <a href="{% url 'database_settings' %}">Database and backups</a> before making changes.</p>
+    {% if update.platform == 'installer' %}
+      {% if update.can_download %}
+      <p>Download the installer, then run it on the portal server and choose Upgrade. The portal verifies the file against the signed release details before saving it.</p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="version" value="{{ update.latest }}">
+        <button type="submit" name="action" value="download">Download installer{% if update.size %} ({{ update.size|filesizeformat }}){% endif %}</button>
+      </form>
+      {% elif not update.signing_configured %}
+      <p>Downloads require a trusted release signing key. Ask the server administrator to configure it, then check again.</p>
+      {% elif not update.private_origin %}
+      <p>To download an installer, open the portal over HTTPS or use 127.0.0.1 on the server.</p>
+      {% else %}
+      <p>Downloads are paused until a new check confirms the release.</p>
+      {% endif %}
+      {% if update.private_origin and update.verified and update.sha256 and update.filename and update.status != 'invalid' %}
+      <details>
+        <summary>Offline download and verification</summary>
+        <p>On a connected computer, download <strong>{{ update.filename }}</strong> from the trusted GitHub release. Transfer the file to the server and compare its SHA-256 checksum with the signed value below. Stop if the values differ.</p>
+        <code>{{ update.sha256 }}</code>
+      </details>
+      {% endif %}
+    {% elif update.platform == 'docker' %}
+    <p>Ask the server administrator to update the Docker deployment and keep the existing data volumes.</p>
+    {% else %}
+    <p>Ask the server administrator to update this installation using its existing deployment procedure and keep the company data directory in place.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

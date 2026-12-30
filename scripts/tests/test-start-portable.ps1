@@ -12,7 +12,7 @@ Copy-Item -LiteralPath (Join-Path $sourceRoot 'launchers\start-portable.ps1') -D
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'launchers\open-portal.ps1') -Destination $launchers
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'launchers\native-state.ps1') -Destination $launchers
 New-Item -ItemType File -Path (Join-Path $tempRoot 'compose.yaml') | Out-Null
-Set-Content -LiteralPath (Join-Path $tempScripts 'lan-addresses.ps1') -Value 'function Get-PortalLanAddresses { @() }'
+Set-Content -LiteralPath (Join-Path $tempScripts 'lan-addresses.ps1') -Value "function Get-PortalLanAddresses { '192.0.2.8' }"
 @'
 @echo off
 if "%1"=="info" (
@@ -27,7 +27,7 @@ if "%1"=="info" (
 if "%1"=="compose" (
   if not exist compose.yaml exit /b 1
   if defined EXPECTED_PORTABLE_DIR if not "%PORTAL_PORTABLE_DIR%"=="%EXPECTED_PORTABLE_DIR%" exit /b 1
-  >>"%DOCKER_LOG%" echo compose
+  >>"%DOCKER_LOG%" echo %PORTAL_BIND_ADDRESS% %PORTAL_HOSTS%
   exit /b 0
 )
 exit /b 0
@@ -45,10 +45,12 @@ try {
     $env:Path = "$fakeBin;$originalPath"
     $env:DOCKER_LOG = $dockerLog
 
-    function Invoke-Launcher($mode) {
+    function Invoke-Launcher($mode, [switch]$Lan) {
         $env:DOCKER_INFO_MODE = $mode
         if (Test-Path -LiteralPath $dockerLog) { Remove-Item -LiteralPath $dockerLog -Force }
-        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $launchers 'start-portable.ps1') 2>&1
+        $options = @()
+        if ($Lan) { $options += '-Lan' }
+        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $launchers 'start-portable.ps1') @options 2>&1
         $code = $LASTEXITCODE
         [pscustomobject]@{
             Code = $code
@@ -67,9 +69,18 @@ try {
         throw 'Windows-container mode was not rejected before Compose.'
     }
 
+    $shared = Invoke-Launcher 'linux' -Lan
+    if ($shared.Code -ne 0 -or $shared.Output -notmatch 'Same-network devices' -or
+        (Get-Content -LiteralPath $dockerLog -First 1) -notlike '0.0.0.0 localhost,127.0.0.1,*,192.0.2.8') {
+        throw 'Explicit LAN mode must keep local access and include the LAN address.'
+    }
     $linux = Invoke-Launcher 'linux'
     if ($linux.Code -ne 0 -or -not $linux.Compose -or (Get-Content -LiteralPath $dockerLog).Count -ne 2) {
         throw 'Linux-engine success did not proceed through both Compose commands.'
+    }
+    if ($linux.Output -match 'Same-network devices' -or
+        (Get-Content -LiteralPath $dockerLog | Where-Object { $_ -ne '127.0.0.1 localhost,127.0.0.1' })) {
+        throw 'A default Docker start must stay on this computer.'
     }
 
     # Exercise the double-click entry point without opening a browser, Docker Desktop or a portal.

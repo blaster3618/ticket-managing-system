@@ -32,7 +32,14 @@ REQUIRED = {
     'PORTAL_BACKUP_RECIPIENTS',
     'PORTAL_MAIL_PAUSED',
 }
-OPTIONAL = {'DJANGO_TIME_ZONE', 'PRIVATE_ATTACHMENT_ROOT', *MAIL_KEYS}
+OPTIONAL = {
+    'DJANGO_TIME_ZONE',
+    'PRIVATE_ATTACHMENT_ROOT',
+    'PORTAL_UPDATE_REPOSITORY',
+    'PORTAL_UPDATE_PUBLIC_KEY',
+    'PORTAL_UPDATE_AUTOMATIC',
+    *MAIL_KEYS,
+}
 
 
 class DeploymentError(Exception):
@@ -63,7 +70,7 @@ def read_config(path):
     for key in ('PGPORT', 'PORTAL_PORT'):
         if not values[key].isascii() or not values[key].isdigit() or not 0 < int(values[key]) <= 65535:
             raise DeploymentError(f'Invalid {key}.')
-    for key in ('PORTAL_MAIL_PAUSED', 'PORTAL_MAIL_ENABLED'):
+    for key in ('PORTAL_MAIL_PAUSED', 'PORTAL_MAIL_ENABLED', 'PORTAL_UPDATE_AUTOMATIC'):
         if values.get(key, '0') not in ('0', '1'):
             raise DeploymentError(f'{key} must be 0 or 1.')
     for key in ('PORTAL_PG_BIN', 'PORTAL_BACKUP_AGE', 'PORTAL_BACKUP_RECIPIENTS'):

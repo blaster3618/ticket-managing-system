@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 PAYLOAD = ROOT / 'payload'
-REVISION = '735e2c7e9fa0f7a9a136514390077c8d46edcf96'
+REVISION = 'f138cd522371fc952d161f8402ab66874d047b64'
 AGE_URL = 'https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-windows-amd64.zip'
 AGE_SHA = '127128b0b996b289f83515cf623665c720260cbfbb3546fbf5954e5f50b7b45f'
 SCRIPTS = {
@@ -44,7 +44,13 @@ def selected(name):
         return path.suffix in ('.css', '.js')
     if area == 'scripts':
         return len(path.parts) == 2 and path.name in SCRIPTS
-    return name in ('manage.py', 'requirements.txt', 'launchers/native-state.ps1', 'launchers/start-local.ps1')
+    return name in (
+        'VERSION',
+        'manage.py',
+        'requirements.txt',
+        'launchers/native-state.ps1',
+        'launchers/start-local.ps1',
+    )
 
 
 def source(repo):

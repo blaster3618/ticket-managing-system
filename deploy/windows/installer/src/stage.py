@@ -6,12 +6,12 @@ import hashlib, json, os, re, stat, sys, zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from vendor_review import host_view
+from vendor_review import credential_view, host_view
 
 WORK = ROOT / 'work'
 DEST = WORK / 'payload'
-BASE_SHA = 'c501019970a9ffc096c11536e305d4204127894846aecfa0d4c2938d7fcd1934'
-SOURCE = '735e2c7e9fa0f7a9a136514390077c8d46edcf96'
+BASE_SHA = 'bd05cb346736688f2e34815fd66b7c2b51156b745e9eb9e9b9f67b3b9d607190'
+SOURCE = 'f138cd522371fc952d161f8402ab66874d047b64'
 KEY_SHA = '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c'
 LICENSE_SHA = '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b'
 EXTRA = {
@@ -61,7 +61,7 @@ def scan(name, data):
         and not any(t in name for t in ('\\', ':', '"', '{', '}', ';', '\n', '\r')),
         'Rejected path ' + name,
     )
-    need(not SECRET.search(data), 'Credential signature in ' + name)
+    need(not SECRET.search(credential_view(name, data)), 'Credential signature in ' + name)
     low = host_view(name, data, (name.encode() + b'\n' + data).lower())
     need(
         not any(s.encode(enc) in low for s in HOST + [BRAND] for enc in ('utf-8', 'utf-16le')),
@@ -155,8 +155,8 @@ def stage(zfile):
         need(meta['source_commit'] == SOURCE and not meta['configured'], 'Invalid package')
         members = meta.pop('file_sha256')
         need(
-            len(members) == 7606
-            and len(z.infolist()) == 7607
+            len(members) == 7775
+            and len(z.infolist()) == 7776
             and set(z.namelist()) == set(members) | {'Manifest.json'},
             'Wrong ZIP contents',
         )
@@ -164,7 +164,7 @@ def stage(zfile):
             data = z.read(name)
             need(sha(data) == expected_hash, 'Archive member mismatch')
             add(name, application(name, data))
-    print('Checked all 7,606 Phase 3A inputs.', flush=True)
+    print(f'Checked all {len(members):,} Phase 3A inputs.', flush=True)
     for name, src in EXTRA.items():
         p = ROOT / src
         need(p.resolve() == p and p.is_file() and p.stat().st_nlink == 1, 'Irregular supplemental input')
@@ -175,8 +175,8 @@ def stage(zfile):
             need(sha(data) == LICENSE_SHA, 'Unexpected license file')
         add(name, data)
     meta.update(
-        stage='3F - Windows setup and recovery',
-        version='0.3.3-preview',
+        stage='5 - Software updates',
+        version='0.5.0-preview',
         input_archive_sha256=BASE_SHA,
         file_sha256=dict(sorted(expected.items())),
     )

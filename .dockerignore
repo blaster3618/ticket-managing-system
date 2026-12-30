@@ -1,5 +1,6 @@
 **
 !requirements.txt
+!VERSION
 !manage.py
 !accounts/**
 !config/**
