@@ -375,8 +375,20 @@ def main(expected_hash):
         'Unexpected trial path',
     )
     install = folder / 'Program Files/Ticket Support System'
-    install.mkdir(parents=True)
     try:
+        if os.environ.get('GITHUB_ACTIONS') == 'true':
+            # Hosted Windows runs elevated, but PostgreSQL discards the Administrators group.
+            # Give only this runner's user SID modify access inside the new disposable trial.
+            system = Path(os.environ['SystemRoot']) / 'System32'
+            identity = subprocess.check_output([system / 'whoami.exe', '/user', '/fo', 'csv', '/nh'])
+            sid = re.search(rb',"(S-1-5-21-(?:\d+-){3}\d+)"\s*$', identity)
+            require(sid is not None, 'Expected a Windows runner account SID')
+            subprocess.run(
+                [system / 'icacls.exe', folder, '/grant', f'*{sid[1].decode("ascii")}:(OI)(CI)M'],
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
+        install.mkdir(parents=True)
         meta = unpack(CANDIDATE, install)
         count = test(folder, install)
         require(
