@@ -53,6 +53,15 @@
       <a class="settings-option" href="{% url 'customer_group_settings' %}"><div><h3>Customer groups</h3><p>Assign customers to a group or change their current assignment.</p></div><span aria-hidden="true">›</span></a>
       <a class="settings-option" href="{% url 'admin:index' %}"><div><h3>Accounts, roles and groups</h3><p>Manage users, group assignments and companies.</p></div><span aria-hidden="true">›</span></a>
       <a class="settings-option" href="{% url 'database_settings' %}"><div><h3>Database and backups</h3><p>Check the database, download encrypted backups and restore cases.</p></div><span aria-hidden="true">›</span></a>
+      {% if user.is_active %}
+      <a class="settings-option" href="{% url 'software_updates' %}">
+        <div>
+          <h3>Software updates</h3>
+          <p>{% if software_update_available %}<strong>Version {{ software_update_available }} is available.</strong> Review the release notes and upgrade steps.{% else %}Check for new versions and review release notes.{% endif %}</p>
+        </div>
+        <span aria-hidden="true">›</span>
+      </a>
+      {% endif %}
     </div>
   </section>
   {% endif %}

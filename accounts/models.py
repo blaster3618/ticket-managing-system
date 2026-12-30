@@ -172,6 +172,8 @@ class ActivityLog(models.Model):
         'database_backup': 'Database backup',
         'database_download': 'Encrypted backup downloaded',
         'database_restore': 'Database restore',
+        'software_update_check': 'Software update check',
+        'software_update_download': 'Installer download',
         'activity_exported': 'Activity log exported',
         'file_uploaded': 'File uploaded',
         'file_upload_failed': 'File upload failed',

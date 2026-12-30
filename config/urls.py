@@ -14,8 +14,10 @@ from accounts.session_policy import session_policy_settings
 from accounts.database import database_settings
 from accounts.activity_views import activity_log, activity_export
 from accounts.group_assignments import customer_group_settings
+from accounts.software_updates import software_updates
 
 urlpatterns = [
+    path('settings/software-updates/', software_updates, name='software_updates'),
     path('settings/database/', database_settings, name='database_settings'),
     path('settings/customer-groups/', customer_group_settings, name='customer_group_settings'),
     path('settings/activity/', activity_log, name='activity_log'),

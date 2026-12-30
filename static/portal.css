@@ -387,3 +387,16 @@ html{font-size:16px}html[data-text-size="14"]{font-size:14px}html[data-text-size
 @media(max-width:900px){.settings-groups{grid-template-columns:minmax(0,1fr);gap:24px}.settings-group .settings-option{padding:18px 16px}}
 
 .mail-configuration-group{border:0;border-top:1px solid var(--line);margin:24px 0 0;padding:20px 0 0}.mail-configuration-group legend{font-weight:600;padding:0 12px 0 0}.mail-configuration-group .field{margin-bottom:0}.mail-configuration-group .grid{margin-bottom:20px}
+
+.settings-link .update-badge{margin-left:4px;padding:2px 7px;font-size:.6875rem;font-weight:600;vertical-align:middle}
+.software-updates{max-width:960px;overflow-wrap:anywhere}
+.software-updates .page-header{flex-wrap:wrap}
+.software-updates .page-header p{margin:6px 0 0}
+.software-updates .card>:last-child{margin-bottom:0}
+.update-versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:16px;margin:20px 0}
+.update-versions dt{color:var(--body);font-size:.8125rem}
+.update-versions dd{margin:4px 0 0;font-size:1rem;font-weight:600}
+.software-updates details{margin-top:20px;padding:18px 0 0}
+.software-updates details:not([open]) summary{margin:0}
+.software-updates .update-notes{white-space:pre-wrap;line-height:1.6}
+.software-updates code{user-select:all}
