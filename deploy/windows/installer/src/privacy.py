@@ -497,7 +497,7 @@ def audit(published=False, *, ci=None):
             if ci
             else 'Compiled EXE matches the pinned candidate digest.',
             'Pinned Phase 3A ZIP and original file hashes, two reviewed code edits, '
-            'nine setup scripts, key generator, license and regenerated manifest.',
+            'reviewed setup scripts, key generator, license and regenerated manifest.',
             'Compiler inputs, destinations, script includes and staging membership match exactly. '
             'Shortcut preflight and process shutdown use pinned scripts.',
             'ASCII-compatible credential and private-key signatures, database dumps, '

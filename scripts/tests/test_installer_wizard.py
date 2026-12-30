@@ -110,6 +110,13 @@ if ((Get-PortalActivity $records $root $found) -ne 0) { throw 'Blocked verified 
 if ((Get-PortalActivity @($review) $root @()) -ne 0) { throw 'Other portal interfered' }
 if ((Get-PortalActivity $records $root @()) -ne 62) { throw 'Unaccounted process ignored' }
 if (@(Get-PortalLaunchers $records "$root - Imported").Count) { throw 'Other installation matched' }
+$parent.CommandLine = $launch.Replace(' -Port 8080 ', '')
+$child.CommandLine = $runtime + ' --lan 192.168.1.50'
+if (@(Get-PortalLaunchers $records $root).Count -ne 1) { throw 'Boot launcher with a LAN address missed' }
+$child.CommandLine += ' --other'
+if (@(Get-PortalLaunchers $records $root).Count) { throw 'Extra LAN arguments accepted' }
+$child.CommandLine = $runtime
+$parent.CommandLine = $launch
 $parent.CreationDate = 3
 try { Get-PortalLaunchers $records $root } catch { $rejected = $true }
 if (!$rejected) { throw 'Reused PID accepted' }
