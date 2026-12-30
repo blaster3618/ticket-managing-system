@@ -11,7 +11,7 @@ UI = C.WinDLL('user32', use_last_error=True)
 K = C.WinDLL('kernel32', use_last_error=True)
 BIN = 'Navigation-TEST-NO-INSTALL.exe'
 product = 'Ticket Support System'
-version = '0.3.3-preview'
+version = (ROOT.parents[2] / 'VERSION').read_text(encoding='ascii').strip()
 
 
 def need(ok, message):

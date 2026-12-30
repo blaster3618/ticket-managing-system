@@ -1,6 +1,7 @@
 import hashlib
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -11,6 +12,20 @@ from scripts.weekly_backup import configuration
 
 
 class PortableTests(unittest.TestCase):
+    @unittest.skipIf(os.name == 'nt', 'The Windows launcher has a separate PowerShell test.')
+    def test_docker_is_local_until_lan_access_is_requested(self):
+        launcher = Path(__file__).resolve().parents[2] / 'launchers/start-portable.sh'
+        with tempfile.TemporaryDirectory() as folder:
+            docker = Path(folder) / 'docker'
+            docker.write_text('#!/bin/sh\necho "$PORTAL_BIND_ADDRESS $PORTAL_HOSTS"\n')
+            docker.chmod(0o700)
+            env = dict(os.environ, PATH=folder + os.pathsep + os.environ['PATH'])
+            for flags, binding in (([], '127.0.0.1 localhost,127.0.0.1'), (['--lan'], '0.0.0.0 localhost,127.0.0.1,')):
+                output = subprocess.check_output(['sh', launcher, *flags], env=env, text=True)
+                self.assertEqual(sum(line.startswith(binding) for line in output.splitlines()), 3)
+                if not flags:
+                    self.assertNotIn('Same-network devices', output)
+
     def test_setup_preserves_credentials_and_key_when_hosts_change(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

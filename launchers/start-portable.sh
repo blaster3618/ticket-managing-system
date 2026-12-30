@@ -2,19 +2,28 @@
 set -eu
 cd "$(dirname "$0")/.."
 addresses=''
-case "$(uname -s)" in
-  Darwin)
-    interface=$(route -n get default 2>/dev/null | awk '/interface:/{print $2; exit}')
-    if [ -n "$interface" ]; then addresses=$(ipconfig getifaddr "$interface" 2>/dev/null || true); fi
+PORTAL_BIND_ADDRESS=127.0.0.1
+PORTAL_HOSTS=localhost,127.0.0.1
+case "$#:${1:-}" in
+  0:) ;;
+  1:--lan)
+    PORTAL_BIND_ADDRESS=0.0.0.0
+    PORTAL_HOSTS="$PORTAL_HOSTS,$(hostname)"
+    case "$(uname -s)" in
+      Darwin)
+        interface=$(route -n get default 2>/dev/null | awk '/interface:/{print $2; exit}')
+        if [ -n "$interface" ]; then addresses=$(ipconfig getifaddr "$interface" 2>/dev/null || true); fi
+        ;;
+      Linux)
+        interface=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1);exit}}')
+        if [ -n "$interface" ]; then addresses=$(ip -o -4 addr show dev "$interface" scope global | awk '{split($4,a,"/");print a[1]}'); fi
+        ;;
+    esac
+    for address in $addresses; do PORTAL_HOSTS="$PORTAL_HOSTS,$address"; done
     ;;
-  Linux)
-    interface=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1);exit}}')
-    if [ -n "$interface" ]; then addresses=$(ip -o -4 addr show dev "$interface" scope global | awk '{split($4,a,"/");print a[1]}'); fi
-    ;;
+  *) echo 'Usage: start-portable.sh [--lan]' >&2; exit 1 ;;
 esac
-PORTAL_HOSTS="localhost,127.0.0.1,$(hostname)"
-for address in $addresses; do PORTAL_HOSTS="$PORTAL_HOSTS,$address"; done
-export PORTAL_HOSTS
+export PORTAL_HOSTS PORTAL_BIND_ADDRESS
 port=${PORTAL_PORT:-8080}
 docker info --format '{{.ServerVersion}}'
 docker compose run --build --rm setup

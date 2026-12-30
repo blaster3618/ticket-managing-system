@@ -1,4 +1,4 @@
-param([switch]$StartDesktop)
+param([switch]$StartDesktop, [switch]$Lan)
 $ErrorActionPreference = 'Stop'
 $portalRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $portalRoot
@@ -14,10 +14,16 @@ if ($state) {
     }
     $env:PORTAL_PORTABLE_DIR = $dockerFolder.Replace('\', '/')
 }
-. (Join-Path $portalRoot 'scripts/lan-addresses.ps1')
-$addresses = @(Get-PortalLanAddresses)
 $port = if ($env:PORTAL_PORT) { $env:PORTAL_PORT } else { '8080' }
-$env:PORTAL_HOSTS = (@('localhost','127.0.0.1',[System.Net.Dns]::GetHostName()) + $addresses | Select-Object -Unique) -join ','
+$addresses = @()
+$env:PORTAL_BIND_ADDRESS = '127.0.0.1'
+$env:PORTAL_HOSTS = 'localhost,127.0.0.1'
+if ($Lan) {
+    . (Join-Path $portalRoot 'scripts/lan-addresses.ps1')
+    $addresses = @(Get-PortalLanAddresses)
+    $env:PORTAL_HOSTS = (@('localhost','127.0.0.1',[System.Net.Dns]::GetHostName()) + $addresses | Select-Object -Unique) -join ','
+    $env:PORTAL_BIND_ADDRESS = '0.0.0.0'
+}
 $dockerCommand = Get-Command docker -ErrorAction SilentlyContinue
 if (-not $dockerCommand) {
     Write-Output 'Docker CLI is unavailable. Install Docker Desktop with Linux containers, then reopen the portal. For native installation, see docs/native-install.md.'

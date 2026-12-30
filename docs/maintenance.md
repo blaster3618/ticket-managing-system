@@ -46,10 +46,12 @@ See [start and stop commands](../README.md#start-or-stop-an-existing-installatio
 | --- | --- | --- |
 | Native Windows | `launchers\start-local.bat` enables the LAN. Run `.\launchers\start-local.ps1` for host-only access. | `powershell -File .\launchers\start-local.ps1 -Lan -Port 18080` |
 | Native macOS or Linux | Replace the example with the host address in `PORTAL_LAN_HOST=192.168.1.20 sh ./launchers/start-local.sh`. | The launcher uses port 8080. |
-| Docker on Windows | Run `launchers\start-portable.bat` with the Linux engine running. | Set `$env:PORTAL_PORT = '18080'` in PowerShell before running `.\launchers\start-portable.ps1`. |
-| Docker on macOS or Linux | Run `sh ./launchers/start-portable.sh`. | Use `PORTAL_PORT=18080 sh ./launchers/start-portable.sh`. |
+| Docker on Windows | Run `.\launchers\start-portable.bat -Lan` with the Linux engine running. | Set `$env:PORTAL_PORT = '18080'` in PowerShell before running the launcher. |
+| Docker on macOS or Linux | Run `sh ./launchers/start-portable.sh --lan`. | Use `PORTAL_PORT=18080 sh ./launchers/start-portable.sh --lan`. |
 
-Use the printed LAN address and port on other devices. Restart after a network change and repeat any port override. Allow the web port only on the trusted network. Keep PostgreSQL private. The built-in HTTP pilot requires a separate HTTPS setup for public use.
+Docker now publishes the web port to this computer only by default. To switch modes, run `docker compose down` in the same project folder, keep the volumes and restart with or without the LAN option. Existing Docker LAN users must include the option after updating. Reopening an already running portal leaves its network settings unchanged.
+
+LAN mode listens on all IPv4 interfaces. Restrict the web port to the trusted network with the host firewall. Use the printed address on other devices. Repeat any port override after a restart. Keep PostgreSQL private. For internet access, set up [production HTTPS](production.md) separately and review the address used by email links. The Windows installer preview stays local.
 
 The supervisor prevents duplicate launches for the same database and mode. It restarts failed workers after delays of 5–60 seconds and stops its child processes on exit. Email, deadline processing and scheduled backups stop when the runtime stops. The launchers do not register an operating-system service.
 
