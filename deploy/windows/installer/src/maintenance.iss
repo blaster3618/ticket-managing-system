@@ -1,3 +1,26 @@
+procedure UpdateUninstallSource;
+var Key, SetupFile, Reference: String;
+begin
+  { Keep the verified source outside the immutable application and company data.
+    A missing download never requires us to trust an arbitrary replacement. }
+  Key := 'Software\Ticket Support System\Maintenance\';
+  if ImportedTarget then Key := Key + 'Imported' else Key := Key + 'Standard';
+  if Operation = 'uninstall' then begin
+    if RegValueExists(HKLM64, Key, 'SetupSource') then
+      if not RegDeleteValue(HKLM64, Key, 'SetupSource') then Log('Could not clear the saved Setup source.');
+    RegDeleteKeyIfEmpty(HKLM64, Key);
+    Exit;
+  end;
+  try
+    SetupFile := ExpandConstant('{srcexe}');
+    Reference := LowerCase(GetSHA256OfFile(SetupFile)) + '|' + SetupFile;
+    if not RegWriteStringValue(HKLM64, Key, 'SetupSource', Reference) then
+      Log('Could not save the Setup source. Use the downloadable uninstaller.');
+  except
+    Log('Setup source unavailable. Use the downloadable uninstaller.');
+  end;
+end;
+
 function FileOperation(Base, Phase: String): Integer;
 var Args: String;
     Code: Integer;
@@ -17,6 +40,8 @@ begin
     P := Base + '\Runtime\Python\python.exe';
     Args := '-I -B "' + Base + '\Launchers\maintenance_check.py" --action ' + Operation +
             ' --state "' + DataLocation + '"';
+    if (not Apply) and (Operation = 'reconnect') and (not WizardSilent) then
+      Args := Args + ' --confirm-data';
     if Apply then begin
       Args := Args + ' --startup';
       if Trial and (ExpandConstant('{param:TESTSTARTUPFAIL|0}') = '1') then
@@ -46,13 +71,14 @@ begin
     34: Result := 'The configuration or recovery keys could not be validated.';
     35,37: Result := 'The encrypted recovery backup could not be verified or saved. Check the data folder and keys.';
     36: Result := 'The database schema or login page is incompatible with this release. No database migrations were attempted.';
-    42: Result := 'This version does not match the selected operation. Upgrade supports reviewed previews 0.3.0 through 0.3.3 and 0.5.0. Repair needs the matching 0.6.0 installer.';
+    42: Result := 'This version does not match the selected operation. Upgrade supports reviewed previews 0.3.0 through 0.3.3, 0.5.0 and 0.6.0. Repair needs the matching 0.7.0 installer.';
     43: Result := 'This installation points to another data folder. No data will be moved.';
     44: Result := 'Application files differ from the approved release. Check the installer or use a matching repair package.';
     45: Result := 'An unfinished operation needs recovery. Preserve all files before trying again.';
     49: Result := 'Switching versions failed. The original application folder is back in place.';
     54,55: Result := 'The new portal could not start. The previous installation was restored. Check the web and database ports before retrying.';
     56: Result := 'Setup could not reconnect this portal. Its retained data has not been replaced. Check the data, permissions and ports before retrying.';
+    57: Result := 'Reinstallation cancelled. No data or application files were changed.';
     50: Result := 'Windows could not restore the previous folder automatically. Keep the portal stopped and preserve the previous and replacement folders for recovery.';
     51: Result := 'The application has been switched, but some retired application files need manual inspection.';
     52,53: Result := 'The staging area could not be verified or cleared. Keep the folders for inspection.';
@@ -110,7 +136,7 @@ begin
   WizardForm.StatusLabel.Caption := 'Applying the verified application changes...';
   Result := 47;
   if (Operation = 'upgrade') and not Absent(Old) then begin
-    { Keep a verified prior rollback slot intact if this is the second upgrade. }
+    { Keep the older slot intact until startup and shortcut checks pass. }
     Earlier := Old + ' - Saved ' + GetDateTimeString('yyyymmdd-hhnnss', '-', '-');
     if not Absent(Earlier) or not MoveSlot(Old,Earlier) then Exit;
   end;
@@ -167,8 +193,7 @@ begin
     Exit;
   end;
   Result := 0;
-  if Earlier <> '' then SavedFiles := True;
-  if (Operation = 'repair') or (Operation = 'uninstall') then begin
+  if (Operation = 'upgrade') or (Operation = 'repair') or (Operation = 'uninstall') then begin
     WizardForm.StatusLabel.Caption := 'Removing verified application files and preserving unrecognized files...';
     Code := FileOperation(Base,'finish');
     if Code = 46 then begin

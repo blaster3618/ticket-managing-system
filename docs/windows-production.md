@@ -203,7 +203,7 @@ This clears the stop request. Run the health check again. If startup fails, insp
 
 ### Email and backup retention
 
-- Configure delivery in **Settings → Communications → Email**. Saved settings take precedence over environment defaults. Confirm that the saved portal URL matches the public HTTPS address before lifting the host pause. Stop, edit the external file, restart and verify a test email.
+- Configure delivery in **Settings → Workspace → Email**. Saved settings take precedence over environment defaults. Confirm that the saved portal URL matches the public HTTPS address before lifting the host pause. Stop, edit the external file, restart and verify a test email.
 - Keep the latest ten successful weekly archives in `data\backups\weekly`. Copy encrypted backups off-host. Also protect the separate configuration, database role definitions, certificates and recovery identity. Deployment backups under `data\backups\deployments` are retained separately. Review their storage and logs periodically.
 
 See the [administrator guide](administrator.md) for portal settings and [developer tests](developer.md) for offline checks.

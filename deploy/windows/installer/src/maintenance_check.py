@@ -53,8 +53,11 @@ foreach($dir in @($env:TSS_STATE,($env:TSS_STATE+'\Backups'),($env:TSS_STATE+'\B
 
 
 def retained_installation(state, destination, startup):
-    require(state.name in ('Ticket Support System', 'Ticket Support System - Imported'))
-    require(p.ROOT.name == state.name + ('' if startup else ' - Maintenance'))
+    product = p.ROOT.name if startup else p.ROOT.name.removesuffix(' - Maintenance')
+    names = ('Ticket Support System', 'Ticket Support System - Imported')
+    require(product in names and p.ROOT.name == product + ('' if startup else ' - Maintenance'))
+    # A relocated folder may have a new name, but the other installation's name stays reserved.
+    require(all(state.name.casefold() != name.casefold() or name == product for name in names))
     # Manual portals can share this directory layout. Require a prior uninstall archive.
     for archive in destination.glob('uninstall-*.age'):
         if re.fullmatch(r'uninstall-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{16}\.age', archive.name):
@@ -62,6 +65,43 @@ def retained_installation(state, destination, startup):
                 if stream.readline(64) == b'age-encryption.org/v1\n':
                     return
     raise ValueError('No retained installation')
+
+
+def last_backup(state):
+    """Use archive dates rather than modification times changed by copying a data folder."""
+    dates = []
+    for archive in native.files(state / 'Backups'):
+        relative = archive.relative_to(state / 'Backups').as_posix()
+        maintenance = re.fullmatch(
+            r'maintenance/(?:upgrade|repair|uninstall|reconnect)-(\d{8}T\d{6}Z)-[0-9a-f]{16}\.age', relative)
+        weekly = re.fullmatch(r'weekly/[0-9a-f]{16}/weekly-(\d{4}-\d\d-\d\d_\d{12}Z)\.age', relative)
+        if not (maintenance or weekly):
+            continue
+        with archive.open('rb') as stream:
+            if stream.readline(64) != b'age-encryption.org/v1\n':
+                continue
+        try:
+            if maintenance:
+                dates.append(datetime.strptime(maintenance[1], '%Y%m%dT%H%M%SZ'))
+            elif archive.with_suffix('.json').is_file():
+                dates.append(datetime.strptime(weekly[1], '%Y-%m-%d_%H%M%S%fZ'))
+        except ValueError:
+            continue
+    require(dates)  # A retained installation must have a dated uninstall backup.
+    return max(dates).strftime('%Y-%m-%d %H:%M UTC')
+
+
+def confirm_reconnection(state, tables):
+    # save_snapshot already checked these counts against the offline database copy.
+    # Entity is a company in the UI. Company is a group.
+    message = (f"Database location\n{state / 'Database'}\n\n"
+               f"Companies    {tables['accounts_entity']['count']:,}\n"
+               f"Tickets         {tables['tickets_ticket']['count']:,}\n"
+               f"Last backup   {last_backup(state)}\n\n"
+               "Reinstall the portal using this data?")
+    # Yes / No, default No. This runs only for an interactive, pre-switch verification.
+    if ctypes.windll.user32.MessageBoxW(None, message, 'Review existing portal data', 0x10000 | 0x124) != 6:
+        raise SystemExit(57)
 
 
 def inventory(state):
@@ -158,7 +198,7 @@ def health(clone, db, settings, tables, web=None, inject_failure=False):
             connections.close_all()
 
 
-def verify(state, scratch, archive, startup, inject_failure):
+def verify(state, scratch, archive, startup, inject_failure, confirm_data=False):
     global failure
     clone = scratch / 'snapshot'
     before = snapshot_copy(state, clone)
@@ -180,7 +220,7 @@ def verify(state, scratch, archive, startup, inject_failure):
     if startup:
         failure = 54
         marker = native.canonical(p.APP / '.local/state-dir.txt')
-        require(native.read(marker).splitlines() == [str(state)] and state.name == p.ROOT.name)
+        require(native.read(marker).splitlines() == [str(state)])
         # Exercise the configured web port, but never let the real launcher use the source database.
         p.choose_port(int(settings['PGPORT']))
         os.environ.update(PGHOST=p.HOST, PGHOSTADDR=p.HOST, PGUSER=settings['PGUSER'],
@@ -196,6 +236,8 @@ def verify(state, scratch, archive, startup, inject_failure):
         failure = 36
     os.environ['PGPORT'] = port_for_clone(settings['PGPORT'], web)
     health(clone, db, settings, tables, web if startup else None, inject_failure)
+    if confirm_data:
+        confirm_reconnection(state, tables)
     failure = 32
     require(inventory(state) == before.keys())
     for name, expected in before.items():
@@ -210,10 +252,12 @@ def main():
     parser.add_argument('--state', type=Path, required=True)
     parser.add_argument('--action', choices=('upgrade', 'repair', 'uninstall', 'reconnect'), required=True)
     parser.add_argument('--startup', action='store_true')
+    parser.add_argument('--confirm-data', action='store_true')
     parser.add_argument('--test-startup-failure', action='store_true')
     opt = parser.parse_args()
     state = opt.state
     require(not opt.startup or opt.action != 'uninstall')
+    require(not opt.confirm_data or (opt.action == 'reconnect' and not opt.startup))
     if opt.test_startup_failure:
         trial = p.ROOT.parent.parent
         require(opt.startup and re.fullmatch(r'TSS-Trial-[a-f0-9]{12}', trial.name))
@@ -240,7 +284,7 @@ def main():
                 os.environ[key] = str(scratch)
             tempfile.tempdir = str(scratch)
             archive = scratch / 'verified.age'
-            digest = verify(state, scratch, archive, opt.startup, opt.test_startup_failure)
+            digest = verify(state, scratch, archive, opt.startup, opt.test_startup_failure, opt.confirm_data)
             if opt.startup:
                 return
             failure = 37

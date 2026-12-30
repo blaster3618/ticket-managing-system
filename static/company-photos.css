@@ -1,4 +1,4 @@
-.sidebar-heading .brand .company-photo { max-height:48px; width:auto; max-width:180px; object-fit:contain; border-radius:4px; display:block; }
+.sidebar-heading .brand .company-photo { max-height:48px; width:auto; max-width:100%; object-fit:contain; border-radius:4px; display:block; }
 .company-photo-preview { display:block; width:128px; height:128px; object-fit:contain; background:#fff; border:1px solid #ddd; border-radius:6px; padding:4px; }
 .company-photo-preview[hidden] { display:none; }
 .policy-timeout-layout { display:grid; grid-template-columns:minmax(0, 1fr) minmax(220px, 280px); gap:16px; align-items:start; margin-bottom:16px; }

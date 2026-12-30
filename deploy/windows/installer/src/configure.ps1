@@ -3,6 +3,8 @@ param(
     [ValidateRange(1024,65535)][int]$Port=8080,
     [switch]$Desktop, [switch]$Startup, [switch]$Trial, [string]$SourceRoot
 )
+# Setup can inherit an incompatible module path from PowerShell 7.
+$env:PSModulePath = "$PSHOME\Modules"
 $ErrorActionPreference='Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $app = Join-Path $root 'Application'

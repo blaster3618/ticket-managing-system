@@ -1,4 +1,6 @@
 param([switch]$Background, [ValidateRange(1,2147483647)][int]$VerifyPid)
+# Setup can inherit an incompatible module path from PowerShell 7.
+$env:PSModulePath = "$PSHOME\Modules"
 $ErrorActionPreference='Stop'
 try {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()

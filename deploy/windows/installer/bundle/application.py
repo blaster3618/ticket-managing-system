@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 PAYLOAD = ROOT / 'payload'
-REVISION = 'bad9c50054ad66dad065f84b879290361e121d2f'
+REVISION = '59c6651a55d7785d3cb7b58b330198276dd55413'
 AGE_URL = 'https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-windows-amd64.zip'
 AGE_SHA = '127128b0b996b289f83515cf623665c720260cbfbb3546fbf5954e5f50b7b45f'
 SCRIPTS = {
@@ -90,22 +90,9 @@ def replace_one(text, old, new):
 
 
 def neutralize(files):
-    # Drop the fallback image and MIME attachment together. Customer-provided photos still work.
-    name = 'templates/base.html'
-    logo = re.search(r'<img class="brand-logo" src="[^"]+logo-([a-z0-9-]+)\.png[^"]*"[^>]+>', files[name])
-    require(logo, 'Review the default logo before changing the source pin')
-    old = logo.group(1)
-    files[name] = replace_one(files[name], logo.group(0), '<span>Ticket Support</span>')
-    name = 'templates/mail_integration/portal_email.html'
-    files[name] = replace_one(files[name], '| ' + old.title(), '| Ticket Support')
-    files[name], count = re.subn(r'<img src="cid:[^"]+-logo"[^>]*>', '<strong>Ticket Support</strong>', files[name])
-    require(count == 1, 'Review the HTML email logo')
-    name = 'mail_integration/transport.py'
-    text = files[name]
-    start = text.index('    mail.get_payload()[-1].add_related(')
-    end = text.index('    raw = mail.as_bytes()', start)
-    require('logo-' + old + '.png' in text[start:end], 'Unexpected mail attachment')
-    files[name] = text[:start] + text[end:]
+    marker = re.search(r"'([a-z0-9-]+)-portal-'", files['config/runtime_guard.py'])
+    require(marker, 'Review the source branding before changing the source pin')
+    old = marker.group(1)
     name = 'mail_integration/services.py'
     files[name] = replace_one(
         files[name],
@@ -131,6 +118,7 @@ def neutralize(files):
     )
     require(count == 1, 'Unexpected restore guidance')
     require(all(old.casefold() not in s.casefold() for s in files.values()), 'Unreviewed branding')
+    return old
 
 
 def adapt_launcher(files):

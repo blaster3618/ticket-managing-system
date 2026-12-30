@@ -9,7 +9,78 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.local_runtime import Child
-from scripts.runtime_logs import RuntimeLog, SupervisorLogHandler
+from scripts.runtime_logs import RuntimeLog, SupervisorLogHandler, prune_old_logs
+
+
+class LogRetentionTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve() / 'logs'
+        self.current = self.run_folder('2000-01-01_000000Z-1')
+
+    def run_folder(self, name, files=('supervisor.log',)):
+        folder = self.root / name
+        folder.mkdir(parents=True)
+        for file in files:
+            path = folder / file
+            path.write_bytes(b'old')
+            os.utime(path, (1, 1))
+        os.utime(folder, (1, 1))
+        return folder
+
+    def test_only_removes_old_inactive_recognized_runs(self):
+        stale = self.run_folder('2000-01-02_000000Z-2', ('web.log.3', 'mail.log', 'backup.log', 'preflight.log'))
+        self.run_folder('2000-01-03_000000Z-3')  # Still running
+        self.run_folder('2000-01-04_000000Z-4', ('web.log', 'operator-notes'))
+        self.run_folder('2000-02-31_000000Z-5')
+        self.run_folder('2999-01-01_000000Z-6')
+        self.run_folder('other')
+        recent = self.run_folder('2000-01-05_000000Z-7')
+        os.utime(recent / 'supervisor.log')
+        (self.root / 'postgres.log').touch()
+        expected = set(self.root.iterdir()) - {stale}
+        with patch('scripts.runtime_logs._supervisor_alive', side_effect=lambda pid: pid == 3):
+            prune_old_logs(self.current)
+        self.assertEqual(set(self.root.iterdir()), expected)
+
+    def test_preserves_linked_runs_and_files(self):
+        external = self.root.parent / 'outside'
+        external.mkdir()
+        target = external / 'mail.log'
+        target.write_bytes(b'outside')
+        folder = self.run_folder('2000-01-03_000000Z-3')
+        link = self.root / '2000-01-04_000000Z-4'
+        try:
+            link.symlink_to(external, target_is_directory=True)
+            (folder / 'web.log').symlink_to(target)
+        except OSError:
+            self.skipTest('Creating symlinks requires additional permissions on this host.')
+        for path in (external, target, folder):
+            os.utime(path, (1, 1))
+        with patch('scripts.runtime_logs._supervisor_alive', return_value=False):
+            prune_old_logs(self.current)
+        self.assertTrue(link.is_symlink())
+        self.assertTrue((folder / 'web.log').is_symlink())
+        self.assertTrue((folder / 'supervisor.log').exists())
+        self.assertEqual(target.read_bytes(), b'outside')
+
+    def test_one_locked_run_does_not_prevent_other_cleanup(self):
+        locked = self.run_folder('2000-01-02_000000Z-2')
+        stale = self.run_folder('2000-01-03_000000Z-3')
+        unlink = Path.unlink
+
+        def remove(path):
+            if path.parent == locked:
+                raise PermissionError('locked file')
+            unlink(path)
+
+        with (
+            patch('scripts.runtime_logs._supervisor_alive', return_value=False),
+            patch.object(Path, 'unlink', remove),
+            self.assertLogs('local-runtime', level='WARNING'),
+        ):
+            prune_old_logs(self.current)
+        self.assertTrue(locked.exists())
+        self.assertFalse(stale.exists())
 
 
 class RuntimeLoggingTests(unittest.TestCase):

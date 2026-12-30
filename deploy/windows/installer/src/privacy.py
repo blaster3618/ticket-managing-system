@@ -11,34 +11,36 @@ from vendor_review import SSH_PARSER, credential_view, host_view
 
 W = HERE / 'work'
 PAYLOAD = W / 'payload'
-Z = HERE / 'bundle/dist/TicketSupport-Phase3A-bad9c50-win-x64.zip'
-EXE = W / 'compiled/TicketSupportSetup-0.6.0-preview-x64.exe'
+Z = HERE / 'bundle/dist/TicketSupport-Phase3A-59c6651-win-x64.zip'
+EXE = W / 'compiled/TicketSupportSetup-0.7.0-preview-x64.exe'
 REPORT = HERE / 'work/privacy.json'
-ZIP_SHA = '1f9fb1b6884b2de98a932cbc677d4307346fd748b45d4c10ab3b3b94dfdf523b'
+ZIP_SHA = 'f37a7f9f40a9fdeac238c22e87bb383380d0b0838d09209e63ba4d4568c8a4ae'
 EXE_SHA = None  # No separately approved executable for this preview.
 ISCC_SHA = '0a8757031b33777e4c9cbffee40f11a5062b36d25cbe144c1db73b6102b80ad7'
-MANIFEST_SHA = 'f11d560ccfefe2a725f4a6e861bcef4653ad51ea18536c8b3a104631b1f3a8ad'
-COMMIT = 'bad9c50054ad66dad065f84b879290361e121d2f'
+MANIFEST_SHA = '46be3439ea11c3cfa7f735552e7925ea358c4369c8c61d23a615c9cc8ff87fe7'
+COMMIT = '59c6651a55d7785d3cb7b58b330198276dd55413'
 # Reviewed edits to the ZIP: remove the used first-admin code and isolate launcher settings.
 CHANGES = {
     'Application/accounts/first_admin.py': 'f49ebafff14d20fe5246fe800cc5a8444cf44f5852831fe471bc7b6c6c301aa2',
     'Launchers/start-local.ps1': '15739b3cca855225b07a15120dc348848a1943656cdaaedcb5ad45797ddb5015',
 }
 ADDITIONS = {
-    'Launchers/configure.ps1': 'e6fbd13c613e8546b08b5e8da560a4e308f38b0279004f89dbb767ff2560e66f',
+    'Launchers/uninstall.ps1': 'd8134fda52d0924040d7a72f4c9289be759b5ad94f13044069445a18dd6dd3ca',
+    'Launchers/configure.ps1': 'd00a24f9ef2ce54c5c74b5000bd68ff88f977e9952852203a0e15dd167c878d5',
     'Launchers/import_database.py': '4c2e57475d3ff4f71a89e1aefd9fb9dc4134ef06c502bb3246965928f4011648',
     'Launchers/import_portal.py': '253ce9c30d204ba3de8bd8e19647fb3c0fb2d7712160048faadcf0977e5b273e',
-    'Launchers/maintenance_check.py': '1523c4c538507ad08e3f9045a3eae3c003c78215396366e21e6e38f9fda4ec2a',
-    'Launchers/maintenance_files.py': 'fb72aac21019abe82f774c567c2085420e741845f962ccadedbfbd99addab1c2',
-    'Launchers/maintenance_links.ps1': '1ca779739c73aa4d9e7330988f7c0a33609b4070d95102dd85958aede9f6d4b9',
-    'Launchers/open.ps1': 'baf5825cfbf13a82404944224128f90795de4be0ac0795e58aef9c889aac9bc2',
+    'Launchers/maintenance_check.py': '3c341c6a00c6afd180f3441ad0918a8409f1e8ce50b8baf03d629c53d8f79fa1',
+    'Launchers/maintenance_files.py': '0ba850b87e0154f0791ff3f5d299166aa3c10ab55e01a37c7504d83f6dfa10c9',
+    'Launchers/maintenance_links.ps1': 'ead819d832ba8f40d9217a552e859b60d0fbe8eecfa74a3c3d92f231f58bec5f',
+    'Launchers/open.ps1': '2ceec064bed3a3b966d1ad3f721ebcd3dbb91269dfb58d57de834576a2d1070a',
     'Launchers/provision.py': '28ca6ab71beebcfb42aa9ee93e5896f8110f5ed84675e9226de408b7bf9e6e28',
     'Runtime/Tools/age/keygen-licenses.txt': '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b',
     'Runtime/Tools/age/portal-keygen.exe': '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c',
 }
 INNO = {
-    'setup.iss': '799edba06bc9cb95a8ec25eef7aaf8e9cf3a38b020210bf8a52306c8d2a61ac8',
-    'maintenance.iss': '8cb3b311302c4415093c3bfd3d7718cc3877632d72ec984e679d1773ff3e8c61',
+    'stop-portal.ps1': 'cf625b37d26f397dc2923475174c33f0edb2b380fdda227e09d61837c020a353',
+    'setup.iss': '2a674143cee9b9b46ba337313574aed54be5833b0965568b1bdd9a9b89d9010c',
+    'maintenance.iss': '35dcc6a74be32523149934a2805ffc7d41a768e25e38ac3596bfae1b340d59bf',
 }
 BLOCK_PATH = re.compile(r'''(?ix)(?:^|/)(?:\.git|\.ssh|\.aws|\.local|\.portable|\.venv|__pycache__|\.env[^/]*|
     backups?|pgdata|database|attachments|private-attachments|configuration|recovery|logs|fixtures?|tests?|docker|
@@ -231,7 +233,9 @@ def review(name, category, data):
         if (category, name) not in matches:
             continue
         if reason.startswith('Windows API'):
-            require(CHECKS[category].findall(data) == [b'GetFileAttributesW@kernel32.dll'])
+            require(
+                CHECKS[category].findall(data) == [b'GetFileAttributesW@kernel32.dll', b'GetDriveTypeW@kernel32.dll']
+            )
         elif reason.startswith('Password-change'):
             found = CHECKS[category].findall(data)
             require(len(found) == 1 and re.fullmatch(rb"\s*'must_change_password': '[a-zA-Z ]+'", found[0]))
@@ -390,10 +394,17 @@ def audit(published=False, *, ci=None):
         data = read(HERE / 'src' / name)
         require(sha(data) == pin)
         check(name, data, True)
+        if not name.endswith('.iss'):
+            continue
         includes += re.findall(r'(?im)^\s*#.*$', data.decode('utf8'))
         extra.extend(line.strip() for line in data.decode('utf8').splitlines() if re.match(r'(?i)^\s*source\s*:', line))
-    # One resource for shortcut preflight, identical to the pinned, installed script.
-    require(extra == [r'Source: "..\work\payload\Launchers\maintenance_links.ps1"; Flags: dontcopy'])
+    require(
+        extra
+        == [
+            r'Source: "..\work\payload\Launchers\maintenance_links.ps1"; Flags: dontcopy',
+            'Source: "stop-portal.ps1"; Flags: dontcopy',
+        ]
+    )
     require([entry.strip() for entry in includes] == [r'#include "..\work\files.iss"', r'#include "maintenance.iss"'])
     print('PASS exact compiler scripts', flush=True)
     stage = 'base archive'
@@ -404,7 +415,7 @@ def audit(published=False, *, ci=None):
         require(base['source_commit'] == COMMIT and base['configured'] is False)
         require(
             set(archive.namelist()) == set(original) | {'Manifest.json'}
-            and len(archive.infolist()) == 7778 == len(original) + 1
+            and len(archive.infolist()) == 7781 == len(original) + 1
         )
         require(CHANGES.keys() <= original.keys() and ADDITIONS.keys().isdisjoint(original))
         for name, pin in original.items():
@@ -416,8 +427,8 @@ def audit(published=False, *, ci=None):
         require(sha(read(original_file)) == pin)
     reconstructed = {**original, **CHANGES, **ADDITIONS}
     base.update(
-        stage='6 - Default portal logo',
-        version='0.6.0-preview',
+        stage='7 - Settings and maintenance',
+        version='0.7.0-preview',
         input_archive_sha256=ZIP_SHA,
         file_sha256=reconstructed,
     )
@@ -425,7 +436,7 @@ def audit(published=False, *, ci=None):
     require(sha(manifest) == MANIFEST_SHA and read(PAYLOAD / 'Manifest.json') == manifest)
     expected = {**reconstructed, 'Manifest.json': MANIFEST_SHA}
     require(
-        len(expected) == 7788 == len({name.casefold() for name in expected})
+        len(expected) == 7792 == len({name.casefold() for name in expected})
         and parse(read(W / 'approved.json')) == expected
     )
     entries = read(W / 'files.iss').decode('utf-8-sig').splitlines()
@@ -456,7 +467,7 @@ def audit(published=False, *, ci=None):
             check('pinned Django password validator list', gzip.decompress(data), False)
         count += len(data)
     stage = 'findings'
-    require(sections == {'Application': 197, 'Launchers': 10, 'Runtime': 7580, 'Manifest.json': 1})
+    require(sections == {'Application': 200, 'Launchers': 11, 'Runtime': 7580, 'Manifest.json': 1})
     require(reviewed == {reason: len(matches) for reason, matches in REVIEWED.items()})
     result = dict(
         result='PASS' if not hits else 'REVIEW',
@@ -474,7 +485,7 @@ def audit(published=False, *, ci=None):
         staged_files_verified=len(expected),
         staged_bytes=count,
         staged_counts=dict(sections),
-        approved_inno_sources=2,
+        approved_inno_sources=len(INNO),
         preflight_resources=len(extra),
         scanner_probes_passed=57,
         verified=[
@@ -482,9 +493,9 @@ def audit(published=False, *, ci=None):
             if ci
             else 'Compiled EXE matches the pinned candidate digest.',
             'Pinned Phase 3A ZIP and original file hashes, two reviewed code edits, '
-            'eight setup scripts, key generator, license and regenerated manifest.',
+            'nine setup scripts, key generator, license and regenerated manifest.',
             'Compiler inputs, destinations, script includes and staging membership match exactly. '
-            'Shortcut preflight reuses the pinned maintenance launcher.',
+            'Shortcut preflight and process shutdown use pinned scripts.',
             'ASCII-compatible credential and private-key signatures, database dumps, '
             'live URLs, build-machine and known company identifiers, including UTF-16/32 markers.',
             'Customer records, personal paths, contact and hardcoded mail or secret settings '

@@ -1,11 +1,15 @@
 """SMTP/Sent-folder contracts using isolated mail server doubles."""
 
 import smtplib
+from datetime import timedelta
 from email import policy
 from email.parser import BytesParser
 from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
+from django.contrib.sessions.models import Session
 from django.db import DatabaseError, connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
@@ -109,17 +113,9 @@ class SMTPTransportTests(SimpleTestCase):
                 self.assertNotIn(url, ''.join(visible.text))
                 self.assertNotIn('<script>', html)
                 self.assertIn('&lt;script&gt;', html)
-                self.assertIn('src="cid:aureus-logo"', html)
-                self.assertIn('alt="Aureus Consult"', html)
-                logos = [part for part in mail.walk() if part.get_content_type() == 'image/png']
-                self.assertEqual(len(logos), 1)
-                self.assertEqual(logos[0]['Content-ID'], '<aureus-logo>')
-                self.assertEqual(logos[0].get_content_disposition(), 'inline')
-                from django.conf import settings
-
-                self.assertEqual(
-                    logos[0].get_payload(decode=True), (settings.BASE_DIR / 'static' / 'logo-aureus.png').read_bytes()
-                )
+                self.assertIn('<strong>Ticket Support</strong>', html)
+                self.assertNotIn('cid:', html)
+                self.assertFalse(any(part.get_content_maintype() == 'image' for part in mail.walk()))
                 self.assertEqual(row.raw_mime, raw)
                 self.assertEqual(smtp.return_value.sendmail.call_args.args[2], raw)
 
@@ -147,7 +143,7 @@ class SMTPTransportTests(SimpleTestCase):
                     mail.get_body(preferencelist=('plain',)).get_content().replace('\r\n', '\n').strip(), row.body
                 )
                 html = mail.get_body(preferencelist=('html',)).get_content()
-                self.assertIn('src="cid:aureus-logo"', html)
+                self.assertIn('<strong>Ticket Support</strong>', html)
                 self.assertIn('&lt;script&gt;', html)
                 self.assertNotIn('<a ', html)
 
@@ -271,6 +267,9 @@ class MailWorkerTests(TestCase):
     def setUp(self):
         # The command runs inside TestCase's transaction, not a worker process.
         self.enterContext(patch('mail_integration.management.commands.process_mail.close_old_connections'))
+        self.enterContext(patch('mail_integration.management.commands.process_mail.start_daily_checks'))
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.enterContext(self.settings(PRIVATE_ATTACHMENT_ROOT=root))
         if connection.vendor == 'sqlite':
             connection.ensure_connection()
             for name in [
@@ -286,13 +285,52 @@ class MailWorkerTests(TestCase):
         from config.maintenance import MaintenanceBusy
 
         with (
+            patch.object(self.command, '_daily_cleanup') as cleanup,
             patch('mail_integration.management.commands.process_mail.shared_access', side_effect=MaintenanceBusy),
             patch('mail_integration.management.commands.process_mail.time.sleep', side_effect=KeyboardInterrupt),
         ):
             self.command.run_cycles(30, False)
             self.command._heartbeat(error='OSError')
+        cleanup.assert_not_called()
         self.assertFalse(MailWorkerState.objects.exists())
         self.assertIn('Backup in progress', self.command.stdout._out.getvalue())
+
+    def test_recurring_worker_cleans_expired_sessions_at_startup_and_daily(self):
+        now = timezone.now()
+        for name, days in [('expired', -1), ('active', 1)]:
+            Session.objects.create(session_key=name, session_data='test', expire_date=now + timedelta(days=days))
+        with (
+            patch('mail_integration.management.commands.process_mail.time') as clock,
+            patch.object(self.command, '_daily_cleanup', wraps=self.command._daily_cleanup) as cleanup,
+        ):
+            clock.monotonic.side_effect = [0, 0, 30, 86400, 86400]
+            clock.sleep.side_effect = [None, None, KeyboardInterrupt]
+            self.command.run_cycles(30, False)
+        self.assertEqual(cleanup.call_count, 2)
+        self.assertEqual(list(Session.objects.values_list('session_key', flat=True)), ['active'])
+        self.assertEqual(self.command.stdout._out.getvalue().count('pending uploads'), 2)
+
+    def test_cleanup_error_does_not_block_other_cleanup_or_mail(self):
+        with (
+            patch('mail_integration.management.commands.process_mail.call_command') as call,
+            patch('mail_integration.management.commands.process_mail.time.sleep', side_effect=KeyboardInterrupt),
+            patch('mail_integration.management.commands.process_mail.poll_inboxes', return_value=0) as poll,
+            self.assertLogs('mail_integration.management.commands.process_mail', level='ERROR') as logs,
+        ):
+            call.side_effect = [OSError('private path'), None]
+            self.command.run_cycles(30, False)
+        self.assertEqual([entry.args[0] for entry in call.call_args_list], ['clearsessions', 'cleanup_attachments'])
+        poll.assert_called_once()
+        self.assertNotIn('private path', '\n'.join(logs.output))
+
+    def test_one_shot_and_deadlines_only_never_run_cleanup(self):
+        with (
+            patch.object(self.command, '_daily_cleanup') as cleanup,
+            patch('mail_integration.management.commands.process_mail.time.sleep', side_effect=KeyboardInterrupt),
+        ):
+            self.command.run_cycles(0, False)
+            self.command.run_cycles(30, True)
+        cleanup.assert_not_called()
 
     def test_cycle_failure_records_only_error_type(self):
         with patch(

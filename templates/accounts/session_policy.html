@@ -7,8 +7,8 @@
   <form method="post">
     {% csrf_token %}
     {{ form.as_p }}
-    <button type="submit">Save timeout</button>
-    <button type="submit" name="action" value="reset" class="secondary" formnovalidate>Restore default for all users</button>
+    <div class="actions"><button type="submit">Save timeout</button>
+    <button type="submit" name="action" value="reset" class="secondary" formnovalidate>Restore default for all users</button></div>
   </form>
   <p class="helptext">Changes apply on the next page load or activity request. Unsaved drafts may be lost when a session expires.</p>
 </section>

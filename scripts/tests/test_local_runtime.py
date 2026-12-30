@@ -109,6 +109,24 @@ class RuntimeTests(unittest.TestCase):
                 else:
                     cleanup.assert_called_once()
 
+    def test_supervisor_retries_log_cleanup_daily_without_interrupting_workers(self):
+        with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
+            args = SimpleNamespace(parent_pid=1, runtime=Path(folder), mail_worker=True)
+            if os.name == 'nt':
+                owner = stack.enter_context(patch('scripts.windows_processes.OwnedProcesses'))
+                owner.return_value.parent_alive.side_effect = [True, True, True, False]
+            else:
+                stack.enter_context(patch('scripts.local_runtime.os.getppid', side_effect=[1, 1, 1, 2]))
+            mail, backup = Mock(), Mock(process=None)
+            stack.enter_context(patch('scripts.local_runtime.Child', side_effect=[mail, backup]))
+            clock = stack.enter_context(patch('scripts.local_runtime.time'))
+            clock.monotonic.side_effect = [10, 100, 86410]
+            cleanup = stack.enter_context(patch('scripts.local_runtime.prune_old_logs', side_effect=[OSError, None]))
+            with self.assertLogs('local-runtime', level='WARNING'):
+                supervise(args, Path(folder))
+            self.assertEqual(cleanup.call_count, 2)
+            self.assertEqual(mail.tick.call_count, 3)
+
     @unittest.skipUnless(os.name == 'nt', 'Windows supervisor')
     def test_combined_mail_runs_once_with_web_and_stops_with_launcher(self):
         for enabled in (False, True):

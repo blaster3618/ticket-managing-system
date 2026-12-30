@@ -110,6 +110,7 @@ jobs:
           name: TicketSupport-${{ steps.preview.outputs.version }}-build-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/ts4/deploy/windows/installer/work/preview/TicketSupportSetup-${{ steps.preview.outputs.version }}-x64.exe
+            ${{ runner.temp }}/ts4/deploy/windows/installer/work/preview/TicketSupportUninstall-${{ steps.preview.outputs.version }}-x64.exe
             ${{ runner.temp }}/ts4/deploy/windows/installer/work/preview/SHA256SUMS.txt
             ${{ runner.temp }}/ts4/deploy/windows/installer/work/preview/build-manifest.json
           if-no-files-found: error

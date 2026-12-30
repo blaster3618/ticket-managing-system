@@ -7,7 +7,7 @@ from pathlib import Path
 
 WORK = Path(__file__).resolve().parents[1] / 'work'
 SCRIPT = WORK / 'payload/Launchers/maintenance_links.ps1'
-SHA = '1ca779739c73aa4d9e7330988f7c0a33609b4070d95102dd85958aede9f6d4b9'
+SHA = 'ead819d832ba8f40d9217a552e859b60d0fbe8eecfa74a3c3d92f231f58bec5f'
 PRODUCT = 'Ticket Support System'
 k = C.WinDLL('kernel32', use_last_error=True)
 k.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, C.c_void_p, W.DWORD, W.DWORD, W.HANDLE]
@@ -47,10 +47,15 @@ def exercise(root):
     stage = state.parent / ('TSS-New-' + secrets.token_hex(16))
     links = [
         shell / folder / (name + '.lnk')
-        for folder, name in [('Programs', PRODUCT), ('Desktop', PRODUCT), ('Startup', 'Start ' + PRODUCT)]
+        for folder, name in [
+            ('Programs', PRODUCT),
+            ('Desktop', PRODUCT),
+            ('Startup', 'Start ' + PRODUCT),
+            ('Programs', 'Uninstall ' + PRODUCT),
+        ]
     ]
     for path in links:
-        path.parent.mkdir(parents=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
     env = {
         key: val
         for key, val in os.environ.items()
@@ -81,10 +86,12 @@ def exercise(root):
         USERPROFILE=str(temp),
         APPDATA=str(temp),
         LOCALAPPDATA=str(temp),
+        # An inherited module search path must not determine how Setup hashes shortcuts.
+        PSModulePath=str(temp / 'Modules'),
         PSModuleAnalysisCachePath=str(temp / 'ModuleAnalysisCache'),
     )
 
-    def invoke(apply=False):
+    def invoke(apply=False, action='install'):
         assert digest(SCRIPT) == SHA and SCRIPT.resolve(strict=True) == SCRIPT
         cmd = [
             ps,
@@ -95,15 +102,17 @@ def exercise(root):
             '-File',
             SCRIPT,
             '-Action',
-            'install',
+            action,
             '-Trial',
             '-InstallRoot',
             app,
-            '-Desktop',
-            '-Startup',
         ]
+        if action == 'install':
+            cmd += ['-Desktop', '-Startup']
         if apply:
-            cmd += ['-Apply', '-StagedData', stage]
+            cmd += ['-Apply']
+            if action == 'install':
+                cmd += ['-StagedData', stage]
         out = sp.run(
             cmd,
             env=env,
@@ -134,7 +143,7 @@ def exercise(root):
         assert (stage / 'synthetic.bin').read_bytes() == token
         assert link.resolve(strict=True) == link
         link.unlink()
-    print('PASS Start menu, desktop and startup late collisions', flush=True)
+    print('PASS Start menu (open and uninstall), desktop and startup late collisions', flush=True)
 
     # Observe the real rename and delete events, even when they happen between polls.
     events = []
@@ -189,21 +198,28 @@ def exercise(root):
         assert not p.exists()
     assert not state.exists() and (stage / 'synthetic.bin').read_bytes() == token
     assert list(shell.rglob('*.lnk')) == [unrelated] and unrelated.read_bytes() == sentinel
-    print('PASS all three links observed, then rolled back after publication failure', flush=True)
+    print('PASS all four links observed, then rolled back after publication failure', flush=True)
     assert invoke() == 0 and invoke(True) == 0
     assert not stage.exists() and (state / 'synthetic.bin').read_bytes() == token
     assert all(p.is_file() and p.stat().st_size > 64 for p in links)
     assert set(shell.rglob('*.lnk')) == set(links + [unrelated]) and unrelated.read_bytes() == sentinel
     print('PASS same-location retry and unrelated link preservation', flush=True)
+    assert invoke(action='uninstall') == 0
+    assert set(shell.rglob('*.lnk')) == set(links + [unrelated])
+    assert invoke(True, action='uninstall') == 0
+    assert list(shell.rglob('*.lnk')) == [unrelated] and unrelated.read_bytes() == sentinel
+    assert (state / 'synthetic.bin').read_bytes() == token
+    print('PASS uninstall removes only owned links and keeps data', flush=True)
     return {
         'script_sha256': SHA,
         'synthetic_only': True,
-        'conflicts_preserved': ['Start menu', 'Desktop', 'Startup'],
+        'conflicts_preserved': ['Start menu', 'Desktop', 'Startup', 'Uninstall'],
         'blocked_publication_exit': 22,
-        'observed_link_creations': 3,
-        'observed_link_rollbacks': 3,
+        'observed_link_creations': len(links),
+        'observed_link_rollbacks': len(links),
         'staging_unchanged_on_failure': True,
         'unrelated_link_unchanged': True,
+        'uninstall_kept_data': True,
         'same_folder_retry': True,
     }
 

@@ -1,17 +1,17 @@
 # Ticket Support System
 
-[Install](#set-up-a-new-portal) · [Start or stop](#start-or-stop-an-existing-installation) · [Back up or restore](#database-and-backups) · [Troubleshoot](docs/maintenance.md#troubleshooting) · [All guides](docs/README.md)
+[Install](#set-up-a-new-portal) · [Test a case](#check-your-first-case) · [Public HTTPS](#open-the-portal-over-https) · [Start or stop](#start-or-stop-an-existing-installation) · [Back up or restore](#database-and-backups) · [Troubleshoot](docs/maintenance.md#troubleshooting)
 
 Customers submit cases, follow replies and confirm solutions. Support teams assign work, share private notes and track each case through to closure. Administrators manage access, email, policies and recovery.
 
 **Using an existing portal?** Open the address your administrator supplied in a browser. Sign in and change your temporary password if prompted. Start with the [customer guide](docs/customer.md), [support guide](docs/support.md) or [administrator guide](docs/administrator.md).
 
 > [!IMPORTANT]
-> **Keeping existing cases?** A copy of this repository contains the software. Preserve the database, private uploads, configuration, backups and recovery keys before changing hosts or versions. Follow [handover](docs/maintenance.md#handover) or [updates](docs/maintenance.md#updates).
+> **Already running a portal?** [Identify the installation](docs/README.md#identify-an-existing-installation) before launching another copy. Pulling code from GitHub leaves the installed Windows app unchanged. Preserve the database, private uploads, configuration, backups and recovery keys before [moving](docs/maintenance.md#handover) or [updating](docs/maintenance.md#updates).
 
 ## Set up a new portal
 
-Start on one computer. You can complete setup, try a case and verify recovery before choosing how anyone else will connect. Local operation requires no domain, tunnel, email server or GitHub account. Initial downloads may need internet access.
+Start on one computer. You can test the full case workflow without a domain, email server or GitHub account. Initial downloads need internet access.
 
 | Choose a route | What you need | First administrator |
 | --- | --- | --- |
@@ -19,22 +19,31 @@ Start on one computer. You can complete setup, try a case and verify recovery be
 | [Native](#install-without-docker) | Windows, macOS or Linux with your own Python and PostgreSQL installation | Run `createsuperuser` during setup |
 | [Windows setup preview](#test-the-windows-setup-preview) | A disposable Windows x64 PC or VM and synthetic data | Copy the code from the installed launcher |
 
-For Docker or native setup, use **Code → Download ZIP** on [GitHub](https://github.com/blaster3618/ticket-managing-system) or clone the repository. Extract it into a private, writable folder on the host. Run commands in the folder containing `manage.py` and `compose.yaml`. There is no default administrator password.
+For Docker or native setup, choose **Code → Download ZIP** on [GitHub](https://github.com/blaster3618/ticket-managing-system) and extract it into a private, writable folder on the host. If you use Git, run these commands from the folder where you want to keep the project.
+
+```sh
+git clone https://github.com/blaster3618/ticket-managing-system.git
+cd ticket-managing-system
+```
+
+Run the setup commands in the folder containing `manage.py` and `compose.yaml`. There is no default administrator password.
 
 ### Install with Docker
 
+**Before the first launch**, check whether [the local address](http://127.0.0.1:8080/) already opens a portal. The Windows launcher reopens a running portal on that port, even from a different folder. Two clones on the same Docker engine can also share [the same database and volumes](docs/maintenance.md#docker-transfer). If you find an existing portal, confirm which installation you mean to use before continuing.
+
 1. Install Docker with Linux containers and Compose on [Windows](https://docs.docker.com/desktop/setup/install/windows-install/), [macOS](https://docs.docker.com/desktop/setup/install/mac-install/) or [Linux](https://docs.docker.com/engine/install/). Connect to the internet for the first build.
 2. **Windows** — Double-click **Open Ticket Support System.bat**. It can start Docker Desktop from its standard location. **macOS or Linux** — Start Docker and run `sh ./launchers/start-portable.sh`.
-3. On the host, open [the local portal](http://127.0.0.1:8080/) and select **Create first administrator**. Paste the code from `.portable/first-admin.txt` into **Setup code**. Enter a username, email and password. Confirm the password, select **Create administrator** and sign in.
-4. Store a private copy of `.portable/backup-identity.txt` separately from your backups. This key opens encrypted backups. The setup code cannot restore them.
-5. [Test a case](#check-your-first-case) and [download a backup](#back-up-and-download) that includes your first administrator.
+3. Run `docker compose ps` in the project folder. Wait for both `app` and `db` to show **healthy**. On the host, open [the local portal](http://127.0.0.1:8080/) and select **Create first administrator**.
+4. Paste the private code from `.portable/first-admin.txt` into **Setup code**. Enter a username, email and password. Confirm the password, select **Create administrator** and sign in.
+5. Store a private copy of `.portable/backup-identity.txt` separately from your backups. This key opens encrypted backups. The setup code cannot restore them.
 
 <details>
 <summary>Docker startup checks and missing setup link</summary>
 
-On Windows, try `launchers\start-portable.bat` with Docker running. Check `docker info`, `docker compose version` and `docker compose ps`. Both `app` and `db` should be healthy.
+On Windows, try `launchers\start-portable.bat` with Docker running. Check `docker info` and `docker compose version`. If another application uses port 8080, see [other ports](docs/maintenance.md#network-access).
 
-The setup link appears only before the first account exists, on [127.0.0.1](http://127.0.0.1:8080/), [localhost](http://localhost:8080/) or HTTPS. If you only see **Sign in**, check which installation you opened. Two clones on one Docker engine can share [the same volumes](docs/maintenance.md#docker-transfer). On a confirmed empty database, you can also run `docker compose exec app python manage.py createsuperuser`.
+The setup link appears only before the first account exists, on [127.0.0.1](http://127.0.0.1:8080/), [localhost](http://localhost:8080/) or HTTPS. If you only see **Sign in**, check which installation you opened. On a confirmed empty database, you can also run `docker compose exec app python manage.py createsuperuser`.
 
 </details>
 
@@ -46,23 +55,43 @@ Follow the [native installation guide](docs/native-install.md) to prepare Python
 
 Use the [clean Windows PC checklist](docs/windows-preview.md) to download and verify the unsigned installer, test setup and sign-in, and rehearse recovery with synthetic cases. The preview serves only the test computer. Keep it away from working portals and company data.
 
+For an existing installation, open Setup and verify the suggested operation. See [Windows maintenance](docs/maintenance.md#installer-managed-windows-portal) for stopping the portal, upgrading, repairing, uninstalling and reconnecting retained data. Windows sign-in startup is optional and off by default.
+
 ## Check your first case
 
-1. Open [the local portal](http://127.0.0.1:8080/) or your configured address. As administrator, open **Settings → Administration → Accounts, roles and groups**. [Set up a test group, company, support account and customer](docs/administrator.md).
-2. Use separate browser profiles. As the [customer](docs/customer.md), submit a case. As [support](docs/support.md), claim it, add a private note and propose a solution.
-3. Return to the customer view. Verify the note is hidden, confirm the solution and check the case shows **Closed**. See the [case lifecycle](docs/case-lifecycle.md) for the other outcomes.
+Use fictional data on [the local portal](http://127.0.0.1:8080/) or your configured port. Leave automatic email off. Use a separate browser profile per role or sign out between steps.
+
+> **Using Windows preview Build 31?** Its Settings page still lists accounts, the default logo and backups under **Administration**, case options under **System configuration** and email under **Communications**. The paths below follow the current source. See the [settings guide](docs/administrator.md#find-a-setting) for the new sections and role permissions.
+
+1. **[Administrator](docs/administrator.md).** Check **Settings → Cases → Categories** and **Functional modules** for active choices. Open **Settings → People & access → Accounts, roles and groups**. Under **Accounts → Groups**, add *Northstar*. Saving creates a parent company.
+2. **Administrator.** Under **Accounts → Users**, add a **Staff** account and two **Customer** accounts in *Northstar*. Expand **Account role** to choose each role. Give each a username, first name and distinct test email. Save each temporary password privately when it appears. Create a second group with one more customer for the privacy check.
+3. **[Customer](docs/customer.md#submit-a-case).** Sign in and change the temporary password. Choose **New case**, select the company, category, module and priority, then describe a problem such as *Invoice preview omits the address*. Attach a harmless test file, choose **Submit case** and save the reference and links to the case and file.
+4. **[Staff](docs/support.md#reply-or-add-a-private-note).** Change the temporary password, find the reference in **Unassigned** and choose **Claim case**. Add an **Internal note**. Under **Public reply**, describe a fix, choose **Propose a solution** and send the reply.
+5. **Original customer.** Check that the reply and attachment are visible and the internal note is hidden. Choose **Confirm resolution** and verify the status changes to **Closed**. See the [case lifecycle](docs/case-lifecycle.md) for other outcomes.
+6. **Other customers.** Sign in separately and change each temporary password. The second *Northstar* customer should see a summary in **Organisation cases**. The customer in the other group should see no summary. Try the saved links as each customer. Neither should be able to open the case details or download the attachment.
+7. **Administrator.** [Download a backup](#back-up-and-download) and [restart the portal](#start-or-stop-an-existing-installation). Confirm the original customer can still open the closed case and file.
 
 ## Choose access later
 
-Keep access on the host, allow [trusted LAN access](docs/maintenance.md#network-access) where supported or plan [public HTTPS](docs/production.md). On another device, use the host’s LAN or HTTPS address. `127.0.0.1` always points to the device you are using. Never forward a local HTTP or PostgreSQL port to the internet.
+- **One computer.** Keep the local address. `127.0.0.1` always points to the device you are using. The Windows installer preview stays on that computer.
+- **Trusted network.** Start Docker or native mode with the [LAN option for your platform](docs/maintenance.md#network-access). Restrict the port to that network and try the printed host address from a second device.
+- **Internet.** Set up a production host below. Never forward the local HTTP or PostgreSQL port to the internet. Changing the portal address in email settings only changes links in messages.
 
-### Windows Server with IIS
+### Open the portal over HTTPS
 
-The [Windows production guide](docs/windows-production.md) covers the service account, database, IIS, HTTPS, [startup before sign-in](docs/windows-production.md#5-install-automatic-startup), health checks and [existing YARP hosts](docs/windows-production.md#existing-yarp-installations).
+Publishing code on GitHub does not deploy a portal. The host operator needs a dedicated DNS name, a trusted certificate and a private database. Customers still need accounts to sign in. Review the [production checklist](docs/production.md) and [Django deployment checks](https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/) before switching traffic.
 
-### Linux with systemd and Caddy
+| Host | Follow the setup guide | Verify the running service |
+| --- | --- | --- |
+| [Windows Server with IIS](docs/windows-production.md#before-you-start) | Create a dedicated HTTPS site and a [boot task](docs/windows-production.md#5-install-automatic-startup). For an existing proxy, see [YARP](docs/windows-production.md#existing-yarp-installations). | [Run `check-production.ps1`](docs/windows-production.md#check-the-running-portal) |
+| [Linux with systemd and Caddy](docs/linux-production.md#prepare-a-new-host) | Prepare the service account and [install the service](docs/linux-production.md#install-the-service). Configure Caddy for the public hostname. | [Run `portal check`](docs/linux-production.md#configure-caddy-and-check-https) |
 
-The [Linux production guide](docs/linux-production.md) covers DNS, PostgreSQL, backup keys, [initialisation](docs/linux-production.md#initialise-and-run), systemd, HTTPS and recovery.
+1. **Prepare privately.** Follow the platform guide in order. Set `DJANGO_ALLOWED_HOSTS` to the hostname and `PORTAL_BASE_URL` to its HTTPS address in the external configuration. Keep `PORTAL_MAIL_PAUSED=1`. Only the web proxy should accept public traffic.
+2. **Choose the database path.** Initialise only an empty database. To keep existing cases, [rehearse recovery](docs/production.md#rebuild-and-release-checks) in isolation with the original secret, database, uploads and mail settings. Follow the existing database steps for [Windows](docs/windows-production.md#existing-compatible-database) or [Linux](docs/linux-production.md#existing-portal).
+3. **Verify before inviting users.** Check the certificate, login page, styles, database and worker. From a second device, open the HTTPS address and repeat the role and attachment checks. Confirm the service starts after a reboot without anyone signing in.
+4. **Switch once.** For a move, [stop the old writers and transfer a final verified backup](docs/maintenance.md#rehearse-and-switch). Recheck counts, a recent case and an attachment. In **Settings → Workspace → Email**, confirm the portal address, sender and queued recipients before resuming delivery on one host.
+
+**If a check fails**, keep mail paused and preserve both copies. Follow the [recovery steps](docs/maintenance.md#if-a-move-or-upgrade-fails). Roll back to a previous release only with a compatible database on [Windows](docs/windows-production.md#update-and-rollback) or [Linux](docs/linux-production.md#rollback-and-failed-switches).
 
 ## Start or stop an existing installation
 
@@ -83,7 +112,7 @@ Closing the browser leaves the portal running. Run local commands in the project
 
 ## Database and backups
 
-Sign in as a **superuser**. Open **Settings → Administration → Database and backups** or use the [local database page](http://127.0.0.1:8080/settings/database/) on the default port.
+Sign in as a **superuser**. Open **Settings → System → Database and backups** or use the [local database page](http://127.0.0.1:8080/settings/database/) on the default port.
 
 ### Check the database
 

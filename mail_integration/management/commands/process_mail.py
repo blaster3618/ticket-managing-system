@@ -3,6 +3,7 @@ import json
 import logging
 from contextlib import nullcontext
 from datetime import timedelta
+from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError, connection, close_old_connections
 from django.utils import timezone
@@ -18,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
-    help = 'Process case deadlines and optional email, once or with --interval SECONDS.'
+    help = 'Process deadlines and optional email. The recurring full worker also runs daily cleanup.'
 
     def add_arguments(self, parser):
         parser.add_argument('--interval', type=int, default=0)
@@ -60,8 +61,18 @@ class Command(BaseCommand):
             # with a second failing heartbeat write.
             logger.warning('Mail worker heartbeat unavailable', exc_info=False)
 
+    def _daily_cleanup(self):
+        # The cycle already holds both the single-worker and backup coordination locks.
+        for command in ('clearsessions', 'cleanup_attachments'):
+            try:
+                call_command(command, stdout=self.stdout, stderr=self.stderr)
+            except Exception as error:
+                # Never expose paths or connection details, or let a bad upload stall mail.
+                logger.error('Daily %s failed (%s). Will retry tomorrow.', command, type(error).__name__)
+
     def run_cycles(self, interval, deadlines_only):
         started_at = timezone.now()
+        next_cleanup = 0
         if not deadlines_only:
             self._heartbeat(started_at=started_at)
             if interval:
@@ -79,6 +90,9 @@ class Command(BaseCommand):
                             with shared_access(connection):
                                 from tickets import workflow
 
+                                if interval and not deadlines_only and time.monotonic() >= next_cleanup:
+                                    self._daily_cleanup()
+                                    next_cleanup = time.monotonic() + 86400
                                 workflow.queue_solution_reminders()
                                 closed = workflow.close_expired_solutions()
                                 self.stdout.write(f'{timezone.now().isoformat()} Closed {closed} expired solutions.')
