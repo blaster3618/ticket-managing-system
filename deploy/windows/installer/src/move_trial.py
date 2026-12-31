@@ -9,8 +9,8 @@ import wizard
 from link_trial import directory, k
 
 WORK = SRC.parent / 'work'
-MAINT = '303b1aadc54558c0249378095b4cbbce9edce67b49a152e1091eb30575015506'
-SETUP = '8fb64b3419522e1a40d00216830b2e9a19d8ca93b3a2d7207797453fec87c19c'
+MAINT = '1f636ed536c05bc21f8440abcf76e96df704c6e056c134741576a3f748d6e4e4'
+SETUP = '860c4a6a93b07e58da29e8249876802b4e5cdd96f8ec0aa7ce5af1e3eab52358'
 EXE = 'MoveSlot-TEST-NO-INSTALL.exe'
 
 

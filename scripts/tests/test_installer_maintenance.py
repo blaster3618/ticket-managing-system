@@ -11,6 +11,7 @@ import unittest
 HELPER = Path(__file__).resolve().parents[2] / 'deploy/windows/installer/src/maintenance_files.py'
 PRODUCT = 'Ticket Support System'
 MARKER = 'Application/.local/state-dir.txt'
+ORIGINAL_DRAFT = 'aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889'
 PREVIEW_060 = 'f11d560ccfefe2a725f4a6e861bcef4653ad51ea18536c8b3a104631b1f3a8ad'
 SIDEBAR_CSS = 'Application/static/company-photos.css'
 ORIGINAL_CSS = 'bd5ef69615ade9e133483b1bbbf29185e00a944a49688f8fb32ea338d03dff6e'
@@ -21,7 +22,10 @@ import runpy, sys
 helper = runpy.run_path(sys.argv.pop(1))
 previous = sys.argv.pop(1)
 fixture = sys.argv.pop(1)
-helper['OLD'][fixture] = helper['OLD'][previous]
+if previous == helper.get('ORIGINAL_DRAFT'):
+    helper['main'].__globals__['ORIGINAL_DRAFT'] = fixture
+elif previous in helper['OLD']:
+    helper['OLD'][fixture] = helper['OLD'][previous]
 if previous == helper['PREVIEW_060']:
     helper['inventory'].__globals__['PREVIEW_060'] = fixture
 helper['main']()
@@ -249,6 +253,47 @@ class InstallerMaintenanceTests(unittest.TestCase):
         self.verify(0)
         self.assertEqual((self.previous / 'custom.txt').read_bytes(), b'keep')
         self.assertEqual(marker.read_text(encoding='utf-8'), str(self.state))
+
+    def test_setup_and_verifier_recognize_the_same_original_draft(self):
+        setup = HELPER.with_name('setup.iss').read_text(encoding='utf-8')
+        self.assertIn(f'#define RepairManifest "{ORIGINAL_DRAFT}"', setup.splitlines())
+
+    def original_draft(self):
+        self.previous_pin = ORIGINAL_DRAFT
+        slot(self.app, '1.0.0')
+        manifest = self.app / 'Manifest.json'
+        manifest.write_bytes(manifest.read_bytes() + b'\n')
+        self.old = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        self.assertNotEqual(self.old, self.new)
+        return manifest
+
+    def test_original_draft_can_be_repaired_but_not_upgraded_or_modified(self):
+        self.original_draft()
+        self.verify(42, 'upgrade')
+        self.verify(42, 'modify')
+        self.verify(0, 'repair')
+        self.move(self.app, self.replaced)
+        self.move(self.stage, self.app)
+        self.verify(0, 'repair', 'finish')
+        self.assertEqual(list(self.app.parent.iterdir()), [self.app])
+
+    def test_original_draft_uninstalls_and_reconnects_with_current_setup(self):
+        self.original_draft()
+        self.verify(0, 'uninstall')
+        self.move(self.app, self.replaced)
+        self.verify(0, 'uninstall', 'finish')
+        self.assertEqual(list(self.app.parent.iterdir()), [self.stage])
+        self.verify(0, 'reconnect')
+
+    def test_other_same_version_manifest_and_original_draft_staging_are_rejected(self):
+        manifest = self.original_draft()
+        original = manifest.read_bytes()
+        manifest.write_bytes(original + b'\n')
+        self.verify(42, 'repair')
+        self.verify(42, 'uninstall')
+        (self.stage / 'Manifest.json').write_bytes(original)
+        self.verify(53, 'repair')
+        self.verify(42, 'repair', 'clear')
 
     def test_repair_requires_the_current_version(self):
         self.verify(42, 'repair')

@@ -4,8 +4,13 @@ function Get-InstalledLanAddress([string]$InstallRoot) {
     elseif ($InstallRoot -eq "$standard - Imported") { $slot = 'Imported' }
     else { return }
     $key = "HKLM:\Software\Ticket Support System\Maintenance\$slot"
-    $settings = Get-ItemPropertyValue -LiteralPath $key -Name Preferences -ErrorAction SilentlyContinue
-    if ($settings -notmatch '^[012]\|([0-9.]{7,15})$') { return }
+    try {
+        $settings = Get-ItemPropertyValue -LiteralPath $key -Name Preferences -ErrorAction Stop
+    } catch {
+        # A missing value can throw even with SilentlyContinue in Windows PowerShell.
+        return
+    }
+    if ($settings -isnot [string] -or $settings -notmatch '^[012]\|([0-9.]{7,15})\z') { return }
     $candidate = $Matches[1]
     # DHCP and the Windows network profile may still be starting at boot.
     $deadline = [DateTime]::UtcNow.AddSeconds(60)

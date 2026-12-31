@@ -58,6 +58,7 @@ Source: "..\work\payload\Application\scripts\lan-addresses.ps1"; Flags: dontcopy
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File ""{code:OpenLocation}\Launchers\open.ps1"""; WorkingDir: "{code:OpenLocation}"; Description: "Open Ticket Support System"; Flags: postinstall skipifsilent nowait runasoriginaluser runhidden; Check: ReadyToOpen
 
 [Code]
+#define RepairManifest "aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889"
 var
   ModePage, InstallPage, ModifyPage, TargetPage, StartupPage, AccessPage: TInputOptionWizardPage;
   AddressPage: TInputQueryWizardPage;
@@ -171,11 +172,28 @@ begin
   Result := Fresh or (Operation = 'modify');
 end;
 
+function AddressText(Address: String): Boolean;
+var I: Integer;
+begin
+  Result := False;
+  if (Length(Address) < 7) or (Length(Address) > 15) then Exit;
+  for I := 1 to Length(Address) do
+    if Pos(Copy(Address,I,1),'0123456789.') = 0 then Exit;
+  Result := True;
+end;
+
+function StoredPreferences(var Value: String): Boolean;
+begin
+  Result := RegQueryStringValue(HKLM64, PreferencesKey, 'Preferences', Value) and
+    (Pos(Copy(Value,1,1),'012') <> 0) and (Copy(Value,2,1) = '|') and
+    ((Length(Value) = 2) or AddressText(Copy(Value,3,Length(Value))));
+end;
+
 function ReadPreferences: String;
 begin
   Result := '0|';
   if Trial then Exit;
-  if not RegQueryStringValue(HKLM64, PreferencesKey, 'Preferences', Result) then begin
+  if not StoredPreferences(Result) then begin
     Result := '0|';
     if FileExists(ExpandConstant('{userstartup}\Start ') + ExtractFileName(ActivePath) + '.lnk') then Result := '1|';
   end;
@@ -454,7 +472,7 @@ end;
 procedure StopPortal(Sender: TObject); forward;
 
 procedure InitializeWizard;
-var Initial, Standard: String;
+var Initial, Standard, Digest: String;
 begin
   Initial := Operation;
   Standard := ExpandConstant('{commonpf64}\Ticket Support System');
@@ -509,7 +527,8 @@ begin
     if FileExists(Standard + '\Manifest.json') or FileExists(Standard + ' - Imported\Manifest.json') then begin
       ModePage.SelectedValueIndex := 2;
       ModifyPage.SelectedValueIndex := 1;
-      if LowerCase(GetSHA256OfFile(ActivePath + '\Manifest.json')) = '{#ApprovedManifest}' then
+      Digest := LowerCase(GetSHA256OfFile(ActivePath + '\Manifest.json'));
+      if (Digest = '{#ApprovedManifest}') or (Digest = '{#RepairManifest}') then
         ModifyPage.SelectedValueIndex := 2;
     end else if Retained(DefaultDataLocation) then InstallPage.SelectedValueIndex := 1
     else if Retained(DefaultDataLocation + ' - Imported') then begin
@@ -587,7 +606,7 @@ begin
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
-var Problem: String;
+var Problem, Digest: String;
 begin
   Result := True;
   if (CurPageID = TargetPage.ID) and (Operation = 'reconnect') and (SelectedTarget <> ActivePath) then begin
@@ -599,9 +618,13 @@ begin
      ((CurPageID = DataPage.ID) and (Operation = 'reconnect')) then begin
     WizardForm.DirEdit.Text := InstallLocation('');
     Problem := Existing;
-    if (Problem = '') and (Operation = 'modify') and
-       (Lowercase(GetSHA256OfFile(ActivePath + '\Manifest.json')) <> '{#ApprovedManifest}') then
-      Problem := 'Use Upgrade for an older portal before changing startup or network access. Otherwise run Setup for the installed version.';
+    if (Problem = '') and ((Operation = 'modify') or (Operation = 'upgrade')) then begin
+      Digest := Lowercase(GetSHA256OfFile(ActivePath + '\Manifest.json'));
+      if Digest = '{#RepairManifest}' then
+        Problem := 'Choose Repair the current installation to apply the corrected 1.0.0 files before changing startup or network access.'
+      else if (Operation = 'modify') and (Digest <> '{#ApprovedManifest}') then
+        Problem := 'Use Upgrade for an older portal before changing startup or network access. Otherwise run Setup for the installed version.';
+    end;
     if Problem <> '' then begin
       SuppressibleMsgBox(Problem, mbError, MB_OK, IDOK);
       Result := False; Exit;
@@ -668,9 +691,7 @@ begin
   if ConfigureAccess and (AccessPage.SelectedValueIndex = 1) then begin
     Result := 'Enter a private IPv4 address assigned to this PC on a Private or Domain network. Check ipconfig or select This computer only.';
     Address := LanAddress;
-    if (Length(Address) < 7) or (Length(Address) > 15) then Exit;
-    for I := 1 to Length(Address) do
-      if Pos(Copy(Address,I,1),'0123456789.') = 0 then Exit;
+    if not AddressText(Address) then Exit;
     if not FileExists(ExpandConstant('{tmp}\lan-addresses.ps1')) then ExtractTemporaryFile('lan-addresses.ps1');
     Args := '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
       ExpandConstant('{tmp}\lan-addresses.ps1') + '" -CheckAddress ' + Address;
@@ -720,8 +741,9 @@ end;
 
 function RequestedPreferences: String;
 begin
-  Result := '';
-  if ConfigureAccess then Result := IntToStr(StartupPage.SelectedValueIndex) + '|' + LanAddress;
+  if Operation = 'uninstall' then Result := ''
+  else if ConfigureAccess then Result := IntToStr(StartupPage.SelectedValueIndex) + '|' + LanAddress
+  else Result := '0|';  { Migration and reinstall start manually on this PC. }
 end;
 
 function MoveSlot(Source, Dest: String): Boolean; forward;
@@ -938,12 +960,20 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var Saved: Boolean;
+    Current: String;
 begin
   if CurStep = ssPostInstall then begin
     if Maintenance then Maintain else InstallData;
     if Completed and not Trial then begin
       UpdateUninstallSource;
-      if (Fresh or Importing) and not SavePreferences(RequestedPreferences) then begin
+      Saved := True;
+      if Fresh or Importing then Saved := SavePreferences(RequestedPreferences)
+      else if (Operation = 'upgrade') or (Operation = 'repair') then begin
+        { Backfill older installations without reconfiguring a working boot task or LAN. }
+        if not StoredPreferences(Current) then Saved := SavePreferences(ReadPreferences);
+      end;
+      if not Saved then begin
         Failed := True;
         Completed := False;
         RaiseException('The portal was installed. Startup or LAN settings could not be saved. Run Setup again and choose Modify installation to retry.');

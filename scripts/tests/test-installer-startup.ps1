@@ -74,7 +74,8 @@ function Get-ItemPropertyValue {
     if ($LiteralPath -ne "HKLM:\Software\Ticket Support System\Maintenance\$script:slot" -or $Name -ne 'Preferences') {
         throw 'The launcher is reading a different setting from Setup.'
     }
-    return $script:saved
+    if ($script:saved -is [Exception]) { throw $script:saved }
+    return ,$script:saved
 }
 $script:category = 'Private'
 foreach ($script:slot in 'Standard','Imported') {
@@ -83,7 +84,13 @@ foreach ($script:slot in 'Standard','Imported') {
     $script:saved = '2|192.168.1.50'
     if ((Get-InstalledLanAddress $folder) -ne '192.168.1.50') { throw 'Missing reserved IP.' }
     if (Get-InstalledLanAddress "$folder - Maintenance") { throw 'Staged setup must stay local.' }
-    $script:saved = '1|'
-    if (Get-InstalledLanAddress $folder) { throw 'Unexpected LAN listener.' }
+    foreach ($script:saved in @(
+        [System.Management.Automation.PSArgumentException]::new('Property Preferences does not exist.'),
+        [UnauthorizedAccessException]::new('Cannot read this registry key.'),
+        $null, '', '0|', '1|', '2|', 'invalid', '3|192.168.1.50', ('1|192.168.1.50' + [char]10),
+        [string[]]@('1|192.168.1.50', '2|192.168.1.50')
+    )) {
+        if (@(Get-InstalledLanAddress $folder).Count) { throw 'Invalid or local-only settings enabled LAN.' }
+    }
 }
-Write-Host 'PASS Windows boot task definitions, task ownership and trusted LAN selection'
+Write-Host 'PASS Windows boot tasks, trusted LAN selection and local fallback for missing or invalid Preferences'

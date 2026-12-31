@@ -17,7 +17,7 @@ REPORT = HERE / 'work/privacy.json'
 ZIP_SHA = '3951248ada422c8020c100d7abc48d244bae0be94f6d5313cacdcb5c210284ff'
 EXE_SHA = None  # No separately approved executable for this preview.
 ISCC_SHA = '0a8757031b33777e4c9cbffee40f11a5062b36d25cbe144c1db73b6102b80ad7'
-MANIFEST_SHA = 'aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889'
+MANIFEST_SHA = '00a9197683634164e532179b947d343df03367adc9925ae2a109e28be4538588'
 COMMIT = '67136a9a4040c064ea027316e213abb54fa7bdfe'
 # Reviewed edits to the ZIP: remove the used first-admin code and isolate launcher settings.
 CHANGES = {
@@ -25,13 +25,13 @@ CHANGES = {
     'Launchers/start-local.ps1': '9705b5d01c7118cf1070d0ae6c02bc38f9a55f337b32c77ed632b1df00a28d83',
 }
 ADDITIONS = {
-    'Launchers/installed-access.ps1': '94c6b49979cb08980a5439a56d2a295763f70a83a196716feed8e4ddb3008ea8',
+    'Launchers/installed-access.ps1': 'd857e0932c021c17181717b536b59a7a594a3a887824dfcd8cd1866c3bc610cf',
     'Launchers/uninstall.ps1': 'd8f15e405d915ae2760584111fa8246cc73f95d25833fba3345e9f573c526e25',
     'Launchers/configure.ps1': '9e0df19746c8db1833da39059b21daaa179a389eb329afae28756740e450a6c9',
     'Launchers/import_database.py': '4c2e57475d3ff4f71a89e1aefd9fb9dc4134ef06c502bb3246965928f4011648',
     'Launchers/import_portal.py': '253ce9c30d204ba3de8bd8e19647fb3c0fb2d7712160048faadcf0977e5b273e',
     'Launchers/maintenance_check.py': '4bb0735cc0afb69a041b5e4fff7df3fceb02d73e1d618a74cc8b3302197b929f',
-    'Launchers/maintenance_files.py': '703d72ac3b855d2a3b3e9eb0af48c0e984a4a962bd0bea9f2dbe74955c01e52a',
+    'Launchers/maintenance_files.py': '52a6fbd4228a2dcdb064631a750eb55edad7238f0b2f706340793afd4de550b7',
     'Launchers/maintenance_links.ps1': '9afcedf2fcf46d1190056a0c79c08f723b910c8a8be0cd23c5f25c828c7c5ee0',
     'Launchers/open.ps1': '59d44fde2c2bfa8eefb7921550212e3d6545bbc95198c8f8d1a0b8782a99eb1c',
     'Launchers/provision.py': '28ca6ab71beebcfb42aa9ee93e5896f8110f5ed84675e9226de408b7bf9e6e28',
@@ -41,7 +41,7 @@ ADDITIONS = {
 INNO = {
     'boot-task.ps1': '90814794fa13e78a2369d456eefbf678bf4048ce09d8f44b755110e2dd778942',
     'stop-portal.ps1': '094059bab181a8757a16e6704d0fea0a5b8ef4998107b456d22035a82cf1ef82',
-    'setup.iss': 'eed356f26618681e16a59c5eb08c2d261cd2d16114481c19ba1f6c57140863b6',
+    'setup.iss': '860c4a6a93b07e58da29e8249876802b4e5cdd96f8ec0aa7ce5af1e3eab52358',
     'maintenance.iss': '1f636ed536c05bc21f8440abcf76e96df704c6e056c134741576a3f748d6e4e4',
 }
 BLOCK_PATH = re.compile(r'''(?ix)(?:^|/)(?:\.git|\.ssh|\.aws|\.local|\.portable|\.venv|__pycache__|\.env[^/]*|
@@ -409,7 +409,11 @@ def audit(published=False, *, ci=None):
             r'Source: "..\work\payload\Application\scripts\lan-addresses.ps1"; Flags: dontcopy',
         ]
     )
-    require([entry.strip() for entry in includes] == [r'#include "..\work\files.iss"', r'#include "maintenance.iss"'])
+    repair = 'aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889'
+    require(
+        [entry.strip() for entry in includes]
+        == [r'#include "..\work\files.iss"', f'#define RepairManifest "{repair}"', '#include "maintenance.iss"']
+    )
     print('PASS exact compiler scripts', flush=True)
     stage = 'base archive'
     require(sha(read(Z)) == ZIP_SHA)
@@ -444,8 +448,9 @@ def audit(published=False, *, ci=None):
         and parse(read(W / 'approved.json')) == expected
     )
     entries = read(W / 'files.iss').decode('utf-8-sig').splitlines()
-    from maintenance_files import OLD
+    from maintenance_files import OLD, ORIGINAL_DRAFT
 
+    require(ORIGINAL_DRAFT == repair and repair not in OLD and repair != MANIFEST_SHA)
     require(len(entries) == len(expected) + 2 and entries[0] == '#define ApprovedManifest "' + MANIFEST_SHA + '"')
     require(entries[1] == '#define PreviousManifests "' + '|'.join(sorted(OLD)) + '"')
     for name, line in zip(sorted(expected), entries[2:], strict=True):

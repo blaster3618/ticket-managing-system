@@ -127,6 +127,7 @@ begin
     Observe('available=' + IntToStr(WizardForm.TasksList.Items.Count));
   end else if CurPageID = wpReady then begin
     Observe('ready');
+    Observe('preferences=' + RequestedPreferences);
     Observe('active=' + ActivePath);
     Observe('directory=' + ExpandConstant('{app}'));
     Observe('launch=' + OpenLocation(''));
@@ -225,6 +226,8 @@ def compiler(folder):
     source = source.replace(
         warning, "Observe('invalid port rejected'); PostClick(WizardForm.CancelButton.Handle, 245, 0, 0);"
     )
+    # Exercise the production preference decision without writing to the Windows registry.
+    source += setup[setup.index('function RequestedPreferences:') : setup.index('function MoveSlot(')]
     source += SELFTEST.replace(obs, '')
     for bad in (
         '[Run]',
@@ -512,6 +515,8 @@ def scenario(
     if invalid:
         need('invalid port rejected' in trace and 'ready' not in trace, 'Invalid port advanced')
         return kind
+    expected = {4: '', 6: '2|192.168.1.50'}.get(mode, '1|' if signin else '0|')
+    need('preferences=' + expected in info, 'Wrong startup or LAN preference for ' + op)
     expected_default = (
         'uninstall' if shortcut else ('new', 'import', 'upgrade', 'repair', 'upgrade', 'reconnect', 'repair')[mode]
     )
