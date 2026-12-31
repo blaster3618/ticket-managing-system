@@ -6,7 +6,6 @@ import re
 import subprocess
 from unittest.mock import patch
 import sys
-from tempfile import TemporaryDirectory
 import unittest
 
 SRC = Path(__file__).resolve().parents[2] / 'deploy/windows/installer/src'
@@ -66,30 +65,20 @@ class UserBoundaryTests(unittest.TestCase):
             escaped = args.replace('"', r'\"')
             return run(prefix + f' -Image "{shell}" -Parameters " {escaped}"', cwd)
 
-        with TemporaryDirectory(prefix='Portal limited user ') as directory:
-            path = Path(directory) / 'read user.ps1'
-            path.write_text(CHILD, encoding='ascii')
-            self.assertEqual(limited(original_user_probe(), directory), 10)
-            probe = '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File'
+        # An elevated Python process can create an administrator-only temp directory.
+        # Use a checked-in fixture with spaces in its path, like the installed launchers.
+        path = Path(__file__).resolve().parent / 'fixtures/Basic User/read user.ps1'
+        directory = path.parent
+        self.assertEqual(limited(original_user_probe(), directory), 10)
+        probe = '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File'
 
-            identity = subprocess.check_output(
-                [str(shell), '-NoProfile', '-NonInteractive', '-Command', IDENTITY], text=True, timeout=30
-            ).strip()
-            with patch.dict(os.environ, TEST_EXPECTED_USER=identity):
-                self.assertEqual(limited(f'{probe} "{path}" -Example "A & B"', directory), 73)
+        identity = subprocess.check_output(
+            [str(shell), '-NoProfile', '-NonInteractive', '-Command', IDENTITY], text=True, timeout=30
+        ).strip()
+        with patch.dict(os.environ, TEST_EXPECTED_USER=identity, TEST_PROBE_PATH=str(path)):
+            check = '-NoProfile -NonInteractive -Command "if (![IO.File]::Exists($env:TEST_PROBE_PATH)) {exit 75}"'
+            self.assertEqual(limited(check, directory), 0, 'The limited process cannot see the test script.')
+            self.assertEqual(limited(f'{probe} "{path}" -Example "A & B"', directory), 73)
 
 
 IDENTITY = "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value + ':' + (Get-Process -Id $PID).SessionId"
-CHILD = r"""
-param([string]$Example)
-$ErrorActionPreference = 'Stop'
-$id = [Security.Principal.WindowsIdentity]::GetCurrent()
-$principal = [Security.Principal.WindowsPrincipal]::new($id)
-if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    exit 70
-}
-if (($id.User.Value + ':' + (Get-Process -Id $PID).SessionId) -ne $env:TEST_EXPECTED_USER) { exit 74 }
-if ($Example -cne 'A & B' -or [Environment]::CurrentDirectory -ne $PSScriptRoot) { exit 71 }
-if (!(whoami.exe /groups /fo csv /nh | Select-String -SimpleMatch 'S-1-16-8192')) { exit 72 }
-exit 73
-"""
