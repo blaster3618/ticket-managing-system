@@ -50,6 +50,7 @@ Name: "desktop"; Description: "Create a desktop shortcut"; GroupDescription: "Sh
 [Files]
 Source: "..\work\payload\Launchers\maintenance_links.ps1"; Flags: dontcopy
 Source: "..\work\payload\Launchers\boot-process.ps1"; Flags: dontcopy
+Source: "..\work\payload\Launchers\basic-user.ps1"; Flags: dontcopy
 Source: "stop-portal.ps1"; Flags: dontcopy
 Source: "boot-task.ps1"; Flags: dontcopy
 Source: "..\work\payload\Application\scripts\lan-addresses.ps1"; Flags: dontcopy
@@ -59,11 +60,12 @@ Source: "..\work\payload\Application\scripts\lan-addresses.ps1"; Flags: dontcopy
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File ""{code:OpenLocation}\Launchers\open.ps1"""; WorkingDir: "{code:OpenLocation}"; Description: "Open Ticket Support System"; Flags: postinstall skipifsilent nowait runasoriginaluser runhidden; Check: ReadyToOpen
 
 [Code]
-#define RepairManifests "aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889|00a9197683634164e532179b947d343df03367adc9925ae2a109e28be4538588"
+#define RepairManifests "aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889|00a9197683634164e532179b947d343df03367adc9925ae2a109e28be4538588|ae415b8d6a81e82e5e9e0ad6bfcba25a00b6db53742f14f4580e0e079ac63686"
 var
   ModePage, InstallPage, ModifyPage, TargetPage, StartupPage, AccessPage: TInputOptionWizardPage;
   AddressPage: TInputQueryWizardPage;
   PreferencesTarget: String;
+  OriginalUserMode: Integer;
   SavedFiles: Boolean;
   SourcePage, DataPage: TInputDirWizardPage;
   StopButton: TNewButton;
@@ -681,6 +683,48 @@ begin
   if ImportedTarget then Result := Result + 'Imported' else Result := Result + 'Standard';
 end;
 
+function ExecPortalUser(Image, Args, WorkDir: String; var Code: Integer): Boolean;
+var Shell, Probe, Helper: String;
+    Status: Integer;
+begin
+  { Probe once before any side effects. Never retry a failed operation with more rights. }
+  Result := False;
+  Code := 25;
+  Shell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  if OriginalUserMode = 0 then begin
+    Probe := '-NoProfile -NonInteractive -Command "$ErrorActionPreference=''Stop''; ' +
+      '$id=[Security.Principal.WindowsIdentity]::GetCurrent(); ' +
+      'if (!([Security.Principal.WindowsPrincipal]::new($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {exit 10}; ' +
+      'if ($id.User.Value -match ''^S-1-5-21-(?:\d+-){3}500\z'') {exit 11}; exit 20"';
+    if not ExecAsOriginalUser(Shell,Probe,ExpandConstant('{sys}'),SW_HIDE,ewWaitUntilTerminated,Status) then Exit;
+    if (Status <> 10) and (Status <> 11) and (Status <> 20) then Exit;
+    OriginalUserMode := Status;
+  end;
+  if OriginalUserMode = 20 then begin
+    Code := 20;
+    Result := True;
+    Exit;
+  end;
+  if OriginalUserMode = 11 then begin
+    if Trial then Exit;
+    Helper := ExpandConstant('{tmp}\basic-user.ps1');
+    if not FileExists(Helper) then ExtractTemporaryFile('basic-user.ps1');
+    { Keep the inner command line opaque to PowerShell -File. Quoted paths here
+      are files or directories without trailing backslashes. No shell evaluation. }
+    StringChangeEx(Args, '"', '\"', True);
+    Args := '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + Helper +
+      '" -Image "' + Image + '" -Parameters " ' + Args + '"';
+    Image := Shell;
+    if WorkDir = '' then WorkDir := ExpandConstant('{sys}');
+  end;
+  Result := ExecAsOriginalUser(Image,Args,WorkDir,SW_HIDE,ewWaitUntilTerminated,Code);
+end;
+
+function BasicUserError: String;
+begin
+  Result := 'Windows could not start a limited process for this account. Use a regular Windows session and approve Setup. Keep Windows security settings enabled.';
+end;
+
 function CheckPreferences: String;
 var P, Args, Sid, Address: String;
     Code, I: Integer;
@@ -696,7 +740,9 @@ begin
     if not FileExists(ExpandConstant('{tmp}\lan-addresses.ps1')) then ExtractTemporaryFile('lan-addresses.ps1');
     Args := '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
       ExpandConstant('{tmp}\lan-addresses.ps1') + '" -CheckAddress ' + Address;
-    if not ExecAsOriginalUser(P,Args,'',SW_HIDE,ewWaitUntilTerminated,Code) or (Code <> 0) then Exit;
+    if not ExecPortalUser(P,Args,'',Code) then begin Result := BasicUserError; Exit; end;
+    if (Code = 20) or (Code = 25) then Result := BasicUserError;
+    if Code <> 0 then Exit;
     Result := '';
   end;
   if not ((ConfigureAccess and (StartupPage.SelectedValueIndex = 2)) or
@@ -709,7 +755,8 @@ begin
   for I := 5 to Length(Sid) do
     if Pos(Copy(Sid,I,1),'0123456789-') = 0 then Exit;
   Args := '-NoProfile -NonInteractive -Command "if ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne ''' + Sid + ''') {exit 1}"';
-  if ExecAsOriginalUser(P,Args,'',SW_HIDE,ewWaitUntilTerminated,Code) and (Code = 0) then Result := '';
+  if not ExecPortalUser(P,Args,'',Code) or (Code = 20) or (Code = 25) then Result := BasicUserError
+  else if Code = 0 then Result := '';
 end;
 
 function SetBootTask(Enable: Boolean): Boolean;
@@ -799,10 +846,11 @@ begin
     'if (([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {exit 20}; ';
   PsArgs := PsArgs + '$s=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, ' +
     IntToStr(WebPort) + '); $s.Server.ExclusiveAddressUse=$true; $s.Start(); $s.Stop(); exit 0 } catch { exit 1 }"';
-  if not ExecAsOriginalUser(P,PsArgs,'',SW_HIDE,ewWaitUntilTerminated,Code) then
+  if not ExecPortalUser(P,PsArgs,'',Code) then
     Result := 'Windows could not start the setup checks.'
   else case Code of
     0: Result := '';
+    25: Result := BasicUserError;
     20: Result := 'Start Setup normally from your Windows account and allow the Windows approval prompt. Do not use Run as administrator.';
   else
     Result := 'The web port is unavailable. Go back and choose a different port.';
@@ -815,8 +863,9 @@ begin
     if WizardIsTaskSelected('desktop') then PsArgs := PsArgs + ' -Desktop';
     if Fresh and (StartupPage.SelectedValueIndex = 1) then PsArgs := PsArgs + ' -Startup';
     if Trial then PsArgs := PsArgs + ' -Trial';
-    if not ExecAsOriginalUser(P,PsArgs,'',SW_HIDE,ewWaitUntilTerminated,Code) then
+    if not ExecPortalUser(P,PsArgs,'',Code) then
       Result := 'Windows could not check the shortcut locations.'
+    else if Code = 25 then Result := BasicUserError
     else if (Code = 12) or (Code = 23) or (Code = 24) then Result := ConflictMessage(Code)
     else if Code = 15 then
       Result := 'A requested shortcut already exists. Keep the existing shortcut and deselect that option, or move the shortcut before retrying.'
@@ -843,10 +892,11 @@ begin
     if not FileExists(ExpandConstant('{tmp}\stop-portal.ps1')) then ExtractTemporaryFile('stop-portal.ps1');
     Args := '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
             ExpandConstant('{tmp}\stop-portal.ps1') + '" -InstallRoot "' + ActivePath + '"';
-    if not ExecAsOriginalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-            Args, ActivePath, SW_HIDE, ewWaitUntilTerminated, Code) then Code := 60;
+    if not ExecPortalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+            Args, ActivePath, Code) then Code := 60;
     case Code of
       0: Problem := '';
+      25: Problem := BasicUserError;
       20: Problem := 'Start Setup normally from the account that runs this portal.';
       61: Problem := 'A backup or restore is in progress. Wait for it to finish before stopping the portal.';
       62: Problem := 'The portal workers are still closing. Wait a moment and try again.';
@@ -877,8 +927,8 @@ begin
   if WizardIsTaskSelected('desktop') then Args := Args + ' -Desktop';
   if Fresh and (StartupPage.SelectedValueIndex = 1) then Args := Args + ' -Startup';
   if Trial then Args := Args + ' -Trial';
-  if not ExecAsOriginalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-       Args,ExpandConstant('{app}'),SW_HIDE,ewWaitUntilTerminated,ExitCode) then
+  if not ExecPortalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+       Args,ExpandConstant('{app}'),ExitCode) then
     ExitCode := 22;
   if ExitCode <> 0 then begin
     case ExitCode of
@@ -887,6 +937,7 @@ begin
       15: Msg := 'A shortcut with the same name already exists. It was not replaced.';
       16: Msg := 'The web port became unavailable.';
       18: Msg := 'The private folder permissions could not be verified.';
+      25: Msg := BasicUserError;
       20: Msg := 'Please start Setup normally from the Windows account that will run this portal.';
       19: Msg := 'Verification failed. Ensure the source is stopped and uses a supported native database, configuration and recovery keys. See setup.log in the private TSS-New folder under ProgramData.';
     else

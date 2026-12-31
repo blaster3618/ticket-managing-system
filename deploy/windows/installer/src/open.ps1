@@ -1,11 +1,21 @@
-param([switch]$Background, [ValidateRange(1,2147483647)][int]$VerifyPid)
+param([switch]$Background, [ValidateRange(1,2147483647)][int]$VerifyPid, [switch]$LimitedChild)
 # Setup can inherit an incompatible module path from PowerShell 7.
 $env:PSModulePath = "$PSHOME\Modules"
 $ErrorActionPreference='Stop'
 try {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     if (([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        throw 'Start the portal normally from the Start menu without Run as administrator.'
+        # Handle automatic elevation for the built-in Administrator only.
+        # Never load state, launch a server or display a private code from this process.
+        if ($LimitedChild -or $VerifyPid -or $identity.User.Value -notmatch '^S-1-5-21-(?:\d+-){3}500\z') {
+            throw 'Start the portal normally from the Start menu without Run as administrator.'
+        }
+        $launch = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "' +
+            $PSCommandPath + '" -LimitedChild'
+        if ($Background) { $launch += ' -Background' }
+        & "$PSScriptRoot\basic-user.ps1" -Image "$PSHOME\powershell.exe" -Parameters $launch
+        if ($LASTEXITCODE -eq 25) { throw 'Windows could not start the portal with limited permissions.' }
+        exit $LASTEXITCODE
     }
     . (Join-Path $PSScriptRoot 'native-state.ps1')
     $app = Join-Path (Split-Path -Parent $PSScriptRoot) 'Application'

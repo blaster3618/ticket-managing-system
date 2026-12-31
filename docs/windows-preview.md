@@ -15,7 +15,7 @@ Use this checklist to test the published Windows release or a GitHub Actions pre
 
 **GitHub Actions preview only.** Use the following steps for a specific CI build. Its `build-manifest.json` records packaging details. Stable releases use a separate signed `release-manifest.json`.
 
-1. Sign in to GitHub and open [Portal checks](https://github.com/blaster3618/ticket-managing-system/actions/workflows/checks.yml). Select the latest successful `master` run that completed **Build unsigned Windows preview**. Record the run number, attempt and commit.
+1. Sign in to GitHub and open [Portal checks](https://github.com/blaster3618/ticket-managing-system/actions/workflows/checks.yml). Select the successful run for the exact branch and commit under test that completed **Build unsigned Windows preview**. Record the run number, attempt and commit.
 2. In the job log, find **Unsigned, unapproved preview**. Keep the full SHA-256 value for comparison. From the run summary, download `TicketSupport-<version>-build-<run>-<attempt>` under **Artifacts**. GitHub retains this artifact for seven days.
 3. Extract the ZIP to a new folder. Expect `TicketSupportSetup-<version>-x64.exe`, `SHA256SUMS.txt` and `build-manifest.json`. In the manifest, compare `build_commit` with the selected run. The packaged application's pinned `source_commit` can differ. Both `signed` and `approved` should be `false`.
 4. Open PowerShell in the extracted folder and run the check below. It reads the files without starting Setup.
@@ -42,6 +42,14 @@ Setup also handles removal. Keep the verified executable for later changes. Comp
 - [ ] Verify **Start manually** and **This computer only** are selected. For the optional sign-in test, choose **Start automatically after Windows sign-in**. Check the desktop shortcut choice. Review the summary, install and leave **Open Ticket Support System** selected on the finish screen.
 
 Complete the first local test without configuring a domain, public access, an email provider, Docker or a separate database server.
+
+### Built-in Administrator test for this preview
+
+Repeat the clean installation in a separate disposable Windows session already using the built-in Administrator. A renamed account works too. Double-click Setup normally. Windows may omit the approval prompt. Leave UAC, group policy and antivirus unchanged. Setup uses Windows Basic User for private data, shortcuts and portal processes. If Windows cannot supply limited rights, stop and record the error. Other administrator accounts still require a regular launch.
+
+Check the Finish button and the Start menu shortcut in the same session. In Task Manager, enable the **Elevated** column under **Details**. Check that the new portal's Python and PostgreSQL processes show **No**. Verify that the setup code dialog appears and that Stop, Repair and Uninstall work from this account. Keep a verified copy of the exact installer used for the test.
+
+This installs a separate local portal. It does not update an existing [Windows production deployment](windows-production.md#existing-yarp-installations) or take over its HTTPS address.
 
 ## 3. Create the first administrator
 
