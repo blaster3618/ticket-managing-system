@@ -206,7 +206,7 @@ If verification fails, keep writes stopped. Restore the matching pre-upgrade bac
 
 ## Windows installer preview
 
-The [installer](../deploy/windows/installer/) targets Windows x64 and PostgreSQL 17. The `1.0.0` draft recognizes reviewed preview manifests from 0.3.0 through 0.3.3, 0.5.0, 0.6.0 and 0.7.0 through 0.7.2. The 0.6.0 sidebar hotfix is accepted only for the pinned file and exact reviewed bytes. Use the [clean PC checklist](windows-preview.md) to test real elevation, system-wide permissions, shortcuts and reboot behaviour on a disposable Windows machine. The preview has no release approval.
+The [installer](../deploy/windows/installer/) targets Windows x64 and PostgreSQL 17. Version `1.0.0` recognizes reviewed preview manifests from 0.3.0 through 0.3.3, 0.5.0, 0.6.0 and 0.7.0 through 0.7.2. The 0.6.0 sidebar hotfix is accepted only for the pinned file and exact reviewed bytes. Earlier v1.0.0 drafts support repair and uninstall. Use the [clean PC checklist](windows-preview.md) to test real elevation, system-wide permissions, shortcuts and reboot behaviour on a disposable Windows machine. CI previews require separate release approval.
 
 ### Automatic preview builds
 
@@ -249,7 +249,7 @@ Use only synthetic data and disposable keys. Keep the original installation offl
 
 [Administrator update checks](maintenance.md#check-for-a-release) use the public GitHub latest release endpoint. Only a published, stable tag in the form `vX.Y.Z` is eligible. Release notes display as plain text. The signed manifest authenticates the installer independently of those notes. The preview workflow cannot publish releases or generate approval signatures.
 
-After separate qualification and approval, the release owner would attach the Windows x64 installer, `release-manifest.json` and `release-manifest.sig`. The UTF-8 JSON object must contain exactly five fields.
+Attach the final Windows x64 installer, `SHA256SUMS.txt`, `release-manifest.json` and `release-manifest.sig` to the draft. [Verify the downloaded copies](maintenance.md#verify-the-windows-release) and obtain approval before publishing. Any change to the installer requires a new checksum, manifest and offline signature. The UTF-8 JSON object must contain exactly five fields.
 
 | Field | Required value |
 | --- | --- |

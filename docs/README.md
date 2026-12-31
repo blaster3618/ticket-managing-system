@@ -23,7 +23,8 @@ You can finish setup and [test a case](../README.md#check-your-first-case) on on
 | --- | --- |
 | Run locally with Docker and Compose | [Docker quick start](../README.md#install-with-docker) |
 | Manage Python and PostgreSQL yourself | [Native installation](native-install.md) for [Windows](native-install.md#windows) or [macOS and Linux](native-install.md#macos-and-linux) |
-| Qualify the unsigned installer with fictional data | [Clean Windows PC checklist](windows-preview.md) and [results form](windows-preview.md#7-report-the-results) |
+| Install the Windows release | [Windows Setup](../README.md#install-with-windows-setup) and [signature verification](maintenance.md#verify-the-windows-release) |
+| Test a release or CI preview with fictional data | [Clean Windows PC checklist](windows-preview.md) and [results form](windows-preview.md#7-report-the-results) |
 | Plan a public HTTPS service | [Production planning](production.md), then [Windows Server and IIS](windows-production.md) or [Linux, systemd and Caddy](linux-production.md) |
 
 ## Identify an existing installation

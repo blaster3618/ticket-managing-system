@@ -2,16 +2,18 @@
 
 [Project home](../README.md) · [All guides](README.md) · [Maintenance](maintenance.md#installer-managed-windows-portal) · [Build and qualification](developer.md#installer-qualification)
 
-Use this checklist to test the unsigned Windows preview from GitHub Actions. A successful build means the installer was packaged and checked. The clean-PC test covers the Windows administrator prompt, file locations, shortcuts, sign-in and recovery.
+Use this checklist to test the published Windows release or a GitHub Actions preview. The clean-PC test covers the Windows administrator prompt, file locations, shortcuts, sign-in and recovery.
 
 > [!WARNING]
-> Use a **disposable Windows x64 PC or VM** running Windows build 17763 or later, with no existing portal. Use fictional accounts, files and passwords. Keep company databases, backups, keys and email credentials off this machine. This preview has no release approval.
+> Use a **disposable Windows x64 PC or VM** running Windows build 17763 or later, with no existing portal. Use fictional accounts, files and passwords. Keep company databases, backups, keys and email credentials off this machine. CI previews have no release approval.
 
 [Verify the download](#1-verify-the-download) · [Install](#2-install-an-empty-portal) · [Test cases](#4-test-a-case-and-its-privacy) · [Restore](#5-prove-that-recovery-works) · [Maintenance](#6-test-repair-removal-and-reconnection) · [Report results](#7-report-the-results)
 
 ## 1. Verify the download
 
-If you already have the extracted download, keep Setup, its checksum and the manifest together. Repeat the checksum check **on the test PC after copying**.
+**Published v1.0.0.** [Verify the release signature and checksum](maintenance.md#verify-the-windows-release), record the release tag and installer digest, then continue to [install an empty portal](#2-install-an-empty-portal). Keep all four release files together. Repeat the checksum check **on the test PC after copying**.
+
+**GitHub Actions preview only.** Use the following steps for a specific CI build. Its `build-manifest.json` records packaging details. Stable releases use a separate signed `release-manifest.json`.
 
 1. Sign in to GitHub and open [Portal checks](https://github.com/blaster3618/ticket-managing-system/actions/workflows/checks.yml). Select the latest successful `master` run that completed **Build unsigned Windows preview**. Record the run number, attempt and commit.
 2. In the job log, find **Unsigned, unapproved preview**. Keep the full SHA-256 value for comparison. From the run summary, download `TicketSupport-<version>-build-<run>-<attempt>` under **Artifacts**. GitHub retains this artifact for seven days.
@@ -112,8 +114,8 @@ Copy this form into the test report. Use **Pass**, **Fail** or **Skipped** with 
 
 ```text
 Windows edition, version and build —
-Preview version, GitHub run and attempt —
-Checksum matched the file, manifest and job log —
+Release tag or preview version, GitHub run and attempt where applicable —
+Installer checksum and method of verification —
 Administrator prompt, runtime prerequisite and installation —
 Port, Start menu, desktop shortcut and first sign-in —
 Empty database and separate program/data folders —

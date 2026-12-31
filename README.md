@@ -17,7 +17,7 @@ Start on one computer. You can test the full case workflow without a domain, ema
 | --- | --- | --- |
 | [Docker](#install-with-docker) | Windows, macOS or Linux with Docker and Compose | Enter the setup code in the browser |
 | [Native](#install-without-docker) | Windows, macOS or Linux with your own Python and PostgreSQL installation | Run `createsuperuser` during setup |
-| [Windows setup preview](#test-the-windows-setup-preview) | A disposable Windows x64 PC or VM and synthetic data | Copy the code from the installed launcher |
+| [Windows Setup v1.0.0](#install-with-windows-setup) | Windows x64, local storage and permission to approve Setup | Copy the code from the installed launcher |
 
 For Docker or native setup, choose **Code → Download ZIP** on [GitHub](https://github.com/blaster3618/ticket-managing-system) and extract it into a private, writable folder on the host. If you use Git, run these commands from the folder where you want to keep the project.
 
@@ -51,9 +51,11 @@ The setup link appears only before the first account exists, on [127.0.0.1](http
 
 Follow the [native installation guide](docs/native-install.md) to prepare Python 3.12, PostgreSQL and its client tools, `age` and `age-keygen`. Create a dedicated database and login. Complete the [Windows](docs/native-install.md#windows) or [macOS and Linux](docs/native-install.md#macos-and-linux) steps to configure the environment, generate backup keys, apply migrations and create the first administrator.
 
-### Test the Windows setup preview
+### Install with Windows Setup
 
-Use the [clean Windows PC checklist](docs/windows-preview.md) to verify the unsigned installer and rehearse recovery on a disposable Windows x64 PC with fictional data. Keep the verified Setup file for future changes. Starting with `0.7.1-preview`, one executable handles all three paths.
+1. On [GitHub Releases](https://github.com/blaster3618/ticket-managing-system/releases), choose the published **v1.0.0** release. If it is missing, wait for publication. GitHub Actions artifacts are test builds.
+2. Download `TicketSupportSetup-1.0.0-x64.exe`, `SHA256SUMS.txt`, `release-manifest.json` and `release-manifest.sig`. [Verify the signed manifest and installer](docs/maintenance.md#verify-the-windows-release) before opening Setup. The EXE has no Windows publisher signature. Keep Windows security controls enabled.
+3. Use Windows x64 build 17763 or later with the [Visual C++ x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe). Run the verified Setup file and approve the prompt. Keep that file for maintenance and removal.
 
 | Choose | When to use it |
 | --- | --- |
@@ -61,7 +63,9 @@ Use the [clean Windows PC checklist](docs/windows-preview.md) to verify the unsi
 | **Migrate an existing portal (PostgreSQL 17)** | Copy a stopped, manually deployed portal. The original stays in place. The copy starts with mail and automatic startup paused. |
 | **Modify installation** | Change startup and network access, upgrade, repair, or uninstall and keep all data. Upgrade an older preview before changing its settings. |
 
-Verify the suggested action and the selected portal. For an existing portal, save work and use [Stop portal and workers](docs/maintenance.md#installer-managed-windows-portal) before continuing. New installations default to **Start manually** and **This computer only**. Open **Ticket Support System** from the Start menu and create the first administrator on the host.
+**New portal.** Choose **Install a portal → Install a new portal**. Keep **Start manually** and **This computer only** for the first check. Use port `8080` if available. Open **Ticket Support System** from the Start menu, select **Copy code and open setup**, then create the first administrator on the host. Sign in, [save a backup and the recovery key separately](#database-and-backups) and [test a case](#check-your-first-case) with fictional data.
+
+**Existing portal.** Verify the selected installation and data path. If you expect existing cases and Setup offers an empty portal, stop. [Verify a backup and stop the portal and workers](docs/maintenance.md#installer-managed-windows-portal) before maintenance. Use **Upgrade** for a supported older version and **Repair** for an earlier v1.0.0 build. A portal already on v1.0.0 will show the same version as current.
 
 #### Choose when Windows starts the portal
 
@@ -77,7 +81,7 @@ For boot startup, launch and approve Setup with the same Windows account. The [b
 
 Setup also uses Windows Basic User mode so that the portal starts without administrator rights even if the scheduled account belongs to Administrators. After sign-in, the Start menu shortcut checks the running portal and opens it. The task may show **Ready** after starting the background process. Check the login page to confirm startup.
 
-If you installed an earlier 1.0.0 draft, use the updated Setup to **Repair the current installation**. Then choose **Modify installation > Change startup and network access**, select **Start automatically when Windows boots, before sign-in** and apply the selection again. This updates the existing startup task. Use **Stop portal and workers** in Setup before maintenance.
+If an earlier v1.0.0 draft already used boot startup, repair it first. Then choose **Modify installation → Change startup and network access**, select **Start automatically when Windows boots, before sign-in** and apply it again to update the existing task.
 
 ## Check your first case
 
@@ -96,13 +100,13 @@ Use fictional data on [the local portal](http://127.0.0.1:8080/) or your configu
 ## Choose access later
 
 - **One computer.** Keep the local address. `127.0.0.1` always points to the device you are using.
-- **Windows preview on a trusted LAN.** Follow the [fixed IP steps](#use-a-fixed-ip-on-a-trusted-lan) below. Public access is optional.
+- **Windows Setup on a trusted LAN.** Follow the [fixed IP steps](#use-a-fixed-ip-on-a-trusted-lan) below. Public access is optional.
 - **Trusted network.** Start Docker or native mode with the [LAN option for your platform](docs/maintenance.md#network-access). Restrict the port to that network and try the printed host address from a second device.
 - **Internet.** Set up a production host below. Never forward the local HTTP or PostgreSQL port to the internet. Changing the portal address in email settings only changes links in messages.
 
 ### Use a fixed IP on a trusted LAN
 
-The Windows preview uses HTTP. Use an isolated test network and fictional credentials. For sensitive data, use an HTTPS deployment even on the LAN. Setup leaves the PC's IP, firewall and router unchanged.
+Windows Setup uses HTTP. Use an isolated test network and fictional credentials. For sensitive data, use an HTTPS deployment even on the LAN. Setup leaves the PC's IP, firewall and router unchanged.
 
 1. **Choose a stable address.** On the host, run `ipconfig /all`. Find the connected Ethernet or Wi-Fi adapter, its IPv4 address, physical address and default gateway. In the router or DHCP server, [reserve the address](https://learn.microsoft.com/en-us/powershell/module/dhcpserver/add-dhcpserverv4reservation) for that adapter. For example, reserve `192.168.1.50` on `192.168.1.0/24`. Use values from your network. If using a manual IP instead, have the network administrator assign an unused address outside the DHCP pool with the correct prefix, gateway and DNS. Reconnect and verify with `ipconfig`.
 2. **Enable LAN in Setup.** Choose **Modify installation → Change startup and network access**, stop the selected portal, choose startup, then select **This computer and a trusted local network (LAN)**. Enter the host's reserved IPv4 address. The adapter must use a Private or Domain profile. Setup accepts private addresses in `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`. Keep the local address for administration.
@@ -113,7 +117,7 @@ If the saved address is unavailable or the profile is untrusted, the launcher wa
 
 ### Open the portal over HTTPS
 
-**Optional for public access.** You can stop after the LAN test. To offer internet access, deploy the production configuration on a separate host. Point a DNS name such as `support.example.com` at the public proxy, install a trusted certificate with renewal, and allow HTTPS on TCP 443. Keep the application listener on loopback and PostgreSQL private. Never publish the Windows preview or forward its HTTP port.
+**Optional for public access.** You can stop after the LAN test. To offer internet access, deploy the production configuration on a separate host. Point a DNS name such as `support.example.com` at the public proxy, install a trusted certificate with renewal, and allow HTTPS on TCP 443. Keep the application listener on loopback and PostgreSQL private. Never forward the Windows Setup HTTP port to the internet.
 
 Publishing code on GitHub does not deploy a portal. The host operator needs a dedicated DNS name, a trusted certificate and a private database. Customers still need accounts to sign in. Review the [production checklist](docs/production.md) and [Django deployment checks](https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/) before switching traffic.
 
@@ -140,7 +144,7 @@ On Windows, **Open Ticket Support System.bat** reopens a running local portal. W
 | Native Windows | Double-click **Open Ticket Support System.bat** for this computer or `launchers\start-local.bat` for trusted LAN access | Ctrl+C in the launcher |
 | Native Windows with [automatic startup](docs/native-install.md#optional-windows-startup) | Sign in to the configured account and wait 30 seconds | [End the scheduled task](docs/maintenance.md#windows-sign-in-task) |
 | Native macOS or Linux | `sh ./launchers/start-local.sh` for this computer or [enable LAN access](docs/maintenance.md#network-access) | Ctrl+C in the launcher |
-| Windows preview on a test PC | Start menu, after sign-in or [before sign-in](#choose-when-windows-starts-the-portal) | [Stop for maintenance](docs/windows-preview.md#stop-for-maintenance) |
+| Windows Setup | Start menu, after sign-in or [before sign-in](#choose-when-windows-starts-the-portal) | [Stop for maintenance](docs/windows-preview.md#stop-for-maintenance) |
 | [Windows production](docs/windows-production.md#daily-operation) | At boot before sign-in, or use `start-production.ps1` with the host configuration | `stop-production.ps1` with the same configuration. The stop persists across reboots. |
 | [Linux production](docs/linux-production.md#operation-and-recovery) | At boot or `sudo systemctl start ticket-portal` | `sudo systemctl stop ticket-portal` |
 

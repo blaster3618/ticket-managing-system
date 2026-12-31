@@ -75,7 +75,7 @@ If a log cannot be written or rotated, the supervisor keeps reading worker outpu
 
 | Host | Trusted LAN access | Other port |
 | --- | --- | --- |
-| Windows Setup 0.7.2 preview | **Modify installation → Change startup and network access**. Choose a [reserved private address](../README.md#use-a-fixed-ip-on-a-trusted-lan). | Setup saves the port chosen during installation. |
+| Windows Setup v1.0.0 | **Modify installation → Change startup and network access**. Choose a [reserved private address](../README.md#use-a-fixed-ip-on-a-trusted-lan). | Setup saves the port chosen during installation. |
 | Native Windows | `launchers\start-local.bat` enables the LAN. Run `.\launchers\start-local.ps1` for host-only access. | `powershell -File .\launchers\start-local.ps1 -Lan -Port 18080` |
 | Native macOS or Linux | Replace the example with the host address in `PORTAL_LAN_HOST=192.168.1.20 sh ./launchers/start-local.sh`. | The launcher uses port 8080. |
 | Docker on Windows | Run `.\launchers\start-portable.bat -Lan` with the Linux engine running. | Set `$env:PORTAL_PORT = '18080'` in PowerShell before running the launcher. |
@@ -83,7 +83,7 @@ If a log cannot be written or rotated, the supervisor keeps reading worker outpu
 
 Docker publishes the web port to this computer only by default. To switch modes, run `docker compose down` in the same project folder, keep the volumes and restart with or without the LAN option. Existing Docker LAN users must include the option after updating. Reopening an already running portal leaves its network settings unchanged.
 
-The native and Docker LAN options listen on all IPv4 interfaces. Use the printed address on other devices and repeat any port override after a restart. The [Windows installer preview](windows-preview.md) defaults to loopback and can also listen on one selected private IPv4 address. Restrict the web port to the trusted subnet with the host firewall. Keep PostgreSQL private. For internet access, set up [production HTTPS](production.md) separately and review the address used by email links.
+The native and Docker LAN options listen on all IPv4 interfaces. Use the printed address on other devices and repeat any port override after a restart. [Windows Setup](../README.md#install-with-windows-setup) defaults to loopback and can also listen on one selected private IPv4 address. Restrict the web port to the trusted subnet with the host firewall. Keep PostgreSQL private. For internet access, set up [production HTTPS](production.md) separately and review the address used by email links.
 
 The supervisor prevents duplicate launches for the same database and mode. It restarts failed workers after delays of 5–60 seconds and stops its child processes on exit. Email, deadline processing and scheduled backups stop when the runtime stops. The launchers do not register an operating-system service.
 
@@ -123,7 +123,7 @@ Prepare this session before using the Windows backup, restore or account recover
 
 ### Load the private environment
 
-Open a new, non-administrator PowerShell window in the trusted folder containing `Launchers`. For the installer preview, choose the correct standard or imported folder under `Program Files`. For a manual installation, start in the project folder. If a legacy installation keeps its only environment under `.local/user-runtime`, use the matching runtime and environment for that installation. The commands below assume the standard paths. Load only your own installation's settings and close this window when finished.
+Open a new, non-administrator PowerShell window in the trusted folder containing `Launchers`. For Windows Setup, choose the correct standard or imported folder under `Program Files`. For a manual installation, start in the project folder. If a legacy installation keeps its only environment under `.local/user-runtime`, use the matching runtime and environment for that installation. The commands below assume the standard paths. Load only your own installation's settings and close this window when finished.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -368,9 +368,47 @@ The server operator sets the following values in the private deployment environm
 
 Only the configured public repository and its release assets are requested. The checker sends no case data, portal credentials or local version. Private repositories require a separate public distribution repository or offline delivery. A change of operator or repository requires explicit approval of the source and key. A new native import preserves an automatic-check opt-out and requires fresh source and key configuration.
 
+For this project use `blaster3618/ticket-managing-system` as the repository. Set `PORTAL_UPDATE_PUBLIC_KEY` to the single base64 line from the independently trusted public key. Restart the portal and worker, then select **Check for updates**. Only a published stable release newer than your installed version offers a download. Replacing a v1.0.0 draft with the final v1.0.0 installer requires **Repair**.
+
+### Verify the Windows release
+
+**Existing installation.** When the portal has the trusted public key, use [Download installer](#apply-an-approved-installer-upgrade) on the server over loopback or HTTPS. It verifies the signature, file size and SHA-256 before serving the installer.
+
+**First installation or offline transfer.** Obtain the four [v1.0.0 release files](../README.md#install-with-windows-setup). Get the Ed25519 public key through a separate trusted channel and save its base64 line as `release-public-key.txt` beside them. Keep the manifest byte-for-byte intact. Opening and saving it in a text editor can change its signature input.
+
+On a trusted computer with Python 3.11 or newer and the `cryptography` package installed, open PowerShell in that folder. This check reads the files without running the installer.
+
+```powershell
+@'
+import base64, hashlib, json
+from pathlib import Path
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+def decoded(filename):
+    return base64.b64decode(Path(filename).read_bytes().strip(), validate=True)
+
+raw = Path("release-manifest.json").read_bytes()
+key = Ed25519PublicKey.from_public_bytes(decoded("release-public-key.txt"))
+key.verify(decoded("release-manifest.sig"), raw)
+file = Path("TicketSupportSetup-1.0.0-x64.exe")
+with file.open("rb") as stream:
+    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+expected = dict(repository="blaster3618/ticket-managing-system", version="1.0.0",
+                file=file.name, size=file.stat().st_size, sha256=digest)
+if json.loads(raw) != expected:
+    raise SystemExit("Installer or release details do not match the signed manifest.")
+if Path("SHA256SUMS.txt").read_text("ascii").strip() != digest + "  " + file.name:
+    raise SystemExit("Checksum file does not match.")
+print("Verified v1.0.0", digest)
+'@ | py -3 -I -
+if ($LASTEXITCODE -ne 0) { throw 'Verification failed. Stop before running Setup.' }
+```
+
+Proceed only after **Verified v1.0.0** appears. After copying to another PC, compare `Get-FileHash -Algorithm SHA256 -LiteralPath .\TicketSupportSetup-1.0.0-x64.exe` there with the verified digest. If you lack a trusted key or verification environment, obtain the approved SHA-256 directly from the release owner through an independent channel. Stop on any mismatch. The manifest signature authenticates the installer digest. Windows may still show an unknown publisher because the EXE has no Authenticode signature.
+
 ### Installer-managed Windows portal
 
-The [Windows setup preview](windows-preview.md) is for a disposable test PC with synthetic data only. Use its [maintenance checklist](windows-preview.md#6-test-repair-removal-and-reconnection) to test repair, uninstall and reconnection.
+Before changing a working installation, rehearse [repair, uninstall and reconnection](windows-preview.md#6-test-repair-removal-and-reconnection) on a disposable machine with fictional data. Keep a verified backup and its recovery key in separate safe locations.
 
 Setup recommends an operation based on what it finds. Verify the selected portal and data path before proceeding. New installations start manually on this computer. **Modify installation > Change startup and network access** lets you choose [manual, sign-in or boot startup](../README.md#choose-when-windows-starts-the-portal) independently of [trusted LAN access](../README.md#use-a-fixed-ip-on-a-trusted-lan). Use the matching Setup version and the original Windows account. Settings changes verify the installed files and save an encrypted backup without replacing the application or its rollback copy. Upgrade and repair preserve startup and LAN choices. Reinstallation and migration start with manual, local access.
 
@@ -410,7 +448,7 @@ These steps require an approved release. Unsigned CI previews are ineligible for
 
 1. Review the notes and verify a current encrypted backup and a separate copy of the recovery key. Use HTTPS or open the portal on the server at `127.0.0.1`.
 2. Choose **Download installer**. The portal checks the signed release manifest again and verifies the file size and SHA-256 before returning the file. For an offline transfer, download the named file on a connected computer. On the server run `Get-FileHash -Algorithm SHA256 -LiteralPath 'path-to-installer.exe'` and compare it with the verified checksum under **Offline download and verification**. If no trusted checksum is cached, get the approved digest independently from the release owner. Stop on any mismatch or failed signature.
-3. Schedule downtime. Stop the portal, workers and its PostgreSQL instance. Run the approved installer on the server, choose **Upgrade an existing installation** and select the existing installation. Leave the data directory in place. Setup checks a private copy and verifies a backup before switching application files.
+3. Schedule downtime. Stop the portal, workers and its PostgreSQL instance. Run the approved installer on the server, choose **Modify installation → Upgrade an existing installation** and select the existing installation. Leave the data directory in place. Setup checks a private copy and verifies a backup before switching application files.
 4. Start the portal and complete the [post-update checks](#after-the-update). If startup fails, follow the [recovery steps](#if-a-move-or-upgrade-fails).
 
 ### Prepare a manual update
