@@ -15,6 +15,7 @@ SOURCE = '67136a9a4040c064ea027316e213abb54fa7bdfe'
 KEY_SHA = '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c'
 LICENSE_SHA = '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b'
 EXTRA = {
+    'Launchers/boot-process.ps1': 'src/boot-process.ps1',
     'Launchers/installed-access.ps1': 'src/installed-access.ps1',
     'Launchers/maintenance_check.py': 'src/maintenance_check.py',
     'Launchers/maintenance_files.py': 'src/maintenance_files.py',
@@ -117,6 +118,29 @@ if (!$PSBoundParameters.ContainsKey('Port')) {
     }""",
         )
         text = text.replace(option, "if ($address) { $supervisorArgs += @('--lan', $address) }")
+        start = '            & $python -B @supervisorArgs'
+        stop = '            $runtimeExit = $LASTEXITCODE'
+        need(text.count(start) == text.count(stop) == 1, 'Unexpected supervisor launcher')
+        text = text.replace(
+            start,
+            """            if (!$MailWorker) {
+                $env:PORTAL_BOOT_STOP = Get-BootStopRequest $databaseDirectory $logFolder
+            }
+"""
+            + start,
+        ).replace(
+            stop,
+            stop
+            + r"""
+            if ($runtimeExit -eq 0 -and $env:PORTAL_BOOT_STOP -and (Test-Path -LiteralPath $env:PORTAL_BOOT_STOP)) {
+                if ((Get-BootStopRequest $databaseDirectory $logFolder) -ne $env:PORTAL_BOOT_STOP) {
+                    throw 'The database changed during shutdown.'
+                }
+                & "$pg/pg_ctl.exe" -D $databaseDirectory -w -t 45 -m fast stop
+                if ($LASTEXITCODE) { throw 'Database shutdown failed.' }
+                [IO.File]::Delete($env:PORTAL_BOOT_STOP)
+            }""",
+        )
         return text.replace(
             anchor,
             """$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -135,6 +159,20 @@ foreach ($item in (Get-ChildItem Env:)) {
 }
 """ + anchor,
         ).encode()
+    if name == 'Application/scripts/local_runtime.py':
+        # Let the boot session drain its own workers and backups before the launcher stops PostgreSQL.
+        text = data.decode()
+        old = "return production and (getattr(args, 'terminating', False) or stop_request.exists())"
+        need(text.count(old) == 1, 'Unexpected supervisor stop check')
+        text = text.replace(
+            old,
+            "if not production:\n"
+            "            request = os.environ.get('PORTAL_BOOT_STOP')\n"
+            "            return bool(request and Path(request).is_file())\n"
+            "        " + old,
+        )
+        compile(text, name, 'exec')
+        return text.encode()
     if name == 'Application/accounts/first_admin.py':
         text = data.decode()
         marker = "        messages.success(request, 'Administrator created."

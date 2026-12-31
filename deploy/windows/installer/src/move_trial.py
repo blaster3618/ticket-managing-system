@@ -10,7 +10,7 @@ from link_trial import directory, k
 
 WORK = SRC.parent / 'work'
 MAINT = '1f636ed536c05bc21f8440abcf76e96df704c6e056c134741576a3f748d6e4e4'
-SETUP = '860c4a6a93b07e58da29e8249876802b4e5cdd96f8ec0aa7ce5af1e3eab52358'
+SETUP = 'cf966ea06df82f98a83b8cfaec0a88aae71e54b882983429ab4a7e44fd8ec2fe'
 EXE = 'MoveSlot-TEST-NO-INSTALL.exe'
 
 

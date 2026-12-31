@@ -12,8 +12,11 @@ import sys
 ROOT = Path(__file__).absolute().parents[1]
 PRODUCT = 'Ticket Support System'
 MARKER = 'Application/.local/state-dir.txt'
-# Only Repair and Uninstall may replace the first 1.0.0 draft.
-ORIGINAL_DRAFT = 'aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889'
+# Only Repair and Uninstall may replace earlier 1.0.0 drafts.
+REPAIR_DRAFTS = (
+    'aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889',
+    '00a9197683634164e532179b947d343df03367adc9925ae2a109e28be4538588',
+)
 PREVIEW_060 = 'f11d560ccfefe2a725f4a6e861bcef4653ad51ea18536c8b3a104631b1f3a8ad'
 SIDEBAR_CSS = 'Application/static/company-photos.css'
 ORIGINAL_CSS = 'bd5ef69615ade9e133483b1bbbf29185e00a944a49688f8fb32ea338d03dff6e'
@@ -190,7 +193,7 @@ def main():
     replaced = app.with_name(app.name + ' - Replaced')
     require(re.fullmatch('[a-f0-9]{64}', args.manifest))
     this = {args.manifest: '1.0.0'}
-    repairable = {ORIGINAL_DRAFT: '1.0.0', **this}
+    repairable = dict.fromkeys(REPAIR_DRAFTS, '1.0.0') | this
     approved = {**OLD, **repairable}
     if args.phase == 'clear':
         require(ROOT == stage)

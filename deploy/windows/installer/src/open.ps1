@@ -15,6 +15,24 @@ try {
     $port = [int][IO.File]::ReadAllText("$config\web-port.txt")
     if ($port -lt 1024 -or $port -gt 65535) { throw 'The portal port is invalid.' }
     $url = "http://127.0.0.1:$port"
+    function Test-BootServer($Service, [string]$Python) {
+        # Session 0 can hide command lines. Check the web worker, its host, supervisor and launcher.
+        . (Join-Path $PSScriptRoot 'boot-process.ps1')
+        $record = $Service
+        $childStarted = [DateTime]::MaxValue
+        foreach ($image in @($Python, $Python, $Python, "$PSHOME\powershell.exe")) {
+            if (!$record -or $record.SessionId -ne 0 -or !$record.CreationDate -or
+                $record.CreationDate -gt $childStarted -or
+                (Invoke-CimMethod -InputObject $record -MethodName GetOwnerSid).Sid -ne $identity.User.Value -or
+                (Get-PortalImagePath $record.ProcessId) -ne $image) { return $false }
+            if ($image -eq $Python) {
+                $childStarted = $record.CreationDate
+                $record = Get-CimInstance Win32_Process -Filter "ProcessId=$($record.ParentProcessId)"
+            }
+        }
+        $current = Get-CimInstance Win32_Process -Filter "ProcessId=$($Service.ProcessId)"
+        return $current -and $current.CreationDate -eq $Service.CreationDate
+    }
     function Test-PortalReady {
         try {
             $response = Invoke-WebRequest -UseBasicParsing -Uri "$url/accounts/login/" -TimeoutSec 2 -MaximumRedirection 0
@@ -28,6 +46,8 @@ try {
         if ($VerifyPid -and $processId -ne $VerifyPid) { throw 'The verification listener changed.' }
         $expected = Join-Path (Split-Path -Parent $PSScriptRoot) 'Runtime\Python\python.exe'
         $service = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$processId" -ErrorAction Stop
+        if ($service -and $service.SessionId -eq 0 -and !$service.CommandLine -and
+            (Test-BootServer $service $expected)) { return $true }
         if ((Get-Process -Id $processId -ErrorAction Stop).Path -ne $expected -or
             $service.CommandLine -notmatch (" -m waitress (?:--listen=(?:\d{1,3}\.){3}\d{1,3}:$port )?" +
                 "--listen=127\.0\.0\.1:$port config\.pilot_wsgi:application$")) {

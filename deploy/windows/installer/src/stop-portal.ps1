@@ -74,21 +74,51 @@ function Open-PortalProcess($Record) {
     return $process
 }
 
-function Get-PortalDatabase($Processes, [string]$Cluster, [string]$Bin) {
+function Get-PortalDatabase($Processes, [string]$Cluster, [string]$Bin, [switch]$AllowBoot) {
     $file = "$Cluster\postmaster.pid"
     if (!(Test-Path -LiteralPath $file)) { return }
     Assert-PortalPath $file
     $lines = [IO.File]::ReadAllLines($file)
-    if ($lines.Count -lt 4 -or $lines[0] -notmatch '^[1-9]\d*$' -or
-        [IO.Path]::GetFullPath($lines[1]) -ne $Cluster) { throw 'Unknown database' }
+    if ($lines.Count -lt 4 -or $lines[0] -notmatch '^[1-9][0-9]{0,9}\z' -or
+        $lines[1].Replace('/','\') -ne $Cluster -or [IO.Path]::GetFullPath($lines[1]) -ne $Cluster) {
+        throw 'Unknown database'
+    }
     $path = [regex]::Escape($Cluster)
     $dataArg = '(?:^|\s)-D\s+(?:"' + $path + '"|' + $path + ')(?:\s|$)'
-    $server = @($Processes | Where-Object {
-        $_.ProcessId -eq [int]$lines[0] -and $_.ExecutablePath -eq "$Bin\postgres.exe" -and
-        $_.CommandLine.Replace('/','\') -match $dataArg
-    })
-    if ($server.Count -ne 1) { throw 'Unexpected database server' }
-    return $server[0]
+    $matchesById = @($Processes | Where-Object { $_.ProcessId -eq [int]$lines[0] })
+    if ($matchesById.Count -ne 1) { throw 'Unexpected database server' }
+    $server = $matchesById[0]
+    $exe = "$Bin\postgres.exe"
+    if ($server.SessionId -eq 0) {
+        # Desktop users cannot always read session-0 command lines. Only request a cooperative stop.
+        if (!$AllowBoot -or $server.Name -ne 'postgres.exe' -or $lines[2] -notmatch '^[1-9][0-9]{0,10}\z' -or
+            !$server.CreationDate -or [Math]::Abs(([DateTimeOffset]$server.CreationDate).ToUnixTimeSeconds() - [long]$lines[2]) -gt 30 -or
+            ($server.ExecutablePath -and $server.ExecutablePath -ne $exe) -or
+            ($server.CommandLine -and $server.CommandLine.Replace('/','\') -notmatch $dataArg) -or
+            (Invoke-CimMethod -InputObject $server -MethodName GetOwnerSid).Sid -ne $identity.User.Value -or
+            (Get-PortalImagePath $server.ProcessId) -ne $exe) { throw 'Unexpected boot database' }
+        return [pscustomobject]@{ ProcessId=$server.ProcessId; CreationDate=$server.CreationDate; BootEpoch=$lines[2] }
+    }
+    if ($server.ExecutablePath -ne $exe -or $server.CommandLine.Replace('/','\') -notmatch $dataArg) {
+        throw 'Unexpected database server'
+    }
+    return $server
+}
+
+function Request-BootStop($Database, [string]$Cluster) {
+    $logs = Join-Path (Split-Path -Parent $Cluster) 'Logs'
+    Assert-PortalPath $logs
+    $request = "$logs\stop-boot-$($Database.ProcessId)-$($Database.BootEpoch).request"
+    [IO.File]::Open($request, 'CreateNew', 'Write', 'None').Dispose()
+    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    do {
+        Start-Sleep -Milliseconds 400
+        if (!(Test-Path -LiteralPath "$Cluster\postmaster.pid")) {
+            $current = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$($Database.ProcessId)"
+            if (!$current -or $current.CreationDate -ne $Database.CreationDate) { return 0 }
+        }
+    } while ([DateTime]::UtcNow -lt $deadline)
+    return 63
 }
 
 try {
@@ -106,13 +136,16 @@ try {
     $state = [IO.File]::ReadAllLines($marker)
     if ($state.Count -ne 1) { exit 11 }
     $cluster = "$($state[0])\Database"
+    Assert-PortalPath "$bin\postgres.exe"
     Assert-PortalPath "$cluster\PG_VERSION"
     if ([IO.File]::ReadAllText("$cluster\PG_VERSION").Trim() -ne '17') { exit 11 }
     $processes = @(Get-PortalProcesses)
     $launchers = @(Get-PortalLaunchers $processes $InstallRoot)
     $busy = Get-PortalActivity $processes $InstallRoot $launchers
     if ($busy) { exit $busy }
-    $database = Get-PortalDatabase $processes $cluster $bin
+    . (Join-Path $PSScriptRoot 'boot-process.ps1')
+    $database = Get-PortalDatabase $processes $cluster $bin -AllowBoot:(!$launchers.Count)
+    if ($database.BootEpoch) { exit (Request-BootStop $database $cluster) }
     if ($database) { $server = Open-PortalProcess $database }
     $pairs = @(foreach ($pair in $launchers) {
         [pscustomobject]@{Launcher=(Open-PortalProcess $pair.Launcher); Supervisor=(Open-PortalProcess $pair.Supervisor)}

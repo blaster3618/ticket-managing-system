@@ -70,7 +70,7 @@ class InstallerWizardTests(unittest.TestCase):
         self.assertEqual(ask.call_count, 2)
 
     def test_stop_only_matches_the_verified_launcher_and_database(self):
-        # Evaluate just the pure selectors. The entry point, process operations and pg_ctl never run.
+        # Evaluate the selectors and an isolated request file. No real process control or pg_ctl.
         powershell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
         subprocess.run(
             [powershell, '-NoProfile', '-NonInteractive', '-Command', STOP_FIXTURES],
@@ -89,7 +89,8 @@ $tree = [Management.Automation.Language.Parser]::ParseFile($env:TEST_HELPER,[ref
 if ($errors.Count) { throw $errors[0] }
 foreach ($node in $tree.EndBlock.Statements) {
     if ($node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-        $node.Name -in @('Get-PortalLaunchers','Get-PortalDatabase','Get-PortalActivity','Assert-PortalPath')) {
+        $node.Name -in @('Get-PortalLaunchers','Get-PortalDatabase','Get-PortalActivity',
+                        'Assert-PortalPath','Request-BootStop')) {
         . ([scriptblock]::Create($node.Extent.Text))
     }
 }
@@ -137,4 +138,59 @@ $pg.CommandLine = 'postgres.exe -D "' + $cluster + ' old"'
 $rejected = $false
 try { Get-PortalDatabase @($pg) $cluster $bin } catch { $rejected = $true }
 if (!$rejected) { throw 'Other database matched' }
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$owner = $identity.User.Value
+$image = "$bin\postgres.exe"
+function Get-PortalImagePath([int]$ProcessId) { if ($ProcessId -ne 83) { throw 'Wrong PID' }; $image }
+function Invoke-CimMethod($InputObject,$MethodName) { [pscustomobject]@{Sid=$owner} }
+function Get-CimInstance($ClassName,$Filter) { return $null }
+$date = [DateTimeOffset]::FromUnixTimeSeconds(1800000000).LocalDateTime
+$boot = [pscustomobject]@{
+    ProcessId=83; ExecutablePath=$null; CommandLine=$null; CreationDate=$date; SessionId=0; Name='postgres.exe'
+}
+$pidFile = "$cluster\postmaster.pid"
+[IO.File]::WriteAllLines($pidFile,@('83',$cluster,'1800000000','5427'))
+function Assert-BootRejected {
+    try { $null=Get-PortalDatabase @($boot) $cluster $bin -AllowBoot } catch { return }
+    throw 'Invalid boot database accepted'
+}
+$boot.SessionId=1
+Assert-BootRejected
+$boot.SessionId=0
+$boot.CreationDate=$date.AddHours(1)
+Assert-BootRejected
+$boot.CreationDate=$date
+$owner='S-1-0-0'
+Assert-BootRejected
+$owner=$identity.User.Value
+$image="$bin\other.exe"
+Assert-BootRejected
+$image="$bin\postgres.exe"
+$boot.CommandLine='postgres.exe -D "C:\Other"'
+Assert-BootRejected
+$boot.CommandLine=$null
+[IO.File]::WriteAllLines($pidFile,@('83',$cluster,'1800000000\bad','5427'))
+Assert-BootRejected
+[IO.File]::WriteAllLines($pidFile,@('83',$cluster,'1800000000','5427'))
+$rejected=$false
+try { Get-PortalDatabase @($boot) $cluster $bin } catch { $rejected=$true }
+if (!$rejected) { throw 'Ordinary stop accepted a boot process' }
+$database=Get-PortalDatabase @($boot) $cluster $bin -AllowBoot
+if ($database.BootEpoch -ne '1800000000') { throw 'Expected verified boot database' }
+$logs = Join-Path (Get-Location).Path 'Logs'
+[void][IO.Directory]::CreateDirectory($logs)
+$request = "$logs\stop-boot-83-1800000000.request"
+[IO.File]::WriteAllText($request,'existing')
+$rejected=$false
+try { Request-BootStop $database $cluster } catch { $rejected=$true }
+if (!$rejected -or [IO.File]::ReadAllText($request) -ne 'existing') { throw 'Clobbered existing request' }
+[IO.File]::Delete($request)
+function Start-Sleep($Milliseconds) {
+    if (![IO.File]::Exists($request)) { throw 'Missing request' }
+    [IO.File]::Delete($pidFile)
+}
+if ((Request-BootStop $database $cluster) -ne 0 -or (Get-Item -LiteralPath $request).Length -ne 0) {
+    throw 'Wrong boot stop request'
+}
+
 '''

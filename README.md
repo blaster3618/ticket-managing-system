@@ -75,6 +75,10 @@ On a new installation select **Startup**. To change it later, reopen Setup and c
 
 For boot startup, launch and approve Setup with the same Windows account. The [boot trigger](https://learn.microsoft.com/en-us/windows/win32/taskschd/boottrigger) uses [S4U](https://learn.microsoft.com/en-us/windows/win32/taskschd/principal-logontype) without storing a password. Keep data on local storage. EFS-encrypted files and authenticated network shares are unavailable to this task. Check that local policy permits batch logon. If the host sleeps or powers down, clients lose access.
 
+Setup also uses Windows Basic User mode so that the portal starts without administrator rights even if the scheduled account belongs to Administrators. After sign-in, the Start menu shortcut checks the running portal and opens it. The task may show **Ready** after starting the background process. Check the login page to confirm startup.
+
+If you installed an earlier 1.0.0 draft, use the updated Setup to **Repair the current installation**. Then choose **Modify installation > Change startup and network access**, select **Start automatically when Windows boots, before sign-in** and apply the selection again. This updates the existing startup task. Use **Stop portal and workers** in Setup before maintenance.
+
 ## Check your first case
 
 Use fictional data on [the local portal](http://127.0.0.1:8080/) or your configured port. Leave automatic email off. Use a separate browser profile per role or sign out between steps.

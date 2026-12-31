@@ -20,3 +20,13 @@ function Get-InstalledLanAddress([string]$InstallRoot) {
     } while ([DateTime]::UtcNow -lt $deadline)
     Write-Warning 'Trusted LAN address unavailable. Restart on the trusted network to enable LAN.'
 }
+
+function Get-BootStopRequest([string]$Database, [string]$Logs) {
+    if ([Diagnostics.Process]::GetCurrentProcess().SessionId -ne 0) { return }
+    $lines = [IO.File]::ReadAllLines((Join-Path $Database 'postmaster.pid'))
+    if ($lines.Count -lt 4 -or $lines[0] -notmatch '^[1-9]\d*$' -or $lines[2] -notmatch '^[1-9]\d*$' -or
+        [IO.Path]::GetFullPath($lines[1]) -ne $Database -or [int]$lines[3] -ne [int]$env:PGPORT) {
+        throw 'Cannot identify the boot database.'
+    }
+    return Join-Path $Logs "stop-boot-$($lines[0])-$($lines[2]).request"
+}

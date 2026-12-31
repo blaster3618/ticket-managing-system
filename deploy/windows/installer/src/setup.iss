@@ -49,6 +49,7 @@ Name: "desktop"; Description: "Create a desktop shortcut"; GroupDescription: "Sh
 
 [Files]
 Source: "..\work\payload\Launchers\maintenance_links.ps1"; Flags: dontcopy
+Source: "..\work\payload\Launchers\boot-process.ps1"; Flags: dontcopy
 Source: "stop-portal.ps1"; Flags: dontcopy
 Source: "boot-task.ps1"; Flags: dontcopy
 Source: "..\work\payload\Application\scripts\lan-addresses.ps1"; Flags: dontcopy
@@ -58,7 +59,7 @@ Source: "..\work\payload\Application\scripts\lan-addresses.ps1"; Flags: dontcopy
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File ""{code:OpenLocation}\Launchers\open.ps1"""; WorkingDir: "{code:OpenLocation}"; Description: "Open Ticket Support System"; Flags: postinstall skipifsilent nowait runasoriginaluser runhidden; Check: ReadyToOpen
 
 [Code]
-#define RepairManifest "aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889"
+#define RepairManifests "aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889|00a9197683634164e532179b947d343df03367adc9925ae2a109e28be4538588"
 var
   ModePage, InstallPage, ModifyPage, TargetPage, StartupPage, AccessPage: TInputOptionWizardPage;
   AddressPage: TInputQueryWizardPage;
@@ -528,7 +529,7 @@ begin
       ModePage.SelectedValueIndex := 2;
       ModifyPage.SelectedValueIndex := 1;
       Digest := LowerCase(GetSHA256OfFile(ActivePath + '\Manifest.json'));
-      if (Digest = '{#ApprovedManifest}') or (Digest = '{#RepairManifest}') then
+      if (Digest = '{#ApprovedManifest}') or (Pos('|' + Digest + '|','|{#RepairManifests}|') > 0) then
         ModifyPage.SelectedValueIndex := 2;
     end else if Retained(DefaultDataLocation) then InstallPage.SelectedValueIndex := 1
     else if Retained(DefaultDataLocation + ' - Imported') then begin
@@ -620,7 +621,7 @@ begin
     Problem := Existing;
     if (Problem = '') and ((Operation = 'modify') or (Operation = 'upgrade')) then begin
       Digest := Lowercase(GetSHA256OfFile(ActivePath + '\Manifest.json'));
-      if Digest = '{#RepairManifest}' then
+      if Pos('|' + Digest + '|','|{#RepairManifests}|') > 0 then
         Problem := 'Choose Repair the current installation to apply the corrected 1.0.0 files before changing startup or network access.'
       else if (Operation = 'modify') and (Digest <> '{#ApprovedManifest}') then
         Problem := 'Use Upgrade for an older portal before changing startup or network access. Otherwise run Setup for the installed version.';
@@ -838,6 +839,7 @@ begin
   StopButton.Enabled := False;
   StopButton.Caption := 'Stopping portal...';
   try
+    if not FileExists(ExpandConstant('{tmp}\boot-process.ps1')) then ExtractTemporaryFile('boot-process.ps1');
     if not FileExists(ExpandConstant('{tmp}\stop-portal.ps1')) then ExtractTemporaryFile('stop-portal.ps1');
     Args := '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' +
             ExpandConstant('{tmp}\stop-portal.ps1') + '" -InstallRoot "' + ActivePath + '"';
