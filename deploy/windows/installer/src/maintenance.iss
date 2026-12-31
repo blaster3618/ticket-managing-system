@@ -55,7 +55,7 @@ begin
     if (Operation = 'modify') and (StartupPage.SelectedValueIndex = 1) then Args := Args + ' -Startup';
     if WizardIsTaskSelected('desktop') then Args := Args + ' -Desktop';
   end;
-  if ExecAsOriginalUser(P,Args,Base + '\Application',SW_HIDE,ewWaitUntilTerminated,Code) then
+  if ExecPortalUser(P,Args,Base + '\Application',Code) then
     Result := Code
   else Result := 48;
 end;
@@ -65,6 +65,7 @@ begin
   case Code of
     11,13,41: Result := 'A folder is unexpected or redirected. Check the selected installation.';
     14,15,22: Result := 'A shortcut is unavailable or belongs to another program. Existing unrelated shortcuts were preserved.';
+    25: Result := BasicUserError;
     20,31: Result := 'Start Setup normally using the Windows account that installed this portal. Check private data permissions.';
     32: Result := 'The database is running, unsupported or changed during verification. Stop the portal and PostgreSQL first.';
     33: Result := 'The private copy could not be created. Check free space and permissions on the data drive.';

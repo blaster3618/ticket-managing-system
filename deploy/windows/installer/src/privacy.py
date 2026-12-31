@@ -17,7 +17,7 @@ REPORT = HERE / 'work/privacy.json'
 ZIP_SHA = '3951248ada422c8020c100d7abc48d244bae0be94f6d5313cacdcb5c210284ff'
 EXE_SHA = None  # No separately approved executable for this preview.
 ISCC_SHA = '0a8757031b33777e4c9cbffee40f11a5062b36d25cbe144c1db73b6102b80ad7'
-MANIFEST_SHA = 'ae415b8d6a81e82e5e9e0ad6bfcba25a00b6db53742f14f4580e0e079ac63686'
+PREVIOUS_MANIFEST_SHA = 'ae415b8d6a81e82e5e9e0ad6bfcba25a00b6db53742f14f4580e0e079ac63686'
 COMMIT = '67136a9a4040c064ea027316e213abb54fa7bdfe'
 # Reviewed changes to the initial admin flow, installed launcher and cooperative shutdown.
 CHANGES = {
@@ -26,6 +26,7 @@ CHANGES = {
     'Launchers/start-local.ps1': '435c3b1701225116914f621fe8216800db37e2b4de291dda2dffa706c369b631',
 }
 ADDITIONS = {
+    'Launchers/basic-user.ps1': '8648e629ca40c0468c7a7a6731dcda4d4411b97ee5937b9eecef99c84f9ebbdd',
     'Launchers/boot-process.ps1': '59ded38603c2d74ddf3078d7222387a33026847b46ba5b57007790347d644a76',
     'Launchers/installed-access.ps1': '73abdf18cee2ea2fffdf2abcfda9e509636833312e0bc7fbdec44573d8b457cc',
     'Launchers/uninstall.ps1': 'd8f15e405d915ae2760584111fa8246cc73f95d25833fba3345e9f573c526e25',
@@ -33,9 +34,9 @@ ADDITIONS = {
     'Launchers/import_database.py': '4c2e57475d3ff4f71a89e1aefd9fb9dc4134ef06c502bb3246965928f4011648',
     'Launchers/import_portal.py': '253ce9c30d204ba3de8bd8e19647fb3c0fb2d7712160048faadcf0977e5b273e',
     'Launchers/maintenance_check.py': '4bb0735cc0afb69a041b5e4fff7df3fceb02d73e1d618a74cc8b3302197b929f',
-    'Launchers/maintenance_files.py': 'cfdc19619b58e33aec86c5d9386945e8cd204ec876b977205adfe6ceec3316ae',
+    'Launchers/maintenance_files.py': 'd8a36ac10ebcd9a5b63178319882baae7d91f8eb2c3fe9362f53f35a601d3f13',
     'Launchers/maintenance_links.ps1': '9afcedf2fcf46d1190056a0c79c08f723b910c8a8be0cd23c5f25c828c7c5ee0',
-    'Launchers/open.ps1': '1b898a909c5d87771cf13a97aa2ecd01f3999f3b502b63b51a514c14d7abf0fe',
+    'Launchers/open.ps1': 'fdfc51beb48259e7faf6b106f271fde2d80cf594831ec0190267d6ad827104c6',
     'Launchers/provision.py': '28ca6ab71beebcfb42aa9ee93e5896f8110f5ed84675e9226de408b7bf9e6e28',
     'Runtime/Tools/age/keygen-licenses.txt': '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b',
     'Runtime/Tools/age/portal-keygen.exe': '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c',
@@ -43,8 +44,8 @@ ADDITIONS = {
 INNO = {
     'boot-task.ps1': '97ce7a2c82702c8213cd5e3fe8e4592953f29e38b34459cc73163e79ef6ed740',
     'stop-portal.ps1': 'c169bd0043b1713962b2ed5fb0597767816547404f36c63a7de2de5fd5126562',
-    'setup.iss': 'cf966ea06df82f98a83b8cfaec0a88aae71e54b882983429ab4a7e44fd8ec2fe',
-    'maintenance.iss': '1f636ed536c05bc21f8440abcf76e96df704c6e056c134741576a3f748d6e4e4',
+    'setup.iss': 'c81ff197159c37f8e1f4a036782c12cd383e4cf8daf56995fb5afc6a953aa76f',
+    'maintenance.iss': 'a0bf726bd91ef795024530739a33bbfc070d7d3c5378ba2f181cabc874b2b419',
 }
 BLOCK_PATH = re.compile(r'''(?ix)(?:^|/)(?:\.git|\.ssh|\.aws|\.local|\.portable|\.venv|__pycache__|\.env[^/]*|
     backups?|pgdata|database|attachments|private-attachments|configuration|recovery|logs|fixtures?|tests?|docker|
@@ -407,6 +408,7 @@ def audit(published=False, *, ci=None):
         == [
             r'Source: "..\work\payload\Launchers\maintenance_links.ps1"; Flags: dontcopy',
             r'Source: "..\work\payload\Launchers\boot-process.ps1"; Flags: dontcopy',
+            r'Source: "..\work\payload\Launchers\basic-user.ps1"; Flags: dontcopy',
             'Source: "stop-portal.ps1"; Flags: dontcopy',
             'Source: "boot-task.ps1"; Flags: dontcopy',
             r'Source: "..\work\payload\Application\scripts\lan-addresses.ps1"; Flags: dontcopy',
@@ -415,6 +417,7 @@ def audit(published=False, *, ci=None):
     repair = (
         'aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889',
         '00a9197683634164e532179b947d343df03367adc9925ae2a109e28be4538588',
+        'ae415b8d6a81e82e5e9e0ad6bfcba25a00b6db53742f14f4580e0e079ac63686',
     )
     repair_directive = '#define RepairManifests "' + '|'.join(repair) + '"'
     require(
@@ -448,17 +451,26 @@ def audit(published=False, *, ci=None):
         file_sha256=reconstructed,
     )
     manifest = (json.dumps(base, sort_keys=True, indent=2) + '\n').encode()
-    require(sha(manifest) == MANIFEST_SHA and read(PAYLOAD / 'Manifest.json') == manifest)
-    expected = {**reconstructed, 'Manifest.json': MANIFEST_SHA}
+    # Pin the unchanged payload to the preceding manifest. Only the three independently
+    # pinned launcher changes above may differ. Never take an expected digest from staging.
+    previous = reconstructed.copy()
+    del previous['Launchers/basic-user.ps1']
+    previous['Launchers/open.ps1'] = '1b898a909c5d87771cf13a97aa2ecd01f3999f3b502b63b51a514c14d7abf0fe'
+    previous['Launchers/maintenance_files.py'] = 'cfdc19619b58e33aec86c5d9386945e8cd204ec876b977205adfe6ceec3316ae'
+    prior = (json.dumps(dict(base, file_sha256=previous), sort_keys=True, indent=2) + '\n').encode()
+    require(sha(prior) == PREVIOUS_MANIFEST_SHA and repair[-1] == PREVIOUS_MANIFEST_SHA)
+    manifest_sha = sha(manifest)
+    require(read(PAYLOAD / 'Manifest.json') == manifest)
+    expected = {**reconstructed, 'Manifest.json': manifest_sha}
     require(
-        len(expected) == 7794 == len({name.casefold() for name in expected})
+        len(expected) == 7795 == len({name.casefold() for name in expected})
         and parse(read(W / 'approved.json')) == expected
     )
     entries = read(W / 'files.iss').decode('utf-8-sig').splitlines()
     from maintenance_files import OLD, REPAIR_DRAFTS
 
-    require(REPAIR_DRAFTS == repair and set(repair).isdisjoint((*OLD, MANIFEST_SHA)))
-    require(len(entries) == len(expected) + 2 and entries[0] == '#define ApprovedManifest "' + MANIFEST_SHA + '"')
+    require(REPAIR_DRAFTS == repair and set(repair).isdisjoint((*OLD, manifest_sha)))
+    require(len(entries) == len(expected) + 2 and entries[0] == '#define ApprovedManifest "' + manifest_sha + '"')
     require(entries[1] == '#define PreviousManifests "' + '|'.join(sorted(OLD)) + '"')
     for name, line in zip(sorted(expected), entries[2:], strict=True):
         if not name_ok(name):
@@ -486,14 +498,14 @@ def audit(published=False, *, ci=None):
             check('pinned Django password validator list', gzip.decompress(data), False)
         count += len(data)
     stage = 'findings'
-    require(sections == {'Application': 200, 'Launchers': 13, 'Runtime': 7580, 'Manifest.json': 1})
+    require(sections == {'Application': 200, 'Launchers': 14, 'Runtime': 7580, 'Manifest.json': 1})
     require(reviewed == {reason: len(matches) for reason, matches in REVIEWED.items()})
     result = dict(
         result='PASS' if not hits else 'REVIEW',
         archive_sha256=ZIP_SHA,
         source_commit=COMMIT,
         installer_sha256=installer_sha,
-        manifest_sha256=MANIFEST_SHA,
+        manifest_sha256=manifest_sha,
         unconfigured=True,
         base_zip_members_verified=len(original),
         unchanged_base_files=len(original) - len(CHANGES),

@@ -15,6 +15,7 @@ SOURCE = '67136a9a4040c064ea027316e213abb54fa7bdfe'
 KEY_SHA = '42f4834081b79b377c47ea56794574c6f47555a2de524ee6d0263cd17a10fe9c'
 LICENSE_SHA = '8c39e7b91da0658dcc911f7d3bcd70bcfc079d687bed2d64fafda6b4190c2a8b'
 EXTRA = {
+    'Launchers/basic-user.ps1': 'src/basic-user.ps1',
     'Launchers/boot-process.ps1': 'src/boot-process.ps1',
     'Launchers/installed-access.ps1': 'src/installed-access.ps1',
     'Launchers/maintenance_check.py': 'src/maintenance_check.py',

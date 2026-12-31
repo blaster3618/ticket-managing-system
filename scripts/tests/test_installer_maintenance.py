@@ -14,6 +14,7 @@ MARKER = 'Application/.local/state-dir.txt'
 REPAIR_DRAFTS = (
     'aaa57890f754f0ef1043e1061873fe67272ee82e1f898a3c5b779495ee520889',
     '00a9197683634164e532179b947d343df03367adc9925ae2a109e28be4538588',
+    'ae415b8d6a81e82e5e9e0ad6bfcba25a00b6db53742f14f4580e0e079ac63686',
 )
 PREVIEW_060 = 'f11d560ccfefe2a725f4a6e861bcef4653ad51ea18536c8b3a104631b1f3a8ad'
 SIDEBAR_CSS = 'Application/static/company-photos.css'
@@ -284,6 +285,13 @@ class InstallerMaintenanceTests(unittest.TestCase):
 
     def test_second_draft_allows_only_repair_and_uninstall(self):
         self.original_draft(REPAIR_DRAFTS[1])
+        self.verify(42, 'upgrade')
+        self.verify(42, 'modify')
+        self.verify(0, 'uninstall')
+        self.verify(0, 'repair')
+
+    def test_previous_launcher_supports_repair_or_uninstall_only(self):
+        self.original_draft(REPAIR_DRAFTS[2])
         self.verify(42, 'upgrade')
         self.verify(42, 'modify')
         self.verify(0, 'uninstall')
